@@ -1,13 +1,22 @@
 # nginx ของ Utilities stack (template — ${HTTPS_PORT} ถูกแทนค่าจาก environment ตอนเริ่ม container)
 #
 #   /api/  /ws/  /static/  /storage/   → utilities-api (ระบบหลักเดิม + /api/utilities/* + /ws/utilities/*)
-#   /mqtt                              → Mosquitto (MQTT over WebSocket สำหรับหน้าเว็บ: wss://<host>/mqtt)
 #   /portainer/                        → Portainer
 #   /                                  → frontend-utilities (React build)
 
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
+}
+
+# access log: ไม่บันทึก request ที่หน้าเว็บเรียกซ้ำเป็นรอบ (poll) เมื่อสำเร็จ — จอมอนิเตอร์ที่เปิด 24/7 ยิงหลายหมื่นครั้งต่อวัน
+# request ที่ error (4xx/5xx) และ request อื่นทั้งหมดยังบันทึกตามปกติ
+map "$request_method:$status:$uri" $loggable {
+    default 1;
+    "~^(GET|HEAD):[23]\d\d:/api/utilities/points/[^/]+/(latest|summary)$"  0;
+    "~^(GET|HEAD):[23]\d\d:/api/utilities/(health|alarms/events|settings)$"  0;
+    "~^POST:[23]\d\d:/api/utilities/history/aggregate$"                    0;
+    "~^(GET|HEAD):[23]\d\d:/api/(sensors/configs|alerts/rules|purified-water/mqtt/sources)$"  0;
 }
 
 server {
@@ -27,10 +36,11 @@ server {
     ssl_certificate_key /etc/nginx/ssl/server.key;
     ssl_protocols TLSv1.2 TLSv1.3;
 
+    access_log /var/log/nginx/access.log main if=$loggable;
+
     # resolve ชื่อ container ตอนใช้งาน (nginx เริ่มได้แม้ service อื่นยังไม่พร้อม)
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $api utilities-api:8000;
-    set $mqtt utilities-mqtt:9001;
 
     # ไม่จำกัดขนาด (อัปโหลดไฟล์ backup ขนาดใหญ่ — เหมือน stack เดิม)
     client_max_body_size 0;
@@ -74,20 +84,6 @@ server {
     }
     location /storage/ {
         proxy_pass http://$api$request_uri;
-    }
-
-    # ---------------- MQTT over WebSocket ----------------
-    location = /mqtt {
-        proxy_pass http://$mqtt;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_read_timeout 86400s;
-        proxy_send_timeout 86400s;
     }
 
     # ---------------- Portainer ----------------

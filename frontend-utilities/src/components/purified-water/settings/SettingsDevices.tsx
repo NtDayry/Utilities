@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { isModbusUrl, parseModbusUrl } from '@/lib/modbus/spec';
+import { decodeIntFrac } from '@/lib/purifiedWater/pwConvert';
 import { useTranslation } from 'react-i18next';
 import { useLoading } from '@/context/LoadingContext';
 import { SectionHeader } from '@/components/ui/widget';
@@ -58,7 +60,9 @@ const DEVICE_COLORS: Record<string, string> = {
   flow_metrics:       '#fb923c',
 };
 
-const DECODE_TYPES = ['analog_4_20ma', 'bcd_hex', 'float32_cdab'];
+/** analog_4_20ma = แปลงด้วย Raw/Range ; direct = ใช้ค่าที่แหล่งข้อมูลถอดแล้ว (ชนิดข้อมูล F32 / INT.FRAC / BCD.FRAC … ตั้งที่ "แหล่งข้อมูล")
+ *  ชนิดเดิม bcd_hex / float32_cdab / int_frac ถูกย้ายเป็น direct อัตโนมัติ — ยังแสดงในรายการเฉพาะเซนเซอร์ที่ยังใช้อยู่ (MQTT แบบเก่า) */
+const DECODE_TYPES = ['analog_4_20ma', 'direct'];
 
 function colorForDevice(name: string, customColor?: string | null): string {
   if (customColor) return customColor;
@@ -372,6 +376,10 @@ export default function SettingsDevices() {
           const num = parseFloat(`${hex1}.${hex2}`);
           return isNaN(num) ? `${hex1}.${hex2}` : String(num);
         }
+        if (dt === 'int_frac' && v.length === 2) {
+          const r = decodeIntFrac(v);
+          return r.status === 'OK' ? String(r.value) : JSON.stringify(v);
+        }
         return v[0] !== undefined ? String(v[0]) : JSON.stringify(v);
       }
       if (typeof v === 'object') return JSON.stringify(v);
@@ -660,7 +668,7 @@ export default function SettingsDevices() {
         <button
           type="button"
           onClick={() => setNotifCollapsed(!notifCollapsed)}
-          className="w-full flex items-center justify-between px-5 py-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-white/[0.05] hover:bg-gray-100/60 dark:hover:bg-gray-900/50 transition-colors cursor-pointer"
+          className="w-full flex items-center justify-between px-5 py-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-100/60 dark:hover:bg-gray-900/50 transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -958,7 +966,7 @@ export default function SettingsDevices() {
             </div>
 
             {/* Footer Buttons: Test & Save */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 dark:border-gray-700 pt-4">
               <button
                 type="button"
                 disabled={!!notifTesting || (!lineToken.trim() && !emailRecipients.trim())}
@@ -997,7 +1005,7 @@ export default function SettingsDevices() {
           className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden transition-all duration-200 shadow-sm hover:shadow-md"
         >
           {/* Card header */}
-          <div className="flex items-center justify-between px-5 pt-5 pb-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-white/[0.05]">
+          <div className="flex items-center justify-between px-5 pt-5 pb-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-3">
               {/* Group Up/Down Controls */}
               <div className="flex flex-col gap-0.5">
@@ -1045,7 +1053,7 @@ export default function SettingsDevices() {
           {/* Table */}
           <div className="max-w-full overflow-x-auto custom-scrollbar">
             <Table className="min-w-[1100px]">
-              <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+              <TableHeader className="border-b border-gray-100 dark:border-gray-700">
                 <TableRow>
                   {HEADERS.map((h, i) => (
                     <TableCell
@@ -1059,7 +1067,7 @@ export default function SettingsDevices() {
                 </TableRow>
               </TableHeader>
 
-              <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+              <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {group.configs.map((config, metricIdx) => {
                   const edit = edits[config.id] ?? buildEdit(config);
                   const saving = savingIds.has(config.id);
@@ -1168,8 +1176,8 @@ export default function SettingsDevices() {
                             disabled:opacity-50 cursor-pointer
                           "
                         >
-                          {DECODE_TYPES.map((dt) => (
-                            <option key={dt} value={dt}>{dt}</option>
+                          {(DECODE_TYPES.includes(currentDecodeType) ? DECODE_TYPES : [...DECODE_TYPES, currentDecodeType]).map((dt) => (
+                            <option key={dt} value={dt}>{t(`page.settings_devices.decode_label.${dt}`, { defaultValue: dt })}</option>
                           ))}
                         </select>
                       </TableCell>
@@ -1385,6 +1393,8 @@ export default function SettingsDevices() {
             mappings={pwMqtt?.mappings ?? []}
             status={pwMqttStatus}
             brokerReady={!!pwMqtt?.broker.url && !!pwMqtt?.broker.enabled}
+            modbus={isModbusUrl(pwMqtt?.broker.url)}
+            defaultUnit={parseModbusUrl(pwMqtt?.broker.url)?.unit ?? 1}
             onSaved={fetchPwMqtt}
           />
         );

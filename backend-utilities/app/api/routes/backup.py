@@ -104,7 +104,7 @@ class TestStorageConnectionPayload(BaseModel):
 
 @router.get("/current-job")
 async def get_current_backup_job(
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Retrieve current backup/restore job state, progress, and operator info."""
     return backup_service.get_current_job_state()
@@ -115,7 +115,7 @@ async def cancel_backup_job(
     payload: Optional[CancelBackupPayload] = None,
     request: Request = None,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Cancel currently running backup/restore job, safely cleanup partial files and reset lock."""
     username = getattr(current_user, "username", "admin")
@@ -140,7 +140,7 @@ async def cancel_backup_job(
 
 @router.get("/stats")
 async def get_backup_stats(
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Retrieve statistical overview of backup storage and history."""
     return backup_service.get_stats()
@@ -148,7 +148,7 @@ async def get_backup_stats(
 
 @router.get("/config")
 async def get_backup_config(
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Retrieve current backup automation and schedule settings."""
     return backup_service.get_config()
@@ -159,7 +159,7 @@ async def update_backup_config(
     payload: BackupConfigPayload,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Update backup automation, schedule, and retention settings."""
     old_config = backup_service.get_config()
@@ -192,7 +192,7 @@ async def update_backup_config(
 async def sync_remote_storage(
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Sync all unsynced local backups to the currently configured remote storage destination."""
     res = await backup_service.sync_all_backups_to_remote()
@@ -217,7 +217,7 @@ async def sync_remote_storage(
 @router.post("/test-connection")
 async def test_storage_connection(
     payload: TestStorageConnectionPayload,
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Test read/write permissions, path validity, and latency of target storage destination."""
     return await backup_service.test_storage_connection(payload.model_dump())
@@ -229,7 +229,7 @@ async def get_backup_list(
     limit: int = Query(10, ge=1, le=100),
     search: Optional[str] = Query(None),
     type: Optional[str] = Query(None),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Paginated list of completed backup archives."""
     all_backups = backup_service.get_index()
@@ -273,7 +273,7 @@ async def get_backup_list(
 @router.get("/info/{backup_id}")
 async def get_backup_info(
     backup_id: str,
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Retrieve full manifest and restore chain details for a specific backup."""
     backup_item = backup_service.get_backup_by_id(backup_id)
@@ -289,7 +289,7 @@ async def create_backup_endpoint(
     payload: CreateBackupPayload,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Create a Full, Differential, or Incremental backup package asynchronously."""
     username = getattr(current_user, "username", "admin")
@@ -338,7 +338,7 @@ async def restore_backup_endpoint(
     payload: RestoreBackupPayload,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Restore database and files from target backup package."""
     username = getattr(current_user, "username", "admin")
@@ -388,7 +388,7 @@ async def restore_backup_endpoint(
 @router.get("/download/{backup_id}")
 async def download_backup_file(
     backup_id: str,
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """
     Download backup archive file via streaming pipeline (Zero Temp Disk, Fast TTFB).
@@ -439,7 +439,7 @@ async def upload_backup_file(
     file: UploadFile = File(...),
     request: Request = None,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Upload an external backup archive into server backup storage."""
     filename = Path(file.filename or "").name
@@ -556,7 +556,7 @@ async def delete_backup(
     backup_id: str,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user=Depends(require_roles("system:backup_restore", "page:settings")),
+    current_user=Depends(require_roles("system:backup_restore")),
 ):
     """Delete a backup archive and update catalog."""
     result = await backup_service.delete_backup(backup_id)

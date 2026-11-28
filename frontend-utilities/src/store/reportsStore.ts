@@ -165,5 +165,7 @@ export const useWaterSupplyReportsStore = createReportsStore('water-supply-repor
 // ระบบไฟฟ้า / ระบบบำบัดน้ำเสีย
 export const useElectricalReportsStore = createReportsStore('electrical-reports-filter-storage');
 export const useWastewaterReportsStore = createReportsStore('wastewater-reports-filter-storage');
+export const useBoilerReportsStore = createReportsStore('boiler-reports-filter-storage');
+export const useSolarReportsStore = createReportsStore('solar-reports-filter-storage');
 // ตารางรายงานในหน้ารายละเอียดบ่อประปาและปั๊มน้ำ
 export const usePumpStationReportsStore = createReportsStore('pump-station-reports-filter-storage');

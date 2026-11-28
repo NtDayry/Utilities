@@ -3,7 +3,7 @@ import { createAuditLog } from '@/api';
 import { BROKER_PASSWORD_MASK } from '@/api/utilities/utilitiesApi';
 import type { WaterSystemConfig } from '@/types/waterSystem.types';
 import { waterSystemRepository } from '@/lib/waterSystems/repository';
-import { isAdminRole } from '@/store/factorySensorSettings';
+import { canNow } from '@/hooks/usePermission';
 import { useAuthStore } from '@/store/auth';
 
 /**
@@ -41,7 +41,7 @@ export const useWaterSystems = create<WaterSystemsStore>()((set, get) => ({
     set({ loading: true });
     inflight = (async () => {
       try {
-        const systems = await waterSystemRepository.load(isAdminRole(useAuthStore.getState().role));
+        const systems = await waterSystemRepository.load(canNow('water:settings'));
         set({ loaded: true, loading: false, error: null, systems });
       } catch (err) {
         set({ loading: false, error: err instanceof Error ? err.message : 'load_failed' });

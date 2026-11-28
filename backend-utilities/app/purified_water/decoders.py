@@ -4,7 +4,9 @@ import struct
 from dataclasses import dataclass
 from typing import Literal
 
-DecodeType = Literal["bcd_hex", "analog_4_20ma", "float32_cdab"]
+# หน้าเว็บเลือกได้: analog_4_20ma (แปลงด้วย raw/range) | direct (ใช้ค่าที่แหล่งข้อมูลถอดแล้วตามจริง)
+# bcd_hex / float32_cdab / int_frac = ชนิดเดิม (register ดิบ 2 ตัว) — ยังถอดได้เพื่อรองรับข้อมูล MQTT แบบเก่า ; Modbus ใช้ชนิดข้อมูลของแหล่งข้อมูลแทน
+DecodeType = Literal["analog_4_20ma", "direct", "bcd_hex", "float32_cdab", "int_frac"]
 ReadingStatus = Literal["OK", "UNDER_RANGE", "OVER_RANGE", "NO_SIGNAL", "ERROR"]
 
 AnalogStatus = Literal["OK", "UNDER_RANGE", "OVER_RANGE", "NO_SIGNAL"]
@@ -37,6 +39,13 @@ def decode_bcd_hex(registers: list[int]) -> DecodeResult:
         return DecodeResult(value=val, status="OK")
     except ValueError:
         return DecodeResult(value=0.0, status="ERROR")
+
+
+def decode_int_frac(registers: list[int]) -> DecodeResult:
+    """register 2 ตัวเป็นเลขฐาน 10: reg0 = จำนวนเต็ม, reg1 = ทศนิยม 4 หลัก — [8793, 1912] → 8793.1912 ; [12, 50] → 12.0050"""
+    if len(registers) != 2 or not 0 <= registers[1] <= 9999:
+        return DecodeResult(value=0.0, status="ERROR")
+    return DecodeResult(value=round(registers[0] + registers[1] / 10000, 4), status="OK")
 
 
 def decode_analog_4_20ma(
@@ -133,6 +142,10 @@ def decode_value(
         )
     elif decode_type == "float32_cdab":
         res = decode_float32_cdab(registers)
+    elif decode_type == "int_frac":
+        res = decode_int_frac(registers)
+    elif decode_type == "direct" and len(registers) == 1:
+        res = DecodeResult(value=float(registers[0]), status="OK")
     else:
         res = DecodeResult(value=0.0, status="ERROR")
 

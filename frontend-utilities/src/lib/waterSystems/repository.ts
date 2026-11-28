@@ -78,7 +78,11 @@ export const waterSystemRepository: WaterSystemRepository = {
         // ระบบตั้งต้นที่เบราว์เซอร์นี้ลบไปแล้ว (ตอนยังเก็บใน localStorage) ไม่ต้องใส่กลับ
         const legacySeeded: string[] = JSON.parse(localStorage.getItem(LEGACY_SEEDED_KEY) ?? '[]');
         const legacyIds = new Set(readLegacy().map((s) => s.id));
-        const builtins = builtinSystems().filter((b) => !(Array.isArray(legacySeeded) && legacySeeded.includes(b.id) && !legacyIds.has(b.id)));
+        // ส่งเฉพาะระบบตั้งต้นที่ยังไม่มีในฐานข้อมูล — ปกติไม่มีเลย จึงไม่ต้องยิง /seed ทุกครั้งที่เปิดหน้า
+        const existingIds = new Set(list.map((s) => s.id));
+        const builtins = builtinSystems().filter(
+          (b) => !existingIds.has(b.id) && !(Array.isArray(legacySeeded) && legacySeeded.includes(b.id) && !legacyIds.has(b.id)),
+        );
         const moved = await migrateLegacy(list);
         list = clean(builtins.length ? await seedWaterSystems(builtins) : moved ? await getWaterSystems() : list);
       } catch (err) {

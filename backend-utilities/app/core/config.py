@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     ALGORITHM: str = os.getenv('JWT_ALGORITHM', 'HS256')
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv('ACCESS_TOKEN_EXPIRE_MINUTES', '60'))
     REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.getenv('REFRESH_TOKEN_EXPIRE_DAYS', '7'))
+    # อายุ refresh token เมื่อผู้ใช้ติ๊ก "จดจำการเข้าสู่ระบบ" (keep_logged_in)
+    REMEMBER_ME_EXPIRE_DAYS: int = int(os.getenv('REMEMBER_ME_EXPIRE_DAYS', '30'))
 
     # =========================================
     # Admin Bootstrap Configuration

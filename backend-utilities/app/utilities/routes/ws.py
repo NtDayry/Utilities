@@ -6,7 +6,8 @@
                                                                systemId "__water_supply__"   = บ่อประปา + ปั๊ม (topic / broker ที่ตั้งในหน้าเว็บ)
   {"type": "unsubscribe", "topic": "...", "systemId": "..."?}
   {"type": "publish", "id": "...", "topic": "<base>/set", "payload": {...}, "systemId": "..."?}   (admin เท่านั้น)
-  {"type": "ping"}
+  {"type": "points", "domains": ["water", "electrical", ...]}   ฟังค่าล่าสุดของจุดวัด (ส่งรายการทั้งหมดที่ต้องการ — แทนที่รายการเดิม)
+  {"type": "ping"}                                                                  → ตอบ {"type": "pong"} (heartbeat ของหน้าเว็บ)
 
 ข้อความจาก server:
   {"type": "hello", "username", "isAdmin"}
@@ -14,6 +15,9 @@
   {"type": "msg", "topic", "systemId", "data", "at", "ageMs"?}  at = epoch ms (เวลาเซิร์ฟเวอร์), ageMs = อายุของข้อความที่เก็บไว้
   {"type": "publish-ack", "id", "ok", "error"?}
   {"type": "alarm", "action": "raised|cleared|acknowledged", "event": {...}}
+  {"type": "points", "domain", "items": {id: {at, stale, metrics}}, "reset"?: true}
+      reset = snapshot ทั้ง domain (ตอนเริ่มฟัง / รายการจุดเปลี่ยน) ; ไม่มี reset = เฉพาะจุดที่เปลี่ยน รวมส่งทุก POINTS_PUSH_SEC
+      รูปแบบเดียวกับ GET /api/utilities/points/{domain}/latest
   {"type": "error", "error": "..."}
 """
 import asyncio
@@ -37,6 +41,8 @@ log = logging.getLogger("utilities.ws")
 router = APIRouter()
 
 QUEUE_SIZE = 500
+POINTS_PUSH_SEC = 1.0  # รวมค่าที่เปลี่ยนแล้วส่งทุกกี่วินาที (เซนเซอร์ที่ส่งถี่ไม่ทำให้หน้าเว็บรับไม่ทัน)
+POINT_DOMAINS = frozenset({"water", "electrical", "wastewater", "boiler", "solar"})
 
 
 @router.websocket(f"{settings.WS_PREFIX}/mqtt")
@@ -49,16 +55,71 @@ async def mqtt_ws(ws: WebSocket) -> None:
     queue: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_SIZE)
     subs: dict[tuple[Broker, str, str | None], tuple[Any, Any]] = {}
 
-    def send(msg: dict) -> None:
+    def send(msg: dict) -> bool:
         try:
             queue.put_nowait(msg)
+            return True
         except asyncio.QueueFull:
-            pass  # เบราว์เซอร์รับไม่ทัน — ข้ามข้อความ (ข้อความใหม่จะตามมาเอง)
+            return False  # เบราว์เซอร์รับไม่ทัน — ข้ามข้อความ (ข้อความใหม่จะตามมาเอง)
 
     def on_alarm(m: dict) -> None:
         send({"type": "alarm", **m})
 
     engine.listeners.add(on_alarm)
+
+    # ---- ค่าล่าสุดของจุดวัด: จำว่าจุดไหนเปลี่ยน แล้วส่งรวมทุก POINTS_PUSH_SEC
+    point_domains: set[str] = set()
+    dirty: dict[str, set[str]] = {}
+    full: set[str] = set()
+
+    def on_point(domain: str, pid: str | None) -> None:
+        if domain not in point_domains:
+            return
+        if pid is None:
+            full.add(domain)
+        else:
+            dirty.setdefault(domain, set()).add(pid)
+
+    def send_points(domain: str, pids: list[str] | None) -> None:
+        now = time.time()
+        reset = pids is None
+        ids = ingestor.refs(domain) if reset else pids
+        items = {pid: ingestor.latest_view(domain, pid, now) for pid in ids}
+        msg: dict[str, Any] = {"type": "points", "domain": domain, "items": items}
+        if reset:
+            msg["reset"] = True
+        if not send(msg):
+            # คิวเต็ม: ไม่ทิ้งค่าจุดวัด — ส่ง snapshot ทั้ง domain ในรอบถัดไปแทน
+            full.add(domain)
+
+    async def points_pusher() -> None:
+        while True:
+            await asyncio.sleep(POINTS_PUSH_SEC)
+            try:
+                for domain in list(full):
+                    full.discard(domain)
+                    dirty.pop(domain, None)
+                    if domain in point_domains:
+                        send_points(domain, None)
+                for domain in list(dirty):
+                    pids = dirty.pop(domain)
+                    if domain in point_domains and pids:
+                        send_points(domain, sorted(pids))
+            except Exception:
+                log.exception("points push failed")
+
+    def set_point_domains(domains: Any) -> None:
+        wanted = {d for d in domains if isinstance(d, str) and d in POINT_DOMAINS} if isinstance(domains, list) else set()
+        for d in point_domains - wanted:
+            dirty.pop(d, None)
+            full.discard(d)
+        added = wanted - point_domains
+        point_domains.clear()
+        point_domains.update(wanted)
+        for d in sorted(added):
+            send_points(d, None)  # snapshot ทันที (ไม่ต้องรอรอบ)
+
+    ingestor.point_listeners.add(on_point)
 
     async def sender() -> None:
         while True:
@@ -109,7 +170,7 @@ async def mqtt_ws(ws: WebSocket) -> None:
         topic = msg.get("topic")
         payload = msg.get("payload")
         system_id = msg.get("systemId") or None
-        if not user.is_admin:
+        if not user.can("water:control"):
             return send({"type": "publish-ack", "id": mid, "ok": False, "error": "forbidden"})
         if not isinstance(topic, str) or not topic.endswith("/set") or not isinstance(payload, dict):
             return send({"type": "publish-ack", "id": mid, "ok": False, "error": "invalid_payload"})
@@ -131,7 +192,8 @@ async def mqtt_ws(ws: WebSocket) -> None:
             send({"type": "publish-ack", "id": mid, "ok": False, "error": str(exc)})
 
     send_task = asyncio.create_task(sender())
-    send({"type": "hello", "username": user.username, "isAdmin": user.is_admin})
+    points_task = asyncio.create_task(points_pusher())
+    send({"type": "hello", "username": user.username, "isAdmin": user.can("water:control")})
     try:
         while True:
             msg = await ws.receive_json()
@@ -152,15 +214,20 @@ async def mqtt_ws(ws: WebSocket) -> None:
                     await unsubscribe(topic, system_id)
             elif kind == "publish":
                 await publish(msg)
+            elif kind == "points":
+                set_point_domains(msg.get("domains"))
             elif kind == "ping":
                 send({"type": "pong"})
     except (WebSocketDisconnect, RuntimeError, ValueError):
         pass
     finally:
         engine.listeners.discard(on_alarm)
-        send_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError, Exception):
-            await send_task
+        ingestor.point_listeners.discard(on_point)
+        for task in (send_task, points_task):
+            task.cancel()
+        for task in (send_task, points_task):
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
         for (broker, topic, _sid), (listener, unwatch) in list(subs.items()):
             unwatch()
             await hub.unsubscribe(broker, topic, listener)

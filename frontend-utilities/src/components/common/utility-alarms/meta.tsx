@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Waves, Zap, Recycle, Droplets, Cog, Container, Gauge, Bolt, Cable, Snowflake, Wind, FlaskConical, ServerCog, TestTubeDiagonal } from 'lucide-react';
+import { Waves, Zap, Recycle, Droplets, Cog, Container, Gauge, Bolt, Cable, Snowflake, Wind, FlaskConical, ServerCog, TestTubeDiagonal, Flame, Fuel, Sun } from 'lucide-react';
 import { URL } from '@/api';
 import type { AlarmGroupDef, AlarmSeverity, UtilitySystem } from '@/lib/utilityAlarms';
 import { fmtNum as baseFmtNum } from '@/utils/format';
@@ -39,6 +39,22 @@ export const SYSTEM_META: Record<UtilitySystem, SystemMeta> = {
     settingsPath: URL.WASTEWATER_SETTINGS,
     dashboardPath: URL.WASTEWATER_DASHBOARD,
   },
+  boiler: {
+    icon: <Flame className="size-6" />,
+    accent: 'text-orange-600 dark:text-orange-400',
+    accentBg: 'bg-orange-50 dark:bg-orange-500/10',
+    alarmsPath: URL.BOILER_ALARMS,
+    settingsPath: URL.BOILER_SETTINGS,
+    dashboardPath: URL.BOILER_DASHBOARD,
+  },
+  solar: {
+    icon: <Sun className="size-6" />,
+    accent: 'text-yellow-600 dark:text-yellow-400',
+    accentBg: 'bg-yellow-50 dark:bg-yellow-500/10',
+    alarmsPath: URL.SOLAR_ALARMS,
+    settingsPath: URL.SOLAR_SETTINGS,
+    dashboardPath: URL.SOLAR_DASHBOARD,
+  },
 };
 
 const GROUP_ICONS: Record<AlarmGroupDef['icon'], ReactNode> = {
@@ -53,6 +69,10 @@ const GROUP_ICONS: Record<AlarmGroupDef['icon'], ReactNode> = {
   process: <FlaskConical className="size-5" />,
   panel: <ServerCog className="size-5" />,
   quality: <TestTubeDiagonal className="size-5" />,
+  generator: <Fuel className="size-5" />,
+  boiler: <Flame className="size-5" />,
+  fuel: <Fuel className="size-5" />,
+  solar: <Sun className="size-5" />,
 };
 export const groupIcon = (g: AlarmGroupDef) => GROUP_ICONS[g.icon];
 

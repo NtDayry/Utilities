@@ -60,7 +60,8 @@ export interface PwMqttField {
 }
 
 export type PwMqttProbeResult =
-  | { ok: true; connectedMs: number; topic: string; payload: unknown; fields: PwMqttField[] }
+  /** errors (Modbus): { "@spec": รหัสข้อผิดพลาดจากอุปกรณ์ เช่น illegal_data_address } */
+  | { ok: true; connectedMs: number; topic: string; payload: unknown; fields: PwMqttField[]; errors?: Record<string, string> }
   | { ok: false; stage: 'connect' | 'message'; error: string; connectedMs?: number };
 
 export type PwMqttPreview =
@@ -75,8 +76,9 @@ export const putPwMqttMappings = (mappings: PwMqttMapping[]): Promise<{ updated:
   api.put(`${P}/mappings`, mappings).then((r) => r.data);
 
 /** รอข้อความแรกของ topic (ไม่ส่ง broker = ใช้ broker ที่บันทึกไว้) */
-export const probePwMqtt = (topic: string, broker?: PwMqttBroker, timeoutSec = 10): Promise<PwMqttProbeResult> =>
-  api.post(`${P}/probe`, { topic, broker, timeout_sec: timeoutSec }, { timeout: (timeoutSec + 10) * 1000 }).then((r) => r.data);
+/** broker = modbus://... : backend อ่าน register ของ fields ("@unit:addr:type[:fn][/gain]") 1 ครั้งแทนการรอข้อความ */
+export const probePwMqtt = (topic: string, broker?: PwMqttBroker, timeoutSec = 10, fields?: string[]): Promise<PwMqttProbeResult> =>
+  api.post(`${P}/probe`, { topic, broker, timeout_sec: timeoutSec, fields }, { timeout: (timeoutSec + 10) * 1000 }).then((r) => r.data);
 
 export const previewPwMqtt = (deviceName: string, metricName: string, raw: unknown): Promise<PwMqttPreview> =>
   api.post(`${P}/preview`, { device_name: deviceName, metric_name: metricName, raw }).then((r) => r.data);

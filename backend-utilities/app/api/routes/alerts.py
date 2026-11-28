@@ -344,7 +344,7 @@ async def list_alert_events(
 @router.get("/events/active", response_model=List[AlertEventResponse])
 async def get_active_alert_events(
     db: AsyncSession = Depends(get_db),
-    _=Depends(require_roles("page:alarm_reports", "page:dashboard")),
+    _=Depends(require_roles("page:alarm_reports", "pw:view", "page:dashboard")),
 ):
     query = select(AlertEvent).where(
         and_(AlertEvent.ended_at.is_(None), AlertEvent.triggered_at.isnot(None))

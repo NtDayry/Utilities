@@ -4,13 +4,14 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from app.utilities import db
-from app.utilities.auth import User, admin_user, current_user
+from app.utilities.auth import User, current_user, require_perm
 from app.utilities.config import settings
 from app.utilities.services.ingest import ingestor
 from app.utilities.water import repository
 from app.utilities.water.model import normalize_system, validate_system
 
 router = APIRouter(prefix="/water-systems", tags=["water-systems"])
+_EDIT = require_perm("water:settings")
 
 # ขนาดช่วงเวลาที่เลือกอัตโนมัติ (วินาที) — เลือกตัวเล็กสุดที่ให้จุดไม่เกิน TARGET_POINTS
 NICE_BUCKETS = [10, 30, 60, 300, 900, 1800, 3600, 10800, 21600, 43200, 86400]
@@ -58,7 +59,7 @@ async def list_systems(_: User = Depends(current_user)) -> list[dict]:
 
 
 @router.put("")
-async def replace_systems(items: list[dict] = Body(...), user: User = Depends(admin_user)) -> list[dict]:
+async def replace_systems(items: list[dict] = Body(...), user: User = Depends(_EDIT)) -> list[dict]:
     """แทนที่ทั้งรายการ (ตรงกับ WaterSystemRepository.saveAll ของ frontend)"""
     systems = [_clean(item, i) for i, item in enumerate(items)]
     ids = [s["id"] for s in systems]
@@ -75,7 +76,7 @@ SEEDED_KEY = "_water_systems_seeded"
 
 
 @router.post("/seed")
-async def seed_systems(items: list[dict] = Body(...), user: User = Depends(admin_user)) -> list[dict]:
+async def seed_systems(items: list[dict] = Body(...), user: User = Depends(_EDIT)) -> list[dict]:
     """ใส่ถัง/บ่อตั้งต้นของโรงงาน (builtins.ts) ครั้งเดียวต่อ id — ถ้า admin ลบทิ้งแล้วจะไม่กลับมาอีก
 
     แทน logic เดิมที่เก็บรายการ "ใส่แล้ว" ไว้ใน localStorage ของแต่ละเบราว์เซอร์
@@ -85,21 +86,27 @@ async def seed_systems(items: list[dict] = Body(...), user: User = Depends(admin
         await conn.execute("LOCK TABLE water_systems IN SHARE ROW EXCLUSIVE MODE")
         seeded = set((await conn.fetchval("SELECT data FROM app_settings WHERE key = $1", SEEDED_KEY) or {}).get("ids", []))
         existing = {r["id"] for r in await conn.fetch("SELECT id FROM water_systems")}
+        inserted = 0
         for cfg in systems:
             if cfg["id"] in seeded or cfg["id"] in existing:
                 continue
+            inserted += 1
             await conn.execute(
                 """INSERT INTO water_systems (id, config, sort_order, updated_by)
                    VALUES ($1, $2, COALESCE((SELECT min(sort_order) - 1 FROM water_systems), 0), $3)""",
                 cfg["id"], cfg, user.username,
             )
-        seeded |= {c["id"] for c in systems}
-        await conn.execute(
-            """INSERT INTO app_settings (key, data, updated_by) VALUES ($1, $2, $3)
-               ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()""",
-            SEEDED_KEY, {"ids": sorted(seeded)}, user.username,
-        )
-    await ingestor.resync()
+        new_seeded = seeded | {c["id"] for c in systems}
+        # ไม่มีอะไรเปลี่ยน (เคยใส่ครบแล้ว) → ไม่ต้องเขียนรายการ "ใส่แล้ว" ซ้ำ
+        if new_seeded != seeded:
+            await conn.execute(
+                """INSERT INTO app_settings (key, data, updated_by) VALUES ($1, $2, $3)
+                   ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()""",
+                SEEDED_KEY, {"ids": sorted(new_seeded)}, user.username,
+            )
+    # resync subscription MQTT เฉพาะเมื่อมีระบบใหม่จริง
+    if inserted:
+        await ingestor.resync()
     return [_mask(c) for c in await repository.list_systems()]
 
 
@@ -112,7 +119,7 @@ async def get_system(system_id: str, _: User = Depends(current_user)) -> dict:
 
 
 @router.put("/{system_id}")
-async def upsert_system(system_id: str, item: dict = Body(...), user: User = Depends(admin_user)) -> dict:
+async def upsert_system(system_id: str, item: dict = Body(...), user: User = Depends(_EDIT)) -> dict:
     cfg = _clean(item)
     if cfg["id"] != system_id:
         raise HTTPException(422, detail={"errors": {"id": "id_mismatch"}})
@@ -123,7 +130,7 @@ async def upsert_system(system_id: str, item: dict = Body(...), user: User = Dep
 
 
 @router.delete("/{system_id}")
-async def delete_system(system_id: str, _: User = Depends(admin_user)) -> dict:
+async def delete_system(system_id: str, _: User = Depends(_EDIT)) -> dict:
     if not await repository.delete(system_id):
         raise HTTPException(404, "water system not found")
     await ingestor.resync()
@@ -139,7 +146,7 @@ async def latest(system_id: str, _: User = Depends(current_user)) -> dict:
     if st is None:
         return {"id": system_id, "at": None, "stale": True, "raw": None, "reading": None, "calc": None, "metrics": {}}
     at = st["at"]
-    stale = (datetime.now(timezone.utc).timestamp() - at) > settings.COMM_TIMEOUT_SEC
+    stale = (datetime.now(timezone.utc).timestamp() - at) > ingestor.comm_timeout("water", system_id)
     return {"id": system_id, "at": datetime.fromtimestamp(at, tz=timezone.utc).isoformat(), "stale": stale, **{k: st[k] for k in ("raw", "reading", "calc", "metrics")}}
 
 

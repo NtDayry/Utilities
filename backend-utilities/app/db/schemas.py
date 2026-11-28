@@ -3,8 +3,10 @@
     core            ใช้ร่วมกันทุกระบบ: ผู้ใช้ / สิทธิ์ / audit log / ทีมซัพพอร์ต / การแจ้งเตือน / การตั้งค่าส่วนกลาง / MQTT log
     purified_water  ระบบน้ำบริสุทธิ์ (รับค่าทาง MQTT): sensor registry, แหล่งข้อมูล MQTT, ค่าที่อ่าน, กฎ/เหตุการณ์แจ้งเตือน
     water_supply    ระบบประปา: ถัง/บ่อ, ค่าที่อ่านตาม path (MQTT)
-    wastewater      ระบบบำบัดน้ำเสีย (ยังไม่มีตาราง)
-    electrical      ระบบไฟฟ้า (ยังไม่มีตาราง)
+    wastewater      ระบบบำบัดน้ำเสีย: หน่วยบำบัด (ww_points), ค่าที่อ่านตาม path (MQTT)
+    electrical      ระบบไฟฟ้า: จุดวัด (el_points), ค่าที่อ่านตาม path (MQTT)
+    boiler          ระบบ Boiler / น้ำมันดีเซล: หน่วย (bo_points), ค่าที่อ่านตาม path (MQTT)
+    solar           ระบบโซลาร์เซลล์: แผง/อินเวอร์เตอร์ (so_points), ค่าที่อ่านตาม path (MQTT)
 
 ทุก connection ตั้ง search_path = SEARCH_PATH จึงอ้างชื่อตารางสั้นๆ ได้ (ชื่อตารางต้องไม่ซ้ำกันข้าม schema)
 ตารางใหม่: เพิ่มใน TABLE_SCHEMA และใส่ schema ใน model / SQL ที่สร้างตาราง
@@ -18,8 +20,10 @@ PURIFIED_WATER = "purified_water"
 WATER_SUPPLY = "water_supply"
 WASTEWATER = "wastewater"
 ELECTRICAL = "electrical"
+BOILER = "boiler"
+SOLAR = "solar"
 
-ALL_SCHEMAS = [CORE, PURIFIED_WATER, WATER_SUPPLY, WASTEWATER, ELECTRICAL]
+ALL_SCHEMAS = [CORE, PURIFIED_WATER, WATER_SUPPLY, WASTEWATER, ELECTRICAL, BOILER, SOLAR]
 SEARCH_PATH = ", ".join(ALL_SCHEMAS + ["public"])
 
 # ตาราง / continuous aggregate ทั้งหมด → schema (ใช้ย้ายจาก public, backup/restore, เอกสาร)
@@ -51,10 +55,31 @@ TABLE_SCHEMA: dict[str, str] = {
     "readings": WATER_SUPPLY,
     "readings_1m": WATER_SUPPLY,
     "readings_1h": WATER_SUPPLY,
+    # ---- ไฟฟ้า ----
+    "el_points": ELECTRICAL,
+    "el_readings": ELECTRICAL,
+    "el_readings_1m": ELECTRICAL,
+    "el_readings_1h": ELECTRICAL,
+    # ---- บำบัดน้ำเสีย ----
+    "ww_points": WASTEWATER,
+    "ww_readings": WASTEWATER,
+    "ww_readings_1m": WASTEWATER,
+    "ww_readings_1h": WASTEWATER,
+    # ---- Boiler / น้ำมันดีเซล ----
+    "bo_points": BOILER,
+    "bo_readings": BOILER,
+    "bo_readings_1m": BOILER,
+    "bo_readings_1h": BOILER,
+    # ---- โซลาร์เซลล์ ----
+    "so_points": SOLAR,
+    "so_readings": SOLAR,
+    "so_readings_1m": SOLAR,
+    "so_readings_1h": SOLAR,
 }
 
 # continuous aggregate (ย้ายด้วย ALTER MATERIALIZED VIEW)
-_MATVIEWS = {"sensor_readings_1hour", "readings_1m", "readings_1h"}
+_MATVIEWS = {"sensor_readings_1hour", "readings_1m", "readings_1h", "el_readings_1m", "el_readings_1h", "ww_readings_1m", "ww_readings_1h",
+             "bo_readings_1m", "bo_readings_1h", "so_readings_1m", "so_readings_1h"}
 
 
 def qualified(table: str) -> str:

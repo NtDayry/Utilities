@@ -1,6 +1,8 @@
 import { api, API_URL } from '@/api';
 import type { BrokerConfig, WaterSystemConfig } from '@/types/waterSystem.types';
-import type { AlarmRule, NotifyTargets, UtilityAlarmEvent, UtilitySystem } from '@/lib/utilityAlarms/types';
+import type { RecordingConfig } from '@/lib/recording';
+import type { AlarmGroupDef, AlarmRule, AlarmSensorDef, NotifyTargets, UtilityAlarmEvent, UtilitySystem } from '@/lib/utilityAlarms/types';
+import type { AggregateResponse, HistoryAggregate, ModbusConfig, ModbusTemplate, ModbusTestResult, PointConfig, PointDomain, PointField, PointLatest, PointsSummary } from '@/types/point.types';
 
 /**
  * API ส่วน Utilities ของ backend (/api/utilities/*) — ระบบน้ำ, การแจ้งเตือน, การตั้งค่าส่วนกลาง, MQTT
@@ -44,6 +46,44 @@ export const getWaterSystemHistory = (id: string, params: { metrics: string[]; s
     .get(`${U}/water-systems/${encodeURIComponent(id)}/history`, { params: { ...params, metrics: params.metrics.join(',') }, timeout: 20_000 })
     .then((r) => r.data);
 
+// ---------------- การบันทึก ----------------
+export interface RecordingDefaults {
+  sampleSec: number;
+  commTimeoutSec: number;
+}
+let recordingDefaults: Promise<RecordingDefaults> | null = null;
+/** ค่าเริ่มต้นของ server (METRIC_SAMPLE_SEC / COMM_TIMEOUT_SEC) — ใช้เมื่อระบบ/จุดไม่ได้ตั้ง recording เอง (โหลดครั้งเดียว) */
+export const getRecordingDefaults = (): Promise<RecordingDefaults> =>
+  (recordingDefaults ??= api
+    .get(`${U}/health`)
+    .then((r) => r.data.recordingDefaults as RecordingDefaults)
+    .catch((e) => {
+      recordingDefaults = null;
+      throw e;
+    }));
+
+export interface StatePeriod {
+  start: string;
+  end: string | null;
+  durationSec: number;
+  startExact: boolean;
+  endExact: boolean;
+  ongoing: boolean;
+}
+export interface StateEventsSeries {
+  id: string;
+  metric: string;
+  periods: StatePeriod[];
+  unknown: { start: string; end: string; durationSec: number }[];
+  onSec: number;
+  starts: number;
+  stops: number;
+  gapSec: number;
+}
+/** ช่วงเดิน/เปิด (ค่า = 1) + ช่วงขาดข้อมูล ของค่าเปิด/ปิด — ช่วงไม่เกิน 93 วัน */
+export const getStateEvents = (body: { domain: PointDomain | 'water'; series: { id: string; metric: string }[]; start: string; stop: string }): Promise<{ start: string; stop: string; series: StateEventsSeries[] }> =>
+  api.post(`${U}/state-events`, body, { timeout: 30_000 }).then((r) => r.data);
+
 // ---------------- MQTT ----------------
 export interface ProbePoint {
   path: string;
@@ -55,10 +95,59 @@ export type ProbeResult =
   | { ok: false; stage: 'connect' | 'message'; error: string; connectedMs?: number };
 
 /** ให้ backend เชื่อมต่อ broker แล้วรอข้อความแรกของ topic (ใช้กับ broker ที่กำหนดเอง ตอนเพิ่มระบบ) */
-export const probeMqtt = (body: { broker: BrokerConfig | null; topic: string; timeout_sec?: number; system_id?: string }): Promise<ProbeResult> =>
+/** broker = modbus://... : backend อ่าน register 1 ครั้งแทนการรอข้อความ — registers = {ตำแหน่งใน payload: "@unit:addr:type[:fn][/gain]"} */
+export const probeMqtt = (body: { broker: BrokerConfig | null; topic: string; timeout_sec?: number; system_id?: string; registers?: Record<string, string> }): Promise<ProbeResult> =>
   api.post(`${U}/mqtt/probe`, body, { timeout: ((body.timeout_sec ?? 10) + 10) * 1000 }).then((r) => r.data);
 
+// ---------------- จุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสีย ----------------
+export const getPoints = (domain: PointDomain): Promise<PointConfig[]> => api.get(`${U}/points/${domain}`).then((r) => r.data);
+export const putPoint = (domain: PointDomain, point: PointConfig): Promise<PointConfig> =>
+  api.put(`${U}/points/${domain}/${encodeURIComponent(point.id)}`, point).then((r) => r.data);
+export const deletePoint = (domain: PointDomain, id: string): Promise<void> =>
+  api.delete(`${U}/points/${domain}/${encodeURIComponent(id)}`).then(() => undefined);
+/** admin: สร้างจุดตั้งต้นตามแผนผังโรงงานที่ยังไม่มี (รวมที่เคยลบ) — คืน id ที่เพิ่ม + รายการทั้งหมด */
+export const restoreBuiltinPoints = (domain: PointDomain): Promise<{ added: string[]; points: PointConfig[] }> =>
+  api.post(`${U}/points/${domain}/builtins`).then((r) => r.data);
+/** ชุด register สำเร็จรูป (เช่น Huawei SmartLogger 3000) */
+export const getModbusTemplates = (): Promise<ModbusTemplate[]> => api.get(`${U}/points/modbus/templates`).then((r) => r.data);
+/** admin: ให้ backend ทดสอบอ่าน Modbus TCP ตาม register ของ field (ไม่บันทึก) */
+export const testModbus = (domain: PointDomain, body: { modbus: ModbusConfig; fields: PointField[] }): Promise<ModbusTestResult> =>
+  api.post(`${U}/points/${domain}/modbus/test`, body, { timeout: 60_000 }).then((r) => r.data);
+export const reorderPoints = (domain: PointDomain, ids: string[]): Promise<PointConfig[]> => api.put(`${U}/points/${domain}/order`, ids).then((r) => r.data);
+/** ค่าล่าสุดที่ backend อ่านได้ของทุกจุด (domain water = ระบบน้ำ + บ่อประปา/ปั๊ม) */
+export const getPointsLatest = (domain: PointDomain | 'water'): Promise<Record<string, PointLatest>> =>
+  api.get(`${U}/points/${domain}/latest`, { _skipAuthRedirect: true }).then((r) => r.data);
+/** ยอดวันนี้ / เมื่อวาน / เดือนนี้ (มิเตอร์สะสม + อินทิเกรตอัตรา) ตามเขตเวลาของเบราว์เซอร์ */
+export const getPointsSummary = (domain: PointDomain | 'water'): Promise<PointsSummary> =>
+  api.get(`${U}/points/${domain}/summary`, { params: { tz: browserTz() } }).then((r) => r.data);
+
+export const browserTz = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Bangkok';
+  } catch {
+    return 'Asia/Bangkok';
+  }
+};
+
+/** ค่ารวมตามช่วงเวลา (รายงาน / กราฟย้อนหลัง) — series ไม่เกิน 80 ต่อครั้ง */
+export const getHistoryAggregate = (body: {
+  domain: PointDomain | 'water';
+  series: { id: string; metric: string }[];
+  start: string;
+  stop: string;
+  aggregate: HistoryAggregate;
+}): Promise<AggregateResponse> => api.post(`${U}/history/aggregate`, { ...body, tz: browserTz() }, { timeout: 30_000 }).then((r) => r.data);
+
 // ---------------- การแจ้งเตือน ----------------
+export interface AlarmCatalogResponse {
+  system: UtilitySystem;
+  groups: AlarmGroupDef[];
+  sensors: AlarmSensorDef[];
+  values: Record<string, number | null>;
+}
+/** รายการเซนเซอร์ที่ตั้งการแจ้งเตือนได้ (backend สร้างจากระบบ/จุดในฐานข้อมูล) + ค่าปัจจุบัน */
+export const getAlarmCatalog = (system: UtilitySystem): Promise<AlarmCatalogResponse> => api.get(`${U}/alarms/${system}/catalog`).then((r) => r.data);
+
 export const getAlarmRules = (system: UtilitySystem): Promise<Partial<Record<string, AlarmRule>>> =>
   api.get(`${U}/alarms/${system}/rules`).then((r) => r.data);
 export const putAlarmRules = (system: UtilitySystem, rules: Record<string, AlarmRule>): Promise<void> =>
@@ -108,6 +197,12 @@ export interface WaterSupplyMqtt {
   topic: string;
   /** null = broker พื้นฐานของ backend ; password = BROKER_PASSWORD_MASK เมื่อมีรหัสผ่านเดิม */
   broker: BrokerConfig | null;
+  /** การบันทึกของบ่อประปา + ระบบปั๊ม — ไม่ส่ง = ใช้ค่าเดิม */
+  recording?: RecordingConfig;
+  /** broker = modbus://... : {ตำแหน่งในข้อความของคอนโทรลเลอร์: "@unit:addr:type[:fn][/gain]"} */
+  registers?: Record<string, string>;
+  /** (อ่านอย่างเดียว) ตำแหน่งที่ตั้ง register ได้ */
+  registerPaths?: string[];
 }
 /** admin */
 export const getWaterSupplyMqtt = (): Promise<WaterSupplyMqtt> => api.get(`${U}/water-supply/mqtt`).then((r) => r.data);

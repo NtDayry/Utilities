@@ -37,7 +37,7 @@
 }
 
 .apexcharts-gridline {
-  @apply !stroke-gray-100 dark:!stroke-gray-800;
+  @apply !stroke-gray-100 dark:!stroke-gray-700;
 }
 #chartTwo .apexcharts-datalabels-group {
   @apply !-translate-y-24;

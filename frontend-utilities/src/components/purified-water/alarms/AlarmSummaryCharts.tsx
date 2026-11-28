@@ -63,7 +63,7 @@ export default function AlarmSummaryCharts({ events, startTime, stopTime, loadin
       theme: { mode: dark ? 'dark' : 'light' },
       plotOptions: { bar: { columnWidth: n > 40 ? '80%' : '55%', borderRadius: 3, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last' } },
       dataLabels: { enabled: false },
-      grid: { borderColor: dark ? '#1f2937' : '#f1f5f9', strokeDashArray: 4 },
+      grid: { borderColor: dark ? '#344054' : '#f1f5f9', strokeDashArray: 4 },
       xaxis: { categories: cats, labels: { rotate: -45, hideOverlappingLabels: true, style: { fontSize: '11px' } }, tickAmount: Math.min(n, 15), axisTicks: { show: false } },
       yaxis: { min: 0, forceNiceScale: true, labels: { formatter: (v) => String(Math.round(v)) } },
       legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
@@ -86,7 +86,7 @@ export default function AlarmSummaryCharts({ events, startTime, stopTime, loadin
     return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 6);
   }, [events]);
 
-  const box = 'rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-800/30';
+  const box = 'rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]';
   const truncated = total !== undefined && total > events.length;
 
   return (

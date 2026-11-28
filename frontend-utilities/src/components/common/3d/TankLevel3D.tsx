@@ -20,6 +20,8 @@ interface Props {
   labelSub?: string[];
   /** ความสูงของมุมกล้องเริ่มต้น (ค่าเริ่มต้น 0.42 ; น้อยลง = มองต่ำลง) */
   viewElevation?: number;
+  /** หมุนอัตโนมัติตั้งแต่เปิดหน้า (ค่าเริ่มต้น false) — ปุ่มหมุน/หยุดบนภาพยังใช้ได้ตามเดิม */
+  autoRotate?: boolean;
   className?: string;
 }
 
@@ -37,13 +39,14 @@ export default function TankLevel3D({
   valve,
   labelSub,
   viewElevation,
+  autoRotate = false,
   className = 'h-[360px]',
 }: Props) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<TankScene3D | null>(null);
   const [ready, setReady] = useState(false);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(autoRotate);
 
   useEffect(() => {
     let disposed = false;
@@ -70,7 +73,8 @@ export default function TankLevel3D({
     const scene = sceneRef.current;
     if (!ready || !scene) return;
     scene.setLayout(
-      kind,
+      // ภาพ 3 มิติมีเฉพาะถัง/บ่อ (มิเตอร์น้ำไม่แสดงภาพนี้) — ชนิดอื่นวาดแบบบ่อ
+      kind === 'tank' ? 'tank' : 'pond',
       tanks.map((x) => ({
         name: x.name,
         shape: x.shape,

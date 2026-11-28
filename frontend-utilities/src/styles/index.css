@@ -9,12 +9,13 @@
 @import './utilities.css';
 @import './thirdparty/apexcharts.css';
 @import './thirdparty/datatable.css';
-@import './thirdparty/flatpickr.css';
+@import './thirdparty/daypicker.css';
 @import './thirdparty/fullcalendar.css';
 @import './thirdparty/sweetalert.css';
 @import './thirdparty/swiper.css';
 @import './others/global.css';
 @import './others/animations.css';
+@import './others/auth-scene.css';
 @import './others/truck-loading.css';
 @import './others/scanning-loader.css';
 @import './others/matrix-loader.css';

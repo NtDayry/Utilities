@@ -153,9 +153,9 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="2xl" animation="zoom">
-      <div className="p-6 space-y-5 w-full rounded-2xl border border-gray-200 bg-white p-5 shadow-xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
+      <div className="p-6 space-y-5 w-full bg-white p-5 dark:bg-white/[0.03] lg:p-6">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-gray-100 dark:border-gray-800 pb-4">
+        <div className="flex items-start justify-between border-b border-gray-100 dark:border-gray-700 pb-4">
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
@@ -180,7 +180,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
         </div>
 
         {/* Tabs Bar */}
-        <div className="flex border-b border-gray-200 dark:border-gray-800 gap-2">
+        <div className="flex border-b border-gray-200 dark:border-gray-700 gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('thresholds')}
@@ -219,7 +219,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
           <>
             {/* TAB 1: Threshold Settings (Current Page Intact) */}
             {activeTab === 'thresholds' && (
-              <div className="gap-3 p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800">
+              <div className="gap-3 p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700">
                 <div className="flex items-center gap-3">
                   <label className="relative inline-flex items-center cursor-pointer shrink-0">
                     <input
@@ -303,7 +303,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
                   </div>
 
                   {/* Visual Zone Bar */}
-                  <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-2">
+                  <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700 space-y-2">
                     <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 block">
                       {t('page.settings_devices.alarm_modal.thresholds.visual_preview')}
                     </span>
@@ -377,7 +377,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
             {activeTab === 'notifications' && (
               <div className="space-y-3.5 animate-[fadeIn_0.2s_ease-out]">
                 {/* Active Web Notify */}
-                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 flex items-center justify-between">
                   <div className="space-y-1 pr-4">
                     <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                       <svg className="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -408,7 +408,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
                 </div>
 
                 {/* Save Alarm Log Option */}
-                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 flex items-center justify-between">
                   <div className="space-y-1 pr-4">
                     <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                       <svg className="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -439,7 +439,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
                 </div>
 
                 {/* LINE Notify Option */}
-                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 flex items-center justify-between">
                   <div className="space-y-1 pr-4">
                     <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                       <svg className="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -475,7 +475,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
                 </div>
 
                 {/* Email Notification Option */}
-                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-700 flex items-center justify-between">
                   <div className="space-y-1 pr-4">
                     <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                       <svg className="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -515,7 +515,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+        <div className="flex items-center justify-end gap-3 border-t border-gray-100 dark:border-gray-700 pt-4">
           <Button variant="error" onClick={onClose} disabled={saving} className="text-xs">
             {t('page.settings_devices.alarm_modal.actions.cancel')}
           </Button>

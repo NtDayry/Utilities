@@ -9,13 +9,15 @@ import {
   Database,
   Droplets,
   FlaskConical,
+  Gauge,
   LayoutDashboard,
   Plus,
   Recycle,
   Siren,
   Waves,
-  Zap,
+  Fan,
 } from 'lucide-react';
+import { SYSTEM_ACCENT } from '@/lib/systemAccent';
 import PageMeta from '@/components/common/page/PageMeta';
 import PageHero from '@/components/common/page/PageHero';
 import { useMqttTank } from '@/hooks/useMqttTank';
@@ -34,12 +36,14 @@ import { useNavigate } from 'react-router';
 import WaterSystemConnectModal from '@/components/water-supply/water-system/WaterSystemConnectModal';
 import { useFeeds } from '@/hooks/useWaterSystemTopics';
 import { feedKey, resolveBroker } from '@/lib/waterSystems/mqttTopics';
-import { useAuthStore } from '@/store/auth';
-import { isAdminRole } from '@/store/factorySensorSettings';
 import { useWaterSystems } from '@/store/waterSystems';
 import { URL } from '@/api';
-import { capacityM3, evaluateSystem } from '@/lib/waterSystems/model';
+import { waterSystemSettingsPath } from '@/lib/waterSystems/paths';
+import { capacityM3, evaluateSystem, isMeterKind } from '@/lib/waterSystems/model';
+import { WaterMeterCard, type MeterValue } from '@/components/water-supply/overview/WaterMeterCard';
+import { fmtNum } from '@/utils/format';
 import type { WaterSystemKind } from '@/types/waterSystem.types';
+import { useHasPermission } from '@/hooks/usePermission';
 
 /** ค่าที่อ่านได้ของแต่ละจุด (ใช้กับการ์ดและ KPI) */
 interface SiteReading {
@@ -64,6 +68,7 @@ const PW_CHIP_TONE: Record<PwSensorStatus, Tone> = {
 
 /** จุดที่แสดงแบบตายตัว — จุดที่ managed (ถัง/บ่อประปาที่ตั้งค่าได้) แสดงจากรายการระบบแทน */
 const FIXED_SITES = TANK_SITES.filter((s) => !s.managed);
+const ACCENT = SYSTEM_ACCENT.water_supply;
 
 const GROUP_ICON: Record<TankGroup, ReactNode> = {
   supply: <Waves className="h-4.5 w-4.5" />,
@@ -84,7 +89,21 @@ const SITE_ICON: Partial<Record<MeterKey, ReactNode>> = {
 const KIND_ICON: Record<WaterSystemKind, ReactNode> = {
   pond: <Database className="h-4.5 w-4.5" />,
   tank: <Container className="h-4.5 w-4.5" />,
+  meter: <Gauge className="h-4.5 w-4.5" />,
 };
+
+/** รวมค่าแยกตามหน่วย (มิเตอร์แต่ละตัวอาจส่งหน่วยต่างกัน เช่น m³ กับ L — ไม่แปลงหน่วยให้เอง) */
+function sumByUnit(values: MeterValue[]): { text: string; n: number } {
+  const by = new Map<string, number>();
+  let n = 0;
+  for (const v of values) {
+    if (v.value === null || v.value === undefined) continue;
+    by.set(v.unit, (by.get(v.unit) ?? 0) + v.value);
+    n++;
+  }
+  const text = by.size === 0 ? '—' : [...by].map(([unit, sum]) => `${fmtNum(sum, 2)}${unit ? ` ${unit}` : ''}`).join(' + ');
+  return { text, n };
+}
 const systemPath = (id: string) => URL.WATER_SYSTEM_ROUTE.replace(':systemId', id);
 
 const levelStatus = (pct: number, site: TankSite): SiteStatus =>
@@ -101,7 +120,7 @@ export default function WaterSupplyDashboard() {
   const pw = usePwTankLevel();
 
   // ระบบที่เพิ่มจากหน้าเว็บ: แต่ละระบบอ่านจาก MQTT topic ของตัวเอง
-  const isAdmin = isAdminRole(useAuthStore((s) => s.role));
+  const isAdmin = useHasPermission('water:settings');
   const customSystems = useWaterSystems((s) => s.systems);
   const loadSystems = useWaterSystems((s) => s.load);
   useEffect(() => {
@@ -109,7 +128,8 @@ export default function WaterSupplyDashboard() {
   }, [loadSystems]);
   const customFeeds = useMemo(() => customSystems.map((s) => ({ broker: s.broker, topic: s.topic, systemId: s.id })), [customSystems]);
   const customSnaps = useFeeds(customFeeds);
-  const [adding, setAdding] = useState(false);
+  // ชนิดที่เปิดหน้าต่างเพิ่มระบบไว้ (null = ปิด)
+  const [adding, setAdding] = useState<WaterSystemKind | null>(null);
   const navigate = useNavigate();
 
   const now = useNow(1000);
@@ -230,7 +250,10 @@ export default function WaterSupplyDashboard() {
   }
 
   /* ---------------- ระบบที่เพิ่มจากหน้าเว็บ ---------------- */
-  const custom = customSystems.map((sys) => {
+  // ถัง/บ่อ แสดงเป็นการ์ดถัง ; มิเตอร์น้ำแยกไปกลุ่มของตัวเอง
+  const tankSystems = customSystems.filter((s) => !isMeterKind(s.kind));
+  const meterSystems = customSystems.filter((s) => isMeterKind(s.kind));
+  const custom = tankSystems.map((sys) => {
     const snap = customSnaps[feedKey(sys)];
     const st = evaluateSystem(sys, snap, now);
     const r: SiteReading = {
@@ -259,6 +282,33 @@ export default function WaterSupplyDashboard() {
     return { sys, r };
   });
 
+  /* ---------------- มิเตอร์น้ำ ---------------- */
+  const meters = meterSystems.map((sys) => {
+    const snap = customSnaps[feedKey(sys)];
+    const st = evaluateSystem(sys, snap, now);
+    const r = st.reading;
+    const sn = sys.sensors;
+    // undefined = ไม่ได้เปิดใช้ (ไม่แสดง) ; null = เปิดใช้แต่ยังไม่มีค่า
+    const val = (enabled: boolean, v: number | null | undefined, unit: string): MeterValue => ({ value: enabled ? (v ?? null) : undefined, unit });
+    return {
+      sys,
+      status: st.status,
+      live: st.live,
+      updatedAt: snap?.at ?? null,
+      flow: val(sn.flowRate.enabled, r?.flowRate, sn.flowRate.unit),
+      total: val(sn.meterTotal.enabled, r?.meterTotal, sn.meterTotal.unit),
+      today: val(sn.meterToday.enabled, r?.meterToday, sn.meterToday.unit),
+      month: val(sn.meterMonth.enabled, r?.meterMonth, sn.meterMonth.unit),
+    };
+  });
+  // ผลรวมเฉพาะมิเตอร์ที่ออนไลน์ (ค่าค้างไม่นับ)
+  const liveMeters = meters.filter((m) => m.live);
+  const meterSums = {
+    flow: sumByUnit(liveMeters.map((m) => m.flow)),
+    today: sumByUnit(liveMeters.map((m) => m.today)),
+    month: sumByUnit(liveMeters.map((m) => m.month)),
+  };
+
   /* ---------------- แหล่งข้อมูลของแต่ละการ์ด (แต่ละระบบกำหนดเอง) ---------------- */
   const connState = (status: 'connecting' | 'connected' | 'offline' | undefined, last: number | null | undefined): SiteSource['state'] =>
     status === 'connected' && last != null && now - last <= WATER_STALE_MS ? 'live' : status === 'offline' ? 'off' : 'wait';
@@ -283,8 +333,12 @@ export default function WaterSupplyDashboard() {
   ];
   const liveSites = all.filter((x) => x.r.volume_m3 !== null);
   const noSensorCount = all.filter((x) => x.r.status === 'no-sensor').length;
-  const attention = all.filter((x) => NEEDS_ATTENTION.includes(x.r.status));
-  const hasCritical = attention.some((x) => x.r.status === 'low' || x.r.status === 'alarm');
+  // มิเตอร์ไม่นับเป็นจุดเก็บน้ำ (ไม่มีปริมาตร/ความจุ) แต่ขาดการเชื่อมต่อแล้วต้องแจ้งด้วย
+  const attention = [
+    ...all.map((x) => ({ key: x.key, name: x.name, status: x.r.status })),
+    ...meters.map((m) => ({ key: `meter:${m.sys.id}`, name: m.sys.name, status: m.status })),
+  ].filter((x) => NEEDS_ATTENTION.includes(x.status));
+  const hasCritical = attention.some((x) => x.status === 'low' || x.status === 'alarm');
   const liveVolume = liveSites.reduce((a, x) => a + (x.r.volume_m3 ?? 0), 0);
   const liveCapacity = liveSites.reduce((a, x) => a + x.r.capacity_m3, 0);
   const livePct = liveCapacity > 0 ? (liveVolume / liveCapacity) * 100 : 0;
@@ -295,7 +349,7 @@ export default function WaterSupplyDashboard() {
   const overload = c ? Number(!!c.pump1_overload) + Number(!!c.pump2_overload) : 0;
 
   const siteName = (s: TankSite) => (isEn ? s.en : s.th);
-  const lastAny = Math.max(supply.lastUpdate ?? 0, pw.lastUpdate ?? 0, ...custom.map((x) => x.r.updatedAt ?? 0));
+  const lastAny = Math.max(supply.lastUpdate ?? 0, pw.lastUpdate ?? 0, ...custom.map((x) => x.r.updatedAt ?? 0), ...meters.map((m) => m.updatedAt ?? 0));
 
   return (
     <div className="space-y-6 pb-12">
@@ -326,7 +380,7 @@ export default function WaterSupplyDashboard() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           icon={<Database className="h-4.5 w-4.5" />}
-          iconCls="bg-brand-500 text-white"
+          iconCls={ACCENT.tile}
           label={t('water_supply.overview.kpi_sites')}
           value={`${all.length}`}
           unit={t('water_supply.overview.sites_unit')}
@@ -337,7 +391,7 @@ export default function WaterSupplyDashboard() {
         />
         <KpiCard
           icon={<Droplets className="h-4.5 w-4.5" />}
-          iconCls="bg-sky-500 text-white"
+          iconCls={ACCENT.tile}
           label={t('water_supply.overview.kpi_volume')}
           value={liveVolume.toFixed(1)}
           unit="m³"
@@ -355,13 +409,7 @@ export default function WaterSupplyDashboard() {
         />
         <KpiCard
           icon={<Siren className="h-4.5 w-4.5" />}
-          iconCls={
-            hasCritical
-              ? 'bg-error-500 text-white animate-pulse'
-              : attention.length
-              ? 'bg-warning-500 text-white'
-              : 'bg-emerald-500 text-white'
-          }
+          iconCls={ACCENT.tile}
           label={t('water_supply.overview.kpi_attention')}
           value={`${attention.length}`}
           unit={t('water_supply.overview.sites_unit')}
@@ -372,14 +420,8 @@ export default function WaterSupplyDashboard() {
           }
         />
         <KpiCard
-          icon={<Zap className="h-4.5 w-4.5" />}
-          iconCls={
-            overload
-              ? 'bg-error-500 text-white animate-pulse'
-              : pumpsOn
-              ? 'bg-emerald-500 text-white'
-              : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
-          }
+          icon={<Fan className="h-4.5 w-4.5" />}
+          iconCls={ACCENT.tile}
           label={t('water_supply.overview.kpi_pumps')}
           value={c ? `${pumpsOn}` : '—'}
           unit="/ 2"
@@ -422,14 +464,89 @@ export default function WaterSupplyDashboard() {
               <span
                 key={x.key}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                  x.r.status === 'low' || x.r.status === 'alarm' ? 'bg-error-600 text-white' : toneBadgeCls.warn
+                  x.status === 'low' || x.status === 'alarm' ? 'bg-error-600 text-white' : toneBadgeCls.warn
                 }`}
               >
-                {x.name}: {statusLabel(x.r.status)}
+                {x.name}: {statusLabel(x.status)}
               </span>
             ))}
           </div>
         </div>
+      )}
+
+      {/* ============ มิเตอร์น้ำ (ระบบแรก) ============ */}
+      {(meters.length > 0 || isAdmin) && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+            <div className="flex items-center gap-2.5">
+              <span className="text-gray-400 dark:text-gray-500">
+                <Gauge className="h-4.5 w-4.5" />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-gray-900 dark:text-white">{t('water_systems.meter.group_title')}</h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{t('water_systems.meter.group_desc')}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+                {meters.length} {t('water_systems.meter.count_unit')}
+              </span>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setAdding('meter')}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-600"
+                >
+                  <Plus className="h-4 w-4" />
+                  {t('water_systems.meter.add_btn')}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {meters.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50/60 p-6 text-center dark:border-gray-800 dark:bg-white/[0.03]">
+              <div className="text-sm font-bold text-gray-700 dark:text-gray-200">{t('water_systems.meter.empty')}</div>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{t('water_systems.meter.empty_admin')}</p>
+            </div>
+          ) : (
+            <>
+              {/* ผลรวมของมิเตอร์ที่ออนไลน์ (แยกตามหน่วย) */}
+              <div className="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-3 dark:border-gray-700">
+                {(
+                  [
+                    ['sum_flow', meterSums.flow],
+                    ['sum_today', meterSums.today],
+                    ['sum_month', meterSums.month],
+                  ] as const
+                ).map(([key, sum]) => (
+                  <div key={key} className="rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-white/[0.03]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{t(`water_systems.meter.${key}`)}</div>
+                    <div className="mt-0.5 text-xl font-extrabold tabular-nums text-gray-900 dark:text-white">{sum.text}</div>
+                    <div className="text-[11px] text-gray-400 dark:text-gray-500">{t('water_systems.meter.sum_note', { n: sum.n })}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {meters.map((m) => (
+                  <WaterMeterCard
+                    key={m.sys.id}
+                    name={m.sys.name}
+                    location={m.sys.location || t('water_systems.kind.meter.name')}
+                    status={m.status}
+                    flow={m.flow}
+                    total={m.total}
+                    today={m.today}
+                    month={m.month}
+                    updatedAt={m.updatedAt}
+                    detailPath={systemPath(m.sys.id)}
+                    source={systemSource(m.sys)}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       )}
 
       {/* ============ Tanks by group ============ */}
@@ -442,7 +559,7 @@ export default function WaterSupplyDashboard() {
           <section key={g.id} className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2 px-1">
               <div className="flex items-center gap-2.5">
-                <span className="text-gray-400 dark:text-gray-500">{GROUP_ICON[g.id]}</span>
+                <span className={ACCENT.text}>{GROUP_ICON[g.id]}</span>
                 <div>
                   <h2 className="text-base font-bold text-gray-900 dark:text-white">{isEn ? g.en : g.th}</h2>
                   <p className="text-xs text-gray-500 dark:text-gray-400">{isEn ? g.descEn : g.descTh}</p>
@@ -456,7 +573,7 @@ export default function WaterSupplyDashboard() {
                 {g.id === 'supply' && isAdmin && (
                   <button
                     type="button"
-                    onClick={() => setAdding(true)}
+                    onClick={() => setAdding('tank')}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-600"
                   >
                     <Plus className="h-4 w-4" />
@@ -465,7 +582,7 @@ export default function WaterSupplyDashboard() {
                 )}
               </div>
             </div>
-            <div className="border-t dark:border-gray-800 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="border-t dark:border-gray-700 grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {sites.map((s) => {
                 const r = readings[s.key];
                 return (
@@ -525,7 +642,7 @@ export default function WaterSupplyDashboard() {
       </p>
 
       {/* หน้าต่างเชื่อมต่อ → สร้างแล้วไปหน้าของระบบพร้อมเปิดแผงตั้งค่า (เพิ่มเซ็นเซอร์/ปั๊ม/ขนาดต่อได้เลย) */}
-      {adding && <WaterSystemConnectModal onClose={() => setAdding(false)} onCreated={(sys) => navigate(`${systemPath(sys.id)}?setup=1`)} />}
+      {adding && <WaterSystemConnectModal initialKind={adding} onClose={() => setAdding(null)} onCreated={(sys) => navigate(waterSystemSettingsPath(sys.id))} />}
     </div>
   );
 }

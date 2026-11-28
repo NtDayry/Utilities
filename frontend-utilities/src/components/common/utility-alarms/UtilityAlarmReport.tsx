@@ -8,13 +8,15 @@ import type { ApexOptions } from 'apexcharts';
 import dayjs from 'dayjs';
 import { Bell, BellRing, ShieldAlert, TriangleAlert, Timer, CheckCheck, Search, Download, Settings2, CircleCheck, RotateCcw } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
-import { useAuthStore } from '@/store/auth';
 import useSwalAlert from '@/hooks/useSwalAlert';
-import { getCatalog, loadAcks, mockEvents, saveAcks, type AlarmSeverity, type UtilityAlarmEvent, type UtilitySystem } from '@/lib/utilityAlarms';
+import type { AlarmSeverity, UtilityAlarmEvent, UtilitySystem } from '@/lib/utilityAlarms';
+import { useAlarmCatalog } from '@/hooks/useAlarmCatalog';
 import { ackUtilityAlarmEvents, getUtilityAlarmEvents } from '@/api/utilities/utilitiesApi';
 import { backendBridge } from '@/lib/mqtt/backendBridge';
 import { LevelBadge, SeverityPill } from '@/components/common/utility-alarms/shared';
+import DateField from '@/components/form/DateField';
 import { SEVERITY_STYLE, SYSTEM_META, card, fmtNum, inputCls, useFmtDuration } from '@/components/common/utility-alarms/meta';
+import { useHasPermission } from '@/hooks/usePermission';
 
 type RangePreset = '24h' | '7d' | '30d' | 'custom';
 type StatusFilter = 'all' | 'active' | 'ended' | 'unack' | 'ack';
@@ -25,14 +27,15 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const { theme } = useTheme();
-  const username = useAuthStore((s) => s.username) || 'user';
   const swal = useSwalAlert();
   const fmtDur = useFmtDuration();
-  const catalog = useMemo(() => getCatalog(system), [system]);
+  const { catalog } = useAlarmCatalog(system);
   const meta = SYSTEM_META[system];
+  const canAck = useHasPermission('alarm:acknowledge');
+  const canExport = useHasPermission('alarm:export');
+  const canSettings = useHasPermission(`${system}:alarm_settings`);
 
   const now = useNow(30_000);
-  const [acks, setAcks] = useState(() => loadAcks());
   const [preset, setPreset] = useState<RangePreset>('7d');
   const [fromDate, setFromDate] = useState(dayjs().subtract(6, 'day').format('YYYY-MM-DD'));
   const [toDate, setToDate] = useState(dayjs().format('YYYY-MM-DD'));
@@ -52,7 +55,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
     return [dayjs(fromDate).startOf('day').valueOf(), dayjs(toDate).endOf('day').valueOf()];
   }, [preset, fromDate, toDate, now]);
 
-  /* ---------- เหตุการณ์จริงจาก backend (ถัง/บ่อที่เพิ่มจากหน้าเว็บ) ---------- */
+  /* ---------- เหตุการณ์จาก backend (ประเมินจากข้อมูล MQTT จริง) ---------- */
   const [serverEvents, setServerEvents] = useState<UtilityAlarmEvent[]>([]);
   const [serverError, setServerError] = useState(false);
   const [serverTick, setServerTick] = useState(0);
@@ -89,10 +92,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
     return [...m.values()];
   }, [serverEvents, catalog]);
 
-  const all = useMemo(
-    () => [...serverEvents, ...mockEvents(system, fromMs, toMs, now, acks)].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)),
-    [serverEvents, system, fromMs, toMs, now, acks],
-  );
+  const all = useMemo(() => [...serverEvents].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), [serverEvents]);
 
   const groupName = (id: string) => {
     const g = catalog.groups.find((x) => x.id === id) ?? serverGroups.find((x) => x.id === id);
@@ -171,7 +171,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
       theme: { mode: theme === 'dark' ? 'dark' : 'light' },
       plotOptions: { bar: { columnWidth: n > 40 ? '80%' : '55%', borderRadius: 3, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last' } },
       dataLabels: { enabled: false },
-      grid: { borderColor: theme === 'dark' ? '#1f2937' : '#f1f5f9', strokeDashArray: 4 },
+      grid: { borderColor: theme === 'dark' ? '#344054' : '#f1f5f9', strokeDashArray: 4 },
       xaxis: { categories: cats, labels: { rotate: -45, hideOverlappingLabels: true, style: { fontSize: '11px' } }, tickAmount: Math.min(n, 15), axisTicks: { show: false } },
       yaxis: { labels: { formatter: (v) => String(Math.round(v)) }, forceNiceScale: true, min: 0 },
       legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
@@ -203,7 +203,6 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
       if (!res.isConfirmed) return;
     }
     const real = ids.filter((id) => serverIds.has(id));
-    const mock = ids.filter((id) => !serverIds.has(id));
     if (real.length) {
       try {
         const res = await ackUtilityAlarmEvents(real);
@@ -216,7 +215,6 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
         return;
       }
     }
-    if (mock.length) setAcks(saveAcks(mock, username));
     setSelected(new Set());
     swal.Toast({ message: t('utility_alarms.report.ack_done', { n: ids.length }) });
   };
@@ -289,14 +287,29 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
           </div>
           {preset === 'custom' && (
             <div className="flex items-end gap-2">
-              <label className="text-xs text-gray-500 dark:text-gray-400">
+              <div className="text-xs text-gray-500 dark:text-gray-400">
                 <span className="mb-1.5 block font-medium">{t('utility_alarms.report.from')}</span>
-                <input type="date" className={`${inputCls} w-40`} value={fromDate} max={toDate} onChange={(e) => setFromDate(e.target.value)} />
-              </label>
-              <label className="text-xs text-gray-500 dark:text-gray-400">
+                <DateField
+                  variant="sm"
+                  className="w-40"
+                  aria-label={t('utility_alarms.report.from')}
+                  value={dayjs(fromDate).toDate()}
+                  max={dayjs(toDate).toDate()}
+                  onChange={(d) => setFromDate(dayjs(d).format('YYYY-MM-DD'))}
+                />
+              </div>
+              <div className="text-xs text-gray-500 dark:text-gray-400">
                 <span className="mb-1.5 block font-medium">{t('utility_alarms.report.to')}</span>
-                <input type="date" className={`${inputCls} w-40`} value={toDate} min={fromDate} max={dayjs().format('YYYY-MM-DD')} onChange={(e) => setToDate(e.target.value)} />
-              </label>
+                <DateField
+                  variant="sm"
+                  className="w-40"
+                  aria-label={t('utility_alarms.report.to')}
+                  value={dayjs(toDate).toDate()}
+                  min={dayjs(fromDate).toDate()}
+                  max={dayjs().toDate()}
+                  onChange={(d) => setToDate(dayjs(d).format('YYYY-MM-DD'))}
+                />
+              </div>
             </div>
           )}
           <label className="text-xs text-gray-500 dark:text-gray-400">
@@ -327,17 +340,21 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
             <button type="button" onClick={resetFilters} title={t('utility_alarms.report.reset')} className="inline-flex h-9 items-center rounded-lg border border-gray-300 px-3 text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
               <RotateCcw className="size-4" />
             </button>
-            <button type="button" onClick={exportCsv} disabled={!filtered.length} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
-              <Download className="size-4" /> CSV
-            </button>
-            <Link to={meta.settingsPath} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600">
-              <Settings2 className="size-4" /> {t('utility_alarms.report.go_settings')}
-            </Link>
+            {canExport && (
+              <button type="button" onClick={exportCsv} disabled={!filtered.length} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
+                <Download className="size-4" /> CSV
+              </button>
+            )}
+            {canSettings && (
+              <Link to={meta.settingsPath} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-sm font-medium text-white hover:bg-brand-600">
+                <Settings2 className="size-4" /> {t('utility_alarms.report.go_settings')}
+              </Link>
+            )}
           </div>
         </div>
 
         {/* กลุ่มเซนเซอร์ */}
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
           {[{ id: 'all', th: t('utility_alarms.report.all_groups'), en: t('utility_alarms.report.all_groups') }, ...catalog.groups, ...serverGroups].map((g) => {
             const n = g.id === 'all' ? all.length : (groupCounts.get(g.id) ?? 0);
             const on = group === g.id;
@@ -413,12 +430,12 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
 
       {/* ---------- ตารางเหตุการณ์ ---------- */}
       <div className={`${card} overflow-hidden`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3.5 dark:border-gray-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3.5 dark:border-gray-700">
           <h3 className="flex items-center gap-2 text-base font-semibold text-gray-800 dark:text-white/90">
             <span className={meta.accent}>{meta.icon}</span>
             {t('utility_alarms.report.table_title', { n: filtered.length.toLocaleString() })}
           </h3>
-          {selected.size > 0 && (
+          {canAck && selected.size > 0 && (
             <button type="button" onClick={() => acknowledge([...selected])} className="inline-flex items-center gap-1.5 rounded-lg bg-warning-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-warning-600">
               <CheckCheck className="size-4" /> {t('utility_alarms.report.ack_selected', { n: selected.size })}
             </button>
@@ -432,7 +449,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
                   <input
                     type="checkbox"
                     className="size-4 accent-brand-500"
-                    disabled={!selectable.length}
+                    disabled={!canAck || !selectable.length}
                     checked={selectable.length > 0 && selectable.every((e) => selected.has(e.id))}
                     onChange={(ev) => setSelected(ev.target.checked ? new Set(selectable.map((e) => e.id)) : new Set())}
                   />
@@ -447,11 +464,11 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
                 <th className="px-3 py-3 text-center">{t('utility_alarms.report.col.ack')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
               {rows.map((e) => (
                 <tr key={e.id} className={`transition-colors hover:bg-gray-50/80 dark:hover:bg-white/[0.02] ${!e.endedAt ? 'bg-error-50/40 dark:bg-error-500/[0.04]' : ''}`}>
                   <td className="px-4 py-3">
-                    {!e.acknowledged && (
+                    {canAck && !e.acknowledged && (
                       <input
                         type="checkbox"
                         className="size-4 accent-brand-500"
@@ -504,6 +521,8 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
                         <CircleCheck className="size-4" />
                         {e.ackBy}
                       </span>
+                    ) : !canAck ? (
+                      <span className="text-xs text-gray-400">-</span>
                     ) : (
                       <button type="button" onClick={() => acknowledge([e.id])} className="rounded-md bg-warning-50 px-2.5 py-1 text-xs font-semibold text-warning-700 ring-1 ring-inset ring-warning-200 hover:bg-warning-100 dark:bg-warning-500/10 dark:text-warning-400 dark:ring-warning-500/30">
                         {t('utility_alarms.report.ack')}
@@ -524,7 +543,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 text-sm dark:border-gray-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 text-sm dark:border-gray-700">
           <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             {t('utility_alarms.report.rows')}
             <select className={`${inputCls} !h-8 w-20`} value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>

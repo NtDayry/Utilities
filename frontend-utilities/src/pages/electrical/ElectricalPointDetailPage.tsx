@@ -1,128 +1,105 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import Chart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
-import {
-  Activity,
-  BatteryCharging,
-  CalendarDays,
-  Cpu,
-  Factory,
-  Gauge,
-  Info,
-  MapPin,
-  Snowflake,
-  TrendingUp,
-  Waves,
-  Wind,
-  Zap,
-} from 'lucide-react';
+import { Activity, BatteryCharging, CalendarDays, Cpu, Factory, Gauge, Info, MapPin, Settings, Snowflake, TrendingUp, Waves, Wind, Zap, Fuel } from 'lucide-react';
 import PageMeta from '@/components/common/page/PageMeta';
 import PageHero from '@/components/common/page/PageHero';
-import MockBanner from '@/components/common/page/MockBanner';
-import { useNow } from '@/hooks/useNow';
-import { BKK_OFFSET_MS, DAY_MS, fmtFixed as fmt, startOfBkkDay } from '@/utils/format';
+import { fmtNum } from '@/utils/format';
 import BackNav from '@/components/common/navigation/BackNav';
 import AreaChart from '@/components/common/charts/AreaChart';
 import { URL } from '@/api';
 import { KpiCard, Panel, toneBadgeCls, type Tone } from '@/components/common/widgets/StatusWidgets';
+import PointEditorModal from '@/components/points/PointEditorModal';
 import { OBJECTS, ROOMS } from '@/lib/factoryBuildings';
-import { TR_PF } from '@/lib/factorySensors';
-import {
-  energyBetween,
-  findElectricalPoint,
-  meterAt,
-  readingAt,
-  type ElectricalPoint,
-  type ElectricalType,
-} from '@/lib/electricalPoints';
-
-const TICK_MS = 5_000; // อัปเดตค่าทุก 5 วินาที (เท่ากับแผนผังโรงงาน)
+import { useHistory, usePoints, usePointsLatest, usePointsSummary } from '@/hooks/usePoints';
+import { isConnected, isOn, pointLocation, pointName, sourceAddress, sourceOf } from '@/lib/points/model';
+import { energyOf, pointStatus, readingOf } from '@/lib/points/electrical';
+import type { ElectricalType, PointConfig } from '@/types/point.types';
+import { useHasPermission } from '@/hooks/usePermission';
 
 const TYPE_ICON: Record<ElectricalType, ReactNode> = {
   main: <Zap className="h-5 w-5" />,
   transformer: <BatteryCharging className="h-5 w-5" />,
   chiller: <Snowflake className="h-5 w-5" />,
   utility: <Wind className="h-5 w-5" />,
+  generator: <Fuel className="h-5 w-5" />,
 };
+const TR_PF = 0.8; // ตัวประกอบกำลังมาตรฐานที่ใช้แปลงพิกัด kVA → kW (เส้นเตือน 80%)
+const DAY_MS = 86_400_000;
 
-// เกณฑ์ (mockup) สำหรับสีสถานะ
-const pfTone = (pf: number): Tone => (pf < 0.85 ? 'error' : pf < 0.9 ? 'warn' : 'ok');
-const vTone = (vLL: number): Tone => (Math.abs(vLL - 400) / 400 > 0.05 ? 'warn' : 'ok');
-const hzTone = (hz: number): Tone => (hz < 49.5 || hz > 50.5 ? 'warn' : 'ok');
-const unbalTone = (pct: number): Tone => (pct > 10 ? 'error' : pct > 5 ? 'warn' : 'ok');
+const pfTone = (pf: number | null): Tone => (pf === null ? 'idle' : pf < 0.85 ? 'error' : pf < 0.9 ? 'warn' : 'ok');
+const vTone = (vLL: number | null): Tone => (vLL === null ? 'idle' : Math.abs(vLL - 400) / 400 > 0.05 ? 'warn' : 'ok');
+const hzTone = (hz: number | null): Tone => (hz === null ? 'idle' : hz < 49.5 || hz > 50.5 ? 'warn' : 'ok');
+const unbalTone = (pct: number | null): Tone => (pct === null ? 'idle' : pct > 10 ? 'error' : pct > 5 ? 'warn' : 'ok');
 
 export default function ElectricalPointDetail() {
   const { pointKey } = useParams();
-  const point = findElectricalPoint(pointKey);
-  if (!point) return <Navigate to={URL.HOME} replace />;
-  return <PointView key={point.key} p={point} />;
+  const { points, loaded, error } = usePoints('electrical');
+  const point = points.find((p) => p.id === pointKey);
+  if (!point) return loaded || error ? <Navigate to={URL.ELECTRICAL_DASHBOARD} replace /> : null;
+  return <PointView key={point.id} p={point} />;
 }
 
-function PointView({ p }: { p: ElectricalPoint }) {
+function PointView({ p }: { p: PointConfig }) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
+  const canEdit = useHasPermission('electrical:settings');
+  const [editing, setEditing] = useState(false);
+  const latest = usePointsLatest('electrical');
+  const summary = usePointsSummary('electrical');
+  const r = readingOf(latest[p.id]);
+  const st = pointStatus(p, r);
+  const kva = p.ratingKva > 0 ? p.ratingKva : null;
 
-  const now = useNow(TICK_MS);
-
-  const r = readingAt(p, now);
-  const meter = meterAt(p, now);
-  const todayStart = startOfBkkDay(now);
-  const energyToday = energyBetween(p, todayStart, now);
-  const energyYesterday = energyBetween(p, todayStart - DAY_MS, todayStart);
-  const monthStart = useMemo(() => {
-    const d = new Date(now + BKK_OFFSET_MS);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - BKK_OFFSET_MS;
-  }, [now]);
-  const energyMonth = energyBetween(p, monthStart, now);
-
-  // กราฟโหลด 24 ชม. ล่าสุด (เฉลี่ยทุก 15 นาที) — คำนวณใหม่ทุก 15 นาที
-  const slot = Math.floor(now / 900_000);
-  const loadSeries = useMemo(() => {
-    const end = slot * 900_000;
-    const pts = Array.from({ length: 96 }, (_, i) => end - (95 - i) * 900_000);
+  // กราฟโหลด 24 ชม. (เฉลี่ยทุก 15 นาที)
+  const loadSeries = useMemo(() => [{ id: p.id, metric: 'kw' }], [p.id]);
+  const { data: hist } = useHistory('electrical', loadSeries, '15m', DAY_MS);
+  const load = useMemo(() => {
+    const vals = hist?.series[0]?.avg ?? [];
+    const valid = vals.filter((v): v is number => v !== null);
     return {
-      cats: pts.map((ms) => new Date(ms).toISOString()),
-      kw: pts.map((ms) => Number(readingAt(p, ms + 450_000).kw.toFixed(1))),
+      cats: hist?.buckets ?? [],
+      kw: vals.map((v) => (v === null ? null : Number(v.toFixed(1)))),
+      peak: valid.length ? Math.max(...valid) : null,
+      avg: valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null,
     };
-  }, [p, slot]);
-  const peak = Math.max(...loadSeries.kw);
-  const avg = loadSeries.kw.reduce((a, b) => a + b, 0) / loadSeries.kw.length;
+  }, [hist]);
 
-  // พลังงานรายวัน 14 วันล่าสุด (รวมวันนี้ถึงปัจจุบัน)
-  const dayKey = Math.floor((now + BKK_OFFSET_MS) / DAY_MS);
+  // พลังงานรายวัน 14 วันล่าสุด: ผลต่างเลขมิเตอร์ kWh (หรืออินทิเกรต kW ถ้าไม่มีมิเตอร์)
+  const useKwh = isOn(p, 'kwh');
+  const dailySeries = useMemo(() => [{ id: p.id, metric: useKwh ? 'kwh' : 'kw' }], [p.id, useKwh]);
+  const { data: dailyHist } = useHistory('electrical', dailySeries, '1d', 14 * DAY_MS, 600_000);
   const daily = useMemo(() => {
-    const start = startOfBkkDay(now);
-    return Array.from({ length: 14 }, (_, i) => {
-      const d0 = start - (13 - i) * DAY_MS;
-      const d1 = i === 13 ? now : d0 + DAY_MS;
-      const label = new Date(d0 + BKK_OFFSET_MS);
-      return {
-        label: `${String(label.getUTCDate()).padStart(2, '0')}/${String(label.getUTCMonth() + 1).padStart(2, '0')}`,
-        kwh: Math.round(energyBetween(p, d0, d1)),
-      };
+    if (!dailyHist?.series[0]) return [];
+    const s = dailyHist.series[0];
+    let prev: number | null = null;
+    return dailyHist.buckets.map((b, i) => {
+      const d = new Date(b);
+      const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+      let kwh: number | null;
+      if (useKwh) {
+        const mx = s.max[i];
+        kwh = mx === null ? null : Math.max(0, mx - (prev ?? s.min[i] ?? mx));
+        if (mx !== null) prev = mx;
+      } else {
+        const hours = i === dailyHist.buckets.length - 1 ? (Date.now() - Date.parse(b)) / 3_600_000 : 24;
+        kwh = s.avg[i] === null ? null : s.avg[i]! * Math.min(24, hours);
+      }
+      return { label, kwh: kwh === null ? null : Math.round(kwh) };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, dayKey]);
+  }, [dailyHist, useKwh]);
 
-  const name = isEn ? p.en : p.th;
+  const name = pointName(p, isEn);
   const obj = OBJECTS.find((o) => o.id === p.objectId);
   const room = ROOMS.find((o) => o.id === p.objectId);
   const note = isEn ? obj?.noteEn : obj?.note;
-  const typeLabel = {
-    main: t('electrical.type_main'),
-    transformer: t('electrical.type_transformer'),
-    chiller: t('electrical.type_chiller'),
-    utility: t('electrical.type_utility'),
-  }[p.type];
-
-  const status: { tone: Tone; text: string } =
-    r.loadPct !== undefined && r.loadPct >= 90
-      ? { tone: 'error', text: t('electrical.status_overload') }
-      : (r.loadPct ?? 0) >= 80 || r.pf < 0.9 || r.unbalancePct > 5
-      ? { tone: 'warn', text: t('electrical.status_watch') }
-      : { tone: 'ok', text: t('electrical.status_normal') };
+  const typeLabel = t(`points.type_electrical.${p.type}`);
+  const today = energyOf(p, summary, 'today');
+  const yesterday = energyOf(p, summary, 'yesterday');
+  const month = energyOf(p, summary, 'month');
+  const kwhStr = (v: number | null) => (v === null ? '—' : Math.round(v).toLocaleString());
 
   const barOptions: ApexOptions = {
     chart: { type: 'bar', toolbar: { show: false }, fontFamily: 'inherit' },
@@ -132,6 +109,7 @@ function PointView({ p }: { p: ElectricalPoint }) {
     xaxis: { categories: daily.map((d) => d.label), axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { colors: '#9ca3af' } } },
     yaxis: { labels: { style: { colors: '#9ca3af' }, formatter: (v) => Math.round(v).toLocaleString() } },
     grid: { borderColor: 'rgba(148,163,184,0.2)' },
+    noData: { text: t('points.no_history') },
     tooltip: { y: { formatter: (v) => `${Math.round(v).toLocaleString()} kWh` } },
   };
 
@@ -139,118 +117,105 @@ function PointView({ p }: { p: ElectricalPoint }) {
     <div className="space-y-6 pb-12">
       <PageMeta title={name} description={`${name} — electrical point detail`} />
 
-      {/* ============ Header ============ */}
       <PageHero
-        icon={TYPE_ICON[p.type]}
+        icon={TYPE_ICON[p.type as ElectricalType]}
         gradientCls="from-amber-400 to-brand-500"
         title={name}
         subtitle={
           <span className="flex flex-wrap items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5" />
-            {isEn ? p.locationEn : p.locationTh}
+            {pointLocation(p, isEn) || '—'}
             <span>· {typeLabel}</span>
             {room && <span>· {isEn ? room.en : room.name}</span>}
           </span>
         }
+        actions={
+          canEdit && (
+            <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+              <Settings className="h-3.5 w-3.5" />
+              {t('navbar.electrical_mqtt')}
+            </button>
+          )
+        }
         footer={
           <>
-            <BackNav
-              to={URL.HOME}
-              label={t('electrical.back_to_layout')}
-              crumbs={[{ label: t('navbar.factory_layout'), to: URL.HOME }, { label: name }]}
-              className=""
-            />
+            <BackNav to={URL.ELECTRICAL_DASHBOARD} label={t('electrical.back_to_dashboard')} crumbs={[{ label: t('navbar.electrical_dashboard'), to: URL.ELECTRICAL_DASHBOARD }, { label: name }]} className="" />
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full px-3 py-1 text-xs font-bold ${toneBadgeCls[status.tone]}`}>{status.text}</span>
+              <span className={`rounded-full px-3 py-1 text-xs font-bold ${toneBadgeCls[st.tone]}`}>{t(`electrical.status_${st.key}`)}</span>
               <span className="text-xs text-gray-400 dark:text-gray-500">
-                {t('water_supply.last_updated')}: {new Date(now).toLocaleTimeString()}
+                {t('water_supply.last_updated')}: {r.at ? new Date(r.at).toLocaleTimeString() : '—'}
               </span>
             </div>
           </>
         }
       />
 
-      {/* ป้ายแจ้งว่าเป็นข้อมูลตัวอย่าง — ลบออกเมื่อเชื่อมข้อมูลมิเตอร์จริง */}
-      <MockBanner text={t('electrical.mock_desc')} />
+      {!isConnected(p) && <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-300">{t('points.not_connected_hint')}</p>}
 
-      {/* ============ KPI ============ */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {p.kva !== undefined && r.loadPct !== undefined ? (
+        {kva !== null ? (
           <KpiCard
             icon={<Gauge className="h-4.5 w-4.5" />}
-            iconCls={r.loadPct >= 90 ? 'bg-error-500 text-white animate-pulse' : r.loadPct >= 80 ? 'bg-warning-500 text-white' : 'bg-emerald-500 text-white'}
+            iconCls={(r.loadPct ?? 0) >= 90 ? 'bg-error-500 text-white animate-pulse' : (r.loadPct ?? 0) >= 80 ? 'bg-warning-500 text-white' : 'bg-emerald-500 text-white'}
             label={t('electrical.kpi_loading')}
-            value={fmt(r.loadPct, 1)}
+            value={fmtNum(r.loadPct, 1)}
             unit="%"
-            sub={`${fmt(r.kva, 0)} / ${p.kva.toLocaleString()} kVA`}
-            progress={r.loadPct}
-            progressCls={r.loadPct >= 90 ? 'from-error-500 to-error-400' : r.loadPct >= 80 ? 'from-warning-500 to-warning-400' : 'from-emerald-500 to-teal-400'}
-          />
-        ) : (
-          <KpiCard
-            icon={<Zap className="h-4.5 w-4.5" />}
-            iconCls="bg-amber-500 text-white"
-            label={t('electrical.kpi_power')}
-            value={fmt(r.kw, 1)}
-            unit="kW"
-            sub={`${t('electrical.peak_24h')}: ${fmt(peak, 1)} kW`}
-            progress={(r.kw / peak) * 100}
-            progressCls="from-amber-500 to-orange-400"
-          />
-        )}
-        {p.kva !== undefined ? (
-          <KpiCard
-            icon={<Zap className="h-4.5 w-4.5" />}
-            iconCls="bg-amber-500 text-white"
-            label={t('electrical.kpi_power')}
-            value={fmt(r.kw, 1)}
-            unit="kW"
-            sub={`${t('electrical.peak_24h')}: ${fmt(peak, 1)} kW`}
+            sub={`${fmtNum(r.kva, 0)} / ${kva.toLocaleString()} kVA`}
+            progress={r.loadPct ?? 0}
+            progressCls={(r.loadPct ?? 0) >= 90 ? 'from-error-500 to-error-400' : (r.loadPct ?? 0) >= 80 ? 'from-warning-500 to-warning-400' : 'from-emerald-500 to-teal-400'}
           />
         ) : (
           <KpiCard
             icon={<Activity className="h-4.5 w-4.5" />}
             iconCls="bg-brand-500 text-white"
             label={t('electrical.kpi_current')}
-            value={fmt(r.aAvg, 1)}
+            value={fmtNum(r.aAvg, 1)}
             unit="A"
-            sub={`${t('electrical.unbalance')}: ${fmt(r.unbalancePct, 1)}%`}
+            sub={`${t('electrical.unbalance')}: ${fmtNum(r.unbalancePct, 1)}%`}
           />
         )}
+        <KpiCard
+          icon={<Zap className="h-4.5 w-4.5" />}
+          iconCls="bg-amber-500 text-white"
+          label={t('electrical.kpi_power')}
+          value={fmtNum(r.kw, 1)}
+          unit="kW"
+          sub={`${t('electrical.peak_24h')}: ${fmtNum(load.peak, 1)} kW`}
+        />
         <KpiCard
           icon={<CalendarDays className="h-4.5 w-4.5" />}
           iconCls="bg-sky-500 text-white"
           label={t('electrical.kpi_today')}
-          value={Math.round(energyToday).toLocaleString()}
+          value={kwhStr(today)}
           unit="kWh"
-          sub={`${t('electrical.yesterday')}: ${Math.round(energyYesterday).toLocaleString()} kWh · ${t('electrical.this_month')}: ${Math.round(energyMonth).toLocaleString()} kWh`}
+          sub={`${t('electrical.yesterday')}: ${kwhStr(yesterday)} kWh · ${t('electrical.this_month')}: ${kwhStr(month)} kWh`}
         />
         <KpiCard
           icon={<Cpu className="h-4.5 w-4.5" />}
           iconCls="bg-indigo-500 text-white"
           label={t('electrical.kpi_meter')}
-          value={Math.round(meter).toLocaleString()}
+          value={r.kwh === null ? '—' : Math.round(r.kwh).toLocaleString()}
           unit="kWh"
-          sub={`PF ${fmt(r.pf, 2)} · ${fmt(r.hz, 2)} Hz`}
+          sub={`PF ${fmtNum(r.pf, 2)} · ${fmtNum(r.hz, 2)} Hz`}
         />
       </div>
 
-      {/* ============ Main grid ============ */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <div className="rounded-2xl border border-gray-200 bg-white px-3 ps-0 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]">
             <AreaChart
-              id={`elec-load-${p.key}`}
-              categories={loadSeries.cats}
-              series={[{ name: t('electrical.kpi_power') + ' (kW)', data: loadSeries.kw }]}
+              id={`elec-load-${p.id}`}
+              categories={load.cats}
+              series={[{ name: `${t('electrical.kpi_power')} (kW)`, data: load.kw as number[] }]}
               height={280}
-              avg={avg.toFixed(1)}
-              warningMax={p.kva ? Number((p.kva * TR_PF * 0.8).toFixed(0)) : undefined}
-              showLimitLabel={!!p.kva}
+              avg={load.avg === null ? undefined : load.avg.toFixed(1)}
+              warningMax={kva ? Number((kva * TR_PF * 0.8).toFixed(0)) : undefined}
+              showLimitLabel={!!kva}
               options={{
                 colors: ['#f59e0b'],
                 xaxis: { type: 'datetime', labels: { datetimeUTC: false, format: 'HH:mm' } },
                 tooltip: { x: { format: 'dd/MM HH:mm' } },
+                noData: { text: t('points.no_history') },
               }}
               label={
                 <div className="flex flex-col gap-1 p-4 pb-0 sm:p-5 sm:pb-0">
@@ -259,13 +224,9 @@ function PointView({ p }: { p: ElectricalPoint }) {
                     {t('electrical.load_profile')}
                   </h3>
                   <div className="flex flex-wrap gap-3 text-xs font-semibold sm:text-sm">
-                    <span className="text-error-500">{t('page.reports.charts.max')}: {fmt(peak, 1)} kW</span>
-                    <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmt(avg, 1)} kW</span>
-                    {p.kva && (
-                      <span className="text-warning-500">
-                        {t('electrical.limit_80')}: {fmt(p.kva * TR_PF * 0.8, 0)} kW
-                      </span>
-                    )}
+                    <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.peak, 1)} kW</span>
+                    <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(load.avg, 1)} kW</span>
+                    {kva && <span className="text-warning-500">{t('electrical.limit_80')}: {fmtNum(kva * TR_PF * 0.8, 0)} kW</span>}
                   </div>
                 </div>
               }
@@ -288,41 +249,56 @@ function PointView({ p }: { p: ElectricalPoint }) {
                   <th className="pb-2 text-right font-semibold">kW</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 tabular-nums dark:divide-gray-800">
+              <tbody className="divide-y divide-gray-100 tabular-nums dark:divide-gray-700">
                 {r.phases.map((ph, i) => (
                   <tr key={ph.name}>
                     <td className="py-2">
-                      <span
-                        className={`inline-flex h-6 w-8 items-center justify-center rounded-md text-xs font-bold text-white ${
-                          ['bg-amber-700', 'bg-gray-900 dark:bg-gray-600', 'bg-gray-400'][i]
-                        }`}
-                      >
-                        {ph.name}
-                      </span>
+                      <span className={`inline-flex h-6 w-8 items-center justify-center rounded-md text-xs font-bold text-white ${['bg-amber-700', 'bg-gray-900 dark:bg-gray-600', 'bg-gray-400'][i]}`}>{ph.name}</span>
                     </td>
-                    <td className="py-2 text-right font-semibold text-gray-800 dark:text-gray-100">{fmt(ph.vLN, 1)}</td>
-                    <td className="py-2 text-right font-semibold text-gray-800 dark:text-gray-100">{fmt(ph.a, 1)}</td>
-                    <td className="py-2 text-right font-semibold text-gray-800 dark:text-gray-100">{fmt(ph.kw, 1)}</td>
+                    <td className="py-2 text-right font-semibold text-gray-800 dark:text-gray-100">{fmtNum(ph.vLN, 1)}</td>
+                    <td className="py-2 text-right font-semibold text-gray-800 dark:text-gray-100">{fmtNum(ph.a, 1)}</td>
+                    <td className="py-2 text-right font-semibold text-gray-800 dark:text-gray-100">{fmtNum(ph.kw, 1)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 text-sm dark:border-gray-800">
+            <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 text-sm dark:border-gray-700">
               <span className="text-gray-500 dark:text-gray-400">{t('electrical.current_unbalance')}</span>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${toneBadgeCls[unbalTone(r.unbalancePct)]}`}>
-                {fmt(r.unbalancePct, 1)}%
-              </span>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${toneBadgeCls[unbalTone(r.unbalancePct)]}`}>{fmtNum(r.unbalancePct, 1)}%</span>
             </div>
           </Panel>
 
+          {p.type === 'generator' && (
+            <Panel title={t('electrical.gen.title')} icon={<Fuel className="h-4 w-4" />}>
+              <dl className="divide-y divide-gray-100 text-sm dark:divide-gray-700">
+                {[
+                  { l: t('electrical.gen.state'), v: r.gen.running === null ? '—' : r.gen.running ? t('electrical.gen.running') : t('electrical.gen.standby'), tone: (r.gen.running ? 'ok' : 'idle') as Tone },
+                  { l: t('electrical.gen.fault'), v: r.gen.fault === null ? '—' : r.gen.fault ? t('electrical.status_fault') : t('electrical.status_normal'), tone: (r.gen.fault ? 'error' : r.gen.fault === null ? 'idle' : 'ok') as Tone },
+                  { l: t('electrical.gen.fuel'), v: `${fmtNum(r.gen.fuelPct, 1)} %${r.gen.fuelL !== null ? ` · ${fmtNum(r.gen.fuelL, 0)} L` : ''}`, tone: (r.gen.fuelPct === null ? 'idle' : r.gen.fuelPct < 15 ? 'error' : r.gen.fuelPct < 30 ? 'warn' : 'ok') as Tone },
+                  { l: t('electrical.gen.run_hours'), v: `${fmtNum(r.gen.runHours, 1)} h`, tone: 'idle' as Tone },
+                  { l: t('electrical.gen.battery'), v: `${fmtNum(r.gen.batteryV, 1)} V`, tone: 'idle' as Tone },
+                  { l: t('electrical.gen.coolant'), v: `${fmtNum(r.gen.coolantC, 1)} °C`, tone: (r.gen.coolantC === null ? 'idle' : r.gen.coolantC >= 105 ? 'error' : r.gen.coolantC >= 95 ? 'warn' : 'ok') as Tone },
+                  { l: t('electrical.gen.oil'), v: `${fmtNum(r.gen.oilBar, 2)} bar`, tone: 'idle' as Tone },
+                ].map((row) => (
+                  <div key={row.l} className="flex items-center justify-between py-2.5">
+                    <dt className="text-gray-500 dark:text-gray-400">{row.l}</dt>
+                    <dd>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${toneBadgeCls[row.tone]}`}>{row.v}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Panel>
+          )}
+
           <Panel title={t('electrical.power_quality')} icon={<Activity className="h-4 w-4" />}>
-            <dl className="divide-y divide-gray-100 text-sm dark:divide-gray-800">
+            <dl className="divide-y divide-gray-100 text-sm dark:divide-gray-700">
               {[
-                { l: t('electrical.voltage_ll'), v: `${fmt(r.vLL, 1)} V`, tone: vTone(r.vLL) },
-                { l: t('electrical.frequency'), v: `${fmt(r.hz, 2)} Hz`, tone: hzTone(r.hz) },
-                { l: t('electrical.pf'), v: fmt(r.pf, 2), tone: pfTone(r.pf) },
-                { l: t('electrical.apparent'), v: `${fmt(r.kva, 1)} kVA`, tone: 'idle' as Tone },
-                { l: t('electrical.reactive'), v: `${fmt(r.kvar, 1)} kVAR`, tone: 'idle' as Tone },
+                { l: t('electrical.voltage_ll'), v: `${fmtNum(r.vLL, 1)} V`, tone: vTone(r.vLL) },
+                { l: t('electrical.frequency'), v: `${fmtNum(r.hz, 2)} Hz`, tone: hzTone(r.hz) },
+                { l: t('electrical.pf'), v: fmtNum(r.pf, 2), tone: pfTone(r.pf) },
+                { l: t('electrical.apparent'), v: `${fmtNum(r.kva, 1)} kVA`, tone: 'idle' as Tone },
+                { l: t('electrical.reactive'), v: `${fmtNum(r.kvar, 1)} kVAR`, tone: 'idle' as Tone },
               ].map((row) => (
                 <div key={row.l} className="flex items-center justify-between py-2.5">
                   <dt className="text-gray-500 dark:text-gray-400">{row.l}</dt>
@@ -340,30 +316,32 @@ function PointView({ p }: { p: ElectricalPoint }) {
                 <dt className="text-gray-500 dark:text-gray-400">{t('electrical.type')}</dt>
                 <dd className="text-right font-semibold text-gray-800 dark:text-gray-100">{typeLabel}</dd>
               </div>
-              {p.kva && (
+              {kva && (
                 <div className="flex justify-between gap-3">
                   <dt className="text-gray-500 dark:text-gray-400">{t('electrical.rating')}</dt>
                   <dd className="text-right font-semibold text-gray-800 dark:text-gray-100">
-                    {p.kva.toLocaleString()} kVA (≈ {(p.kva * TR_PF).toLocaleString()} kW)
+                    {kva.toLocaleString()} kVA (≈ {(kva * TR_PF).toLocaleString()} kW)
                   </dd>
                 </div>
               )}
               <div className="flex justify-between gap-3">
-                <dt className="text-gray-500 dark:text-gray-400">{t('electrical.avg_load')}</dt>
-                <dd className="text-right font-semibold text-gray-800 dark:text-gray-100">{p.baseKw.toLocaleString()} kW</dd>
+                <dt className="text-gray-500 dark:text-gray-400">{sourceOf(p) === 'modbus' ? 'Modbus TCP' : 'MQTT Topic'}</dt>
+                <dd className="text-right font-mono text-xs font-semibold text-gray-800 dark:text-gray-100">{sourceAddress(p) || '—'}</dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-gray-500 dark:text-gray-400">{t('electrical.location')}</dt>
                 <dd className="flex items-center gap-1 text-right font-semibold text-gray-800 dark:text-gray-100">
                   <Factory className="h-3.5 w-3.5 text-gray-400" />
-                  {isEn ? p.locationEn : p.locationTh}
+                  {pointLocation(p, isEn) || '—'}
                 </dd>
               </div>
             </dl>
-            {note && <p className="mt-3 border-t border-gray-100 pt-3 text-xs leading-relaxed text-gray-500 dark:border-gray-800 dark:text-gray-400">{note}</p>}
+            {note && <p className="mt-3 border-t border-gray-100 pt-3 text-xs leading-relaxed text-gray-500 dark:border-gray-700 dark:text-gray-400">{note}</p>}
           </Panel>
         </div>
       </div>
+
+      {editing && <PointEditorModal domain="electrical" point={p} onClose={() => setEditing(false)} />}
     </div>
   );
 }

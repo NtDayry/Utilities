@@ -18,9 +18,68 @@ from app.db.models.auth_model import Permission, Role, RolePermission
 from sqlalchemy import join
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-# Refresh token lifetime (days)
-REFRESH_TOKEN_EXPIRE_DAYS = 7
+# อายุ refresh token (วัน) — อ่านจาก .env
+#   REFRESH_TOKEN_EXPIRE_DAYS : ไม่ได้ติ๊ก "จดจำการเข้าสู่ระบบ" (cookie แบบ session ปิดเบราว์เซอร์แล้วหลุด)
+#   REMEMBER_ME_EXPIRE_DAYS   : ติ๊ก "จดจำการเข้าสู่ระบบ" (cookie แบบถาวร ต่ออายุทุกครั้งที่ refresh)
+REFRESH_TOKEN_EXPIRE_DAYS = settings.REFRESH_TOKEN_EXPIRE_DAYS
+REMEMBER_ME_EXPIRE_DAYS = settings.REMEMBER_ME_EXPIRE_DAYS
+ACCESS_COOKIE_MAX_AGE = 60 * 60 * 24
 logger = logging.getLogger(__name__)
+
+
+def read_remember_flag(refresh_token: str | None) -> bool:
+    """อ่านค่า "จดจำการเข้าสู่ระบบ" จาก refresh token เดิม (token ที่ออกก่อนมีฟิลด์นี้ / อ่านไม่ได้ → False)"""
+    if not refresh_token:
+        return False
+    try:
+        return bool(decode_token(refresh_token).get("remember", False))
+    except JWTError:
+        return False
+
+
+def set_auth_cookies(response: Response, user, remember: bool) -> None:
+    """ออก access/refresh token ใหม่แล้วตั้ง cookie — ใช้ร่วมกันใน /login, /refresh และ PATCH /users/me
+
+    remember=True  → cookie ถาวร (มี max_age) อยู่รอดหลังปิดเบราว์เซอร์, refresh token อายุ REMEMBER_ME_EXPIRE_DAYS
+    remember=False → cookie แบบ session (ไม่มี max_age) หายเมื่อปิดเบราว์เซอร์, refresh token อายุ REFRESH_TOKEN_EXPIRE_DAYS
+    ค่า remember ถูกเก็บใน refresh token เพื่อให้ /refresh ต่ออายุแบบเดิมต่อไป
+    """
+    refresh_days = REMEMBER_ME_EXPIRE_DAYS if remember else REFRESH_TOKEN_EXPIRE_DAYS
+
+    access_token = create_access_token(
+        {
+            "sub": user.username,
+            "role": user.role,
+            "token_version": user.token_version,
+        }
+    )
+    refresh_token = create_access_token(
+        {
+            "sub": user.username,
+            "token_version": user.token_version,
+            "remember": remember,
+        },
+        expires_delta=timedelta(days=refresh_days),
+    )
+
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+        max_age=ACCESS_COOKIE_MAX_AGE if remember else None,
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+        max_age=60 * 60 * 24 * refresh_days if remember else None,
+    )
 
 
 # =========================
@@ -358,47 +417,9 @@ async def login(
     await db.commit()
 
     # =========================
-    # Create Tokens
+    # Create Tokens + Set Cookies (ตามค่า "จดจำการเข้าสู่ระบบ")
     # =========================
-    access_token = create_access_token(
-        {
-            "sub": user.username,
-            "role": user.role,
-            "token_version": user.token_version,
-        }
-    )
-
-    refresh_token = create_access_token(
-        {
-            "sub": user.username,
-            "token_version": user.token_version,
-        },
-        expires_delta=timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-    )
-
-    # =========================
-    # Set Cookies
-    # =========================
-
-    response.set_cookie(
-        key="access_token",
-        value=access_token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=60 * 60 * 24,
-    )
-
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS,
-    )
+    set_auth_cookies(response, user, payload.remember_me)
 
     # Write the audit log before cache/response enrichment so the login event
     # is persisted as early as possible in the request flow.
@@ -518,44 +539,8 @@ async def refresh(
         except Exception:
             pass
 
-    # Issue new tokens (rotate refresh token)
-    access_token = create_access_token(
-        {
-            "sub": user.username,
-            "role": user.role,
-            "token_version": user.token_version,
-        }
-    )
-
-    # rotate refresh token
-    refresh_token = create_access_token(
-        {
-            "sub": user.username,
-            "token_version": user.token_version,
-        },
-        expires_delta=timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-    )
-
-    # Set cookies (mirror /login)
-    response.set_cookie(
-        key="access_token",
-        value=access_token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=60 * 60 * 24,
-    )
-
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS,
-    )
+    # Issue new tokens (rotate refresh token) — คงค่า "จดจำการเข้าสู่ระบบ" เดิมไว้
+    set_auth_cookies(response, user, bool(payload.get("remember", False)))
 
     # (ลบการเขียน Redis cache ซ้ำตรงนี้: ข้อมูล user ถูกอ่านไว้ตั้งแต่ต้น request — ถ้ามี logout เกิดขึ้นระหว่างนั้น
     #  การเขียนซ้ำจะเอา token_version เก่ากลับเข้า cache และทำให้ token ที่ logout แล้วกลับมาใช้ได้
@@ -586,7 +571,7 @@ async def logout(
     access_token: str | None = Cookie(default=None),
     db: AsyncSession = Depends(get_db),
 ):
-    """Invalidate current session: rotate token_version (if user found) and clear cookies.
+    """Log out this browser only: write audit log and clear auth cookies (other devices stay signed in).
 
     This endpoint is idempotent and succeeds even if the incoming cookie is missing or invalid.
     """
@@ -617,21 +602,13 @@ async def logout(
                         await db.rollback()
                         raise
 
-                    # bump token_version to invalidate existing tokens
+                    # logout มีผลเฉพาะเบราว์เซอร์นี้ (ลบ cookie ด้านล่าง) — ไม่เพิ่ม token_version
+                    # เพื่อไม่ให้ session ของผู้ใช้เดียวกันบนเครื่องอื่น (เช่น จอมอนิเตอร์) หลุดไปด้วย
+                    # การ revoke ทุกเครื่องยังเกิดเมื่อเปลี่ยนรหัสผ่าน / ปิดใช้งานผู้ใช้ (users.py)
                     try:
-                        user.token_version = str(int(user.token_version or 0) + 1)  # คอลัมน์เป็น VARCHAR (เดิมใส่ int → asyncpg ปฏิเสธเงียบๆ → logout ไม่ revoke token)
-                        await db.commit()
-                        # refresh ก่อนเขียน cache (เหมือน users.py) — updated_at เป็นค่าจากฐานข้อมูล
-                        # ถ้าไม่ refresh จะเกิด MissingGreenlet → cache เก่า (token_version เดิม) ค้าง → token ที่ logout แล้วยังใช้ได้
-                        try:
-                            await db.refresh(user)
-                            await set_user_cache_from_model(user)
-                        except Exception:
-                            from app.core.redis_client import delete_user_cache
-                            await delete_user_cache(user.username)
+                        await db.commit()  # บันทึก audit log
                     except Exception:
-                        # ignore DB errors during best-effort invalidate
-                        pass
+                        await db.rollback()
         except Exception:
             # ignore token decoding errors
             pass

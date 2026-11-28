@@ -34,11 +34,11 @@ export default function TankConfigModal({ isOpen, onClose, config, onSave }: Pro
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs transition-opacity animate-in fade-in">
       <div
-        className="w-full max-w-2xl rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900 overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-850">
+        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-850">
           <div>
             <h3 className="text-lg font-bold text-gray-900 dark:text-white">
               {t('water_supply.tank_settings_title')}
@@ -58,7 +58,7 @@ export default function TankConfigModal({ isOpen, onClose, config, onSave }: Pro
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Tank 1 Config */}
             <div className="rounded-xl border border-sky-100 bg-sky-50/40 p-4 dark:border-sky-900/30 dark:bg-sky-950/20">
@@ -230,7 +230,7 @@ export default function TankConfigModal({ isOpen, onClose, config, onSave }: Pro
           </div>
 
           {/* Elevation Offset & Sensor Configuration */}
-          <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-800/40 space-y-4">
+          <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-700 dark:bg-gray-800/40 space-y-4">
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-xs font-bold text-gray-800 dark:text-gray-200">
@@ -323,7 +323,7 @@ export default function TankConfigModal({ isOpen, onClose, config, onSave }: Pro
           </div>
 
           {/* Footer Buttons */}
-          <div className="flex items-center justify-between pt-2 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-between pt-2 border-t border-gray-200 dark:border-gray-700">
             <button
               type="button"
               onClick={handleReset}

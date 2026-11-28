@@ -11,6 +11,7 @@ import { axios, api, API_URL, URL } from '@/api';
 import { UserCreateForm } from '@_types/forms';
 import useSwalAlert from '@/hooks/useSwalAlert';
 import { useTranslation } from 'react-i18next';
+import { Building2, Check, MapPin } from 'lucide-react';
 
 interface SignUpFormProps extends UserCreateForm {
   fname: string;
@@ -149,11 +150,49 @@ export default function SignUpForm() {
     }
   };
 
+  // การ์ดปรับตามแนวจอ: แนวตั้ง = เรียงลงล่าง (โลโก้ → ฟอร์ม → ข้อมูลบริษัท)
+  // แนวนอน (pc / tablet แนวนอน, กว้าง ≥ md) = 2 คอลัมน์ (ซ้าย: โลโก้ + คำอธิบาย + ที่อยู่ | ขวา: ฟอร์ม)
+  const features = [t('auth.register.side.feature_1'), t('auth.register.side.feature_2'), t('auth.register.side.feature_3')];
+
   return (
-    <div className="animate-slideDown flex flex-col flex-1 w-full overflow-y-auto lg:w-1/2 no-scrollbar">
-      <div className="flex flex-col justify-center flex-1 w-full max-w-md mx-auto my-10">
-        <div className="border border-gray-300 px-6 py-8 rounded-xl bg-gray-100/[0.3] shadow-lg dark:bg-white/[0.03] dark:border-white/[0.05]">
-          <div className="mb-5 sm:mb-8">
+    <div className="animate-slideDown flex flex-col flex-1 w-full overflow-y-auto no-scrollbar">
+      <div className="flex flex-col justify-center flex-1 w-full max-w-md mx-auto my-10 landscape:md:max-w-5xl">
+        <div className="relative flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white/90 shadow-theme-lg backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/80 landscape:md:grid landscape:md:grid-cols-[0.92fr_1.08fr] landscape:md:grid-rows-[1fr_auto]">
+          <div aria-hidden className="absolute inset-x-0 top-0 z-10 h-1 bg-brand-500" />
+          {/* พื้นสีคอลัมน์ซ้าย (เฉพาะแนวนอน) */}
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 hidden w-[46%] overflow-hidden bg-brand-600 dark:bg-brand-500/15 landscape:md:block">
+            <div className="absolute -left-24 -top-24 size-72 rounded-full bg-white/10" />
+            <div className="absolute -bottom-28 -right-20 size-80 rounded-full bg-white/[0.07]" />
+          </div>
+
+          {/* ===== แบรนด์: โลโก้ + ชื่อระบบ + คำอธิบาย ===== */}
+          <div className="relative order-1 px-6 pt-8 text-center sm:px-8 landscape:md:col-start-1 landscape:md:row-start-1 landscape:md:px-10 landscape:md:pt-12 landscape:md:text-left">
+            <img
+              src="/icon-source/utility-logo.svg"
+              decoding="async"
+              alt="Utilities System"
+              width={112}
+              height={112}
+              className="mx-auto size-24 drop-shadow-lg sm:size-28 landscape:md:mx-0 landscape:md:size-24 landscape:md:drop-shadow-xl"
+            />
+            <h2 className="mt-4 hidden text-2xl font-bold tracking-tight text-white landscape:md:block xl:text-3xl">{t('auth.register.side.title')}</h2>
+            <p className="mt-1 hidden text-sm font-medium text-white/75 landscape:md:block">{t('auth.register.side.subtitle')}</p>
+            <p className="mt-5 hidden text-sm leading-6 text-white/90 landscape:md:block">{t('auth.register.side.description')}</p>
+            <ul className="mt-5 hidden space-y-2.5 landscape:md:block">
+              {features.map((f) => (
+                <li key={f} className="flex items-start gap-2.5 text-sm text-white/90">
+                  <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-white/20">
+                    <Check className="size-3" strokeWidth={3} />
+                  </span>
+                  {f}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* ===== ฟอร์มลงทะเบียน ===== */}
+          <div className="relative order-2 px-6 pb-6 pt-5 sm:px-8 landscape:md:col-start-2 landscape:md:row-span-2 landscape:md:row-start-1 landscape:md:px-10 landscape:md:py-10">
+          <div className="mb-5 text-center sm:mb-8 landscape:md:text-left">
             <h1 className="mb-2 font-semibold text-gray-800 text-title-sm dark:text-white/90 sm:text-title-md">{t('auth.register.title')}</h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">{t('auth.register.subtitle')}</p>
           </div>
@@ -317,6 +356,23 @@ export default function SignUpForm() {
                 {t('auth.register.login')}
               </Link>
             </p>
+          </div>
+          </div>
+
+          {/* ===== ข้อมูลบริษัท + ที่อยู่ (แนวตั้ง: ท้ายการ์ด / แนวนอน: ล่างคอลัมน์ซ้าย) ===== */}
+          <div className="relative order-3 border-t border-gray-200 bg-gray-50/70 px-6 py-5 dark:border-gray-800 dark:bg-white/[0.02] sm:px-8 landscape:md:col-start-1 landscape:md:row-start-2 landscape:md:border-white/15 landscape:md:bg-transparent landscape:md:px-10 landscape:md:pb-10 landscape:md:pt-6 dark:landscape:md:bg-transparent">
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300 landscape:md:bg-white/15 landscape:md:text-white">
+                <Building2 className="size-[18px]" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-gray-800 dark:text-white/90 landscape:md:text-white">{t('auth.register.side.company')}</p>
+                <p className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-gray-500 dark:text-gray-400 landscape:md:text-white/80">
+                  <MapPin className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{t('auth.register.side.address')}</span>
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

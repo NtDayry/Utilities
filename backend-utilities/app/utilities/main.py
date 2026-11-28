@@ -6,6 +6,7 @@
 
 ต้องรันแอป 1 process เท่านั้น (MQTT / บันทึก / แจ้งเตือน อยู่ใน process เดียว) — ห้ามใช้ --workers > 1
 """
+import asyncio
 import logging
 
 from fastapi import APIRouter
@@ -13,7 +14,11 @@ from fastapi import APIRouter
 from app.utilities import db
 from app.utilities.config import settings
 from app.utilities.mqtt.hub import hub
-from app.utilities.routes import alarms, mqtt, settings as settings_routes, water_supply, water_systems, ws
+from app.utilities.points import repository as points_repo
+from app.utilities.points.builtins import BUILTINS
+from app.utilities.modbus.templates import upgrade_smartlogger_fields
+from app.utilities.points.model import normalize_point
+from app.utilities.routes import alarms, history, mqtt, points, settings as settings_routes, state_events, water_supply, water_systems, ws
 from app.utilities.services.alarms import engine
 from app.utilities.services.ingest import ingestor
 from app.utilities.water.supply_source import source as supply_source
@@ -39,35 +44,99 @@ async def utilities_health() -> dict:
         "mqttBrokers": len(st),
         "systems": len(ingestor.systems),
         "dropped": ingestor.dropped,
+        # ค่าที่ใช้เมื่อระบบ/จุดไม่ได้ตั้ง recording.sampleSec / commTimeoutSec (หน้าเว็บแสดงเป็นค่าเริ่มต้น)
+        "recordingDefaults": {"sampleSec": settings.METRIC_SAMPLE_SEC, "commTimeoutSec": settings.COMM_TIMEOUT_SEC},
     }
 
 
 def utilities_routers() -> list[tuple[APIRouter, str]]:
     p = settings.API_PREFIX
-    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (ws.router, "")]
+    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
+
+
+# ลองเริ่มใหม่อัตโนมัติเมื่อเริ่มไม่สำเร็จ (เช่น DB / TimescaleDB ยังไม่พร้อมตอน Docker เพิ่งขึ้น)
+# ระหว่างรอ API ส่วนนี้ตอบ 503 — สำเร็จเมื่อไหร่ใช้งานได้ทันที ไม่ต้อง restart container
+RETRY_FIRST_SEC = 5
+RETRY_MAX_SEC = 60
+
+_started = False
+_retry_task: asyncio.Task | None = None
+
+
+async def _start_once() -> None:
+    await db.init_db()
+    await supply_source.load()
+    # จุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสียตั้งต้นของโรงงาน (ครั้งเดียวต่อ id)
+    for domain, items in BUILTINS.items():
+        added = await points_repo.seed_builtins(domain, [normalize_point(domain, i) for i in items])
+        if added:
+            log.info("seeded %d %s point(s)", added, domain)
+    # จุดโซลาร์ (SmartLogger) ที่สร้างก่อนเพิ่ม register ชุดใหม่ → เติม field ที่ขาด (สตริง PV / AC ของอินเวอร์เตอร์ / ขนาดแผง)
+    for cfg in await points_repo.list_points("solar"):
+        up = upgrade_smartlogger_fields(cfg)
+        norm = normalize_point("solar", up) if up else None
+        if norm:
+            await points_repo.upsert("solar", norm, "system")
+            log.info("solar point %s: added %d SmartLogger field(s)", cfg.get("id"), len(norm["fields"]) - len(cfg.get("fields") or []))
+    if settings.ALARM_ENGINE_ENABLED:
+        await engine.start()
+    await ingestor.start()
+
+
+async def _cleanup_failed_start() -> None:
+    # ปิดเฉพาะส่วนของ Utilities ให้กลับเป็นสถานะ "ยังไม่เริ่ม" (API ตอบ 503 ชัดเจน แทนการทำงานครึ่งๆ กลางๆ)
+    # ไม่ปิด MQTT hub: Purified Water ใช้ hub ร่วมกัน และ ingestor.resync() เทียบ subscription เดิมให้เองตอนลองใหม่
+    for step in (ingestor.stop, engine.stop, db.close_db):
+        try:
+            await step()
+        except Exception:
+            log.debug("cleanup step %s failed", getattr(step, "__qualname__", step), exc_info=True)
+
+
+async def _try_start() -> bool:
+    global _started
+    try:
+        await _start_once()
+    except Exception:
+        log.exception("utilities failed to start — water-system / MQTT features are unavailable (will retry)")
+        await _cleanup_failed_start()
+        return False
+    _started = True
+    log.info("utilities started")
+    return True
+
+
+async def _retry_loop() -> None:
+    delay = RETRY_FIRST_SEC
+    attempt = 1
+    while True:
+        await asyncio.sleep(delay)
+        attempt += 1
+        log.info("utilities: retrying start (attempt %d)", attempt)
+        if await _try_start():
+            return
+        delay = min(delay * 2, RETRY_MAX_SEC)
 
 
 async def start_utilities() -> bool:
-    try:
-        await db.init_db()
-        await supply_source.load()
-        if settings.ALARM_ENGINE_ENABLED:
-            await engine.start()
-        await ingestor.start()
-        log.info("utilities started")
+    """เริ่มส่วน Utilities — ถ้าไม่สำเร็จจะลองใหม่เบื้องหลังเรื่อยๆ (5s, 10s, 20s ... สูงสุดทุก 60s)"""
+    global _retry_task
+    if await _try_start():
         return True
-    except Exception:
-        log.exception("utilities failed to start — water-system / MQTT features are unavailable")
-        # ปิดให้หมด: API ส่วนนี้ตอบ 503 ชัดเจน แทนการทำงานครึ่งๆ กลางๆ
-        await ingestor.stop()
-        await engine.stop()
-        await hub.close()
-        await db.close_db()
-        return False
+    _retry_task = asyncio.create_task(_retry_loop(), name="utilities-start-retry")
+    return False
 
 
 async def stop_utilities() -> None:
-    await ingestor.stop()
-    await engine.stop()
+    """ปิดส่วน Utilities — เรียกได้เสมอ (ยกเลิกการลองใหม่ที่ค้างอยู่ด้วย)"""
+    global _retry_task, _started
+    if _retry_task is not None:
+        _retry_task.cancel()
+        await asyncio.gather(_retry_task, return_exceptions=True)
+        _retry_task = None
+    if _started:
+        await ingestor.stop()
+        await engine.stop()
     await hub.close()
     await db.close_db()
+    _started = False

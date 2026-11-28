@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Clock, PlugZap } from 'lucide-react';
 import type { TankGroup } from '@/lib/waterTanks';
 import { DetailsLink, StatusCard, type Tone } from '@/components/common/widgets/StatusWidgets';
+import { SYSTEM_ACCENT } from '@/lib/systemAccent';
 
 /** Widget เฉพาะระบบน้ำ (บ่อ/ถัง): สถานะจุดเก็บน้ำ · MiniTank · TankSiteCard · SourceChip */
 /* ------------------------------------------------------------------ */
@@ -42,10 +43,11 @@ const GROUP_FILL: Record<TankGroup, string> = {
   pw: 'from-emerald-500 to-teal-300',
   effluent: 'from-teal-600 to-lime-300',
 };
+/** ไอคอนหัวการ์ดใช้สีประจำระบบน้ำประปาสีเดียวทุกกลุ่ม */
 export const GROUP_ICON_CLS: Record<TankGroup, string> = {
-  supply: 'bg-sky-500 text-white',
-  pw: 'bg-emerald-500 text-white',
-  effluent: 'bg-teal-600 text-white',
+  supply: SYSTEM_ACCENT.water_supply.tile,
+  pw: SYSTEM_ACCENT.water_supply.tile,
+  effluent: SYSTEM_ACCENT.water_supply.tile,
 };
 
 /* ------------------------------------------------------------------ */
@@ -147,14 +149,14 @@ export function TankSiteCard({
       ? SIREN_CARD
       : status === 'high'
       ? 'border-warning-300 bg-white dark:border-warning-800 dark:bg-gray-800'
-      : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-800';
+      : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]';
 
   return (
     <StatusCard
       className="mt-5"
       frameCls={frame}
       icon={icon}
-      iconCls={noSensor ? 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500' : GROUP_ICON_CLS[group]}
+      iconCls={GROUP_ICON_CLS[group]}
       title={name}
       subtitle={
         <>

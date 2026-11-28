@@ -4,6 +4,7 @@
 - subscribe ตามจำนวนผู้ฟัง: topic แรกที่มีผู้ฟัง → subscribe, ผู้ฟังคนสุดท้ายออก → unsubscribe
 - หลุดแล้วต่อใหม่เอง + subscribe ทุก topic ที่ยังมีผู้ฟังอีกครั้ง
 - เก็บข้อความล่าสุดของแต่ละ topic (ส่งให้ผู้ฟังใหม่ทันที)
+- broker เสมือน modbus://host:port — ไม่มีการเชื่อมต่อ MQTT ; ข้อมูลมาจาก app/utilities/modbus/gateway.py ผ่าน inject()
 """
 from __future__ import annotations
 
@@ -49,6 +50,22 @@ def resolve_broker(cfg: dict | None) -> Broker:
     if cfg and cfg.get("url"):
         return Broker(cfg["url"], cfg.get("username") or "", cfg.get("password") or "")
     return default_broker()
+
+
+def is_virtual(b: Broker) -> bool:
+    """broker เสมือนของอุปกรณ์ Modbus TCP (modbus://...)"""
+    return b.url.strip().lower().startswith("modbus://")
+
+
+def check_broker_url(url: str) -> None:
+    """ตรวจ URL ของ broker (MQTT หรือ modbus://) — ผิดรูปแบบ = ValueError"""
+    if url.strip().lower().startswith("modbus://"):
+        from app.utilities.modbus.gateway import parse_url
+
+        if parse_url(url) is None:
+            raise ValueError("invalid modbus url (modbus://host[:port][?poll=10&timeout=3])")
+        return
+    client_kwargs(Broker(url))
 
 
 def client_kwargs(b: Broker) -> dict:
@@ -105,7 +122,8 @@ class MqttHub:
             if conn is None:
                 conn = _Conn(broker)
                 self._conns[broker] = conn
-                conn.task = asyncio.create_task(self._run(conn), name=f"mqtt:{broker.key}")
+                if not is_virtual(broker):
+                    conn.task = asyncio.create_task(self._run(conn), name=f"mqtt:{broker.key}")
             listeners = conn.topics.setdefault(topic, set())
             first = not listeners
             listeners.add(listener)
@@ -154,11 +172,36 @@ class MqttHub:
         return lambda: conn.status_listeners.discard(fn)
 
     async def publish(self, broker: Broker, topic: str, payload: Any, qos: int = 1) -> None:
+        if is_virtual(broker):
+            raise RuntimeError("modbus_read_only")
         conn = self._conns.get(broker)
         if conn is None or not conn.connected or conn.client is None:
             raise RuntimeError("broker_not_connected")
         data = payload if isinstance(payload, (str, bytes)) else json.dumps(payload, ensure_ascii=False)
         await conn.client.publish(topic, data, qos=qos)
+
+    # ------------------------------------------------------------ broker เสมือน (Modbus TCP)
+    async def inject(self, broker: Broker, topic: str, data: Any, at: float) -> None:
+        """ส่งข้อมูลให้ผู้ฟังของ (broker, topic) เหมือนได้รับข้อความ MQTT"""
+        conn = self._conns.get(broker)
+        if conn is None:
+            return
+        listeners = conn.topics.get(topic)
+        if not listeners:
+            return
+        conn.latest[topic] = (data, at)
+        for fn in list(listeners):
+            try:
+                res = fn(broker.key, topic, data, at)
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception:
+                log.exception("listener failed for %s", topic)
+
+    def set_virtual_status(self, broker: Broker, ok: bool, error: str | None = None) -> None:
+        conn = self._conns.get(broker)
+        if conn is not None:
+            self._set_connected(conn, ok, error)
 
     def status(self) -> list[dict]:
         return [

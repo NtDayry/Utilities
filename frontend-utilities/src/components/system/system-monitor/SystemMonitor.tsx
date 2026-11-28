@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Cpu,
   Thermometer,
@@ -8,6 +9,7 @@ import {
   Database,
   RefreshCw,
   AlertTriangle,
+  Clock,
 } from "lucide-react";
 
 // Types matching ws_monitor.py payload
@@ -16,7 +18,13 @@ interface CpuStats {
 }
 
 interface CpuTempStats {
-  temp: number;
+  temp: number | null;
+  source?: "psutil" | "vcgencmd" | "lhm" | null;
+}
+
+interface HostStats {
+  boot_time: string | null;
+  uptime_sec: number | null;
 }
 
 interface MemoryStats {
@@ -40,6 +48,8 @@ interface AppInstanceStats {
   name: string;
   status: "ok" | "error" | "unreachable";
   queues: Record<string, number>;
+  started_at?: string | null;
+  uptime_sec?: number | null;
 }
 
 interface DockerStats {
@@ -51,16 +61,29 @@ interface MonitorPayload {
   timestamp: string;
   cpu: CpuStats;
   cpu_temp: CpuTempStats;
+  host?: HostStats;
   memory: MemoryStats;
   disk: DiskStats;
   network: NetworkStats;
   docker: DockerStats;
 }
 
+const TEMP_SOURCE_LABEL: Record<string, string> = {
+  psutil: "Linux sensors",
+  vcgencmd: "Raspberry Pi",
+  lhm: "LibreHardwareMonitor",
+};
+
 export default function SystemMonitor() {
+  const { t, i18n } = useTranslation();
+  const tk = (k: string, o?: Record<string, unknown>) => t(`page.system_monitor.${k}`, o);
+  const locale = i18n.language === "en" ? "en-GB" : "th-TH";
+
   const [data, setData] = useState<MonitorPayload | null>(null);
   const [status, setStatus] = useState<"connecting" | "connected" | "disconnected">("connecting");
   const [netSpeed, setNetSpeed] = useState({ send: 0, recv: 0 }); // in MB/s
+  const [receivedAt, setReceivedAt] = useState<number>(0);      // เวลาที่ได้ payload ล่าสุด (ฝั่ง browser)
+  const [nowMs, setNowMs] = useState<number>(Date.now());        // นาฬิกาเดินทุก 1 วินาทีให้ uptime ขยับ
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
   const reconnectCountRef = useRef<number>(0);
@@ -103,6 +126,7 @@ export default function SystemMonitor() {
       if (!isMountedRef.current) return;
       try {
         const parsed = JSON.parse(event.data) as MonitorPayload;
+        if (!parsed || !parsed.cpu) return; // เช่น {"type":"pong"}
 
         // Calculate network transfer speed
         const now = Date.now();
@@ -126,6 +150,8 @@ export default function SystemMonitor() {
         prevRecvRef.current = parsed.network.bytes_recv_mb;
         prevTimeRef.current = now;
 
+        setReceivedAt(now);
+        setNowMs(now);
         setData(parsed);
       } catch (error) {
         console.error("Failed to parse system monitor WebSocket data", error);
@@ -182,6 +208,13 @@ export default function SystemMonitor() {
     };
   }, []);
 
+  // uptime เดินทุกวินาทีระหว่างรอ payload ถัดไป (ข้อมูลเข้ามาทุก 2 วินาที)
+  useEffect(() => {
+    if (status !== "connected") return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [status]);
+
   const formatMB = (mb: number) => {
     return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GiB` : `${mb.toFixed(1)} MiB`;
   };
@@ -193,6 +226,33 @@ export default function SystemMonitor() {
     return `${kbps.toFixed(1)} KB/s`;
   };
 
+  /** uptime จาก server + เวลาที่ผ่านไปตั้งแต่ได้ payload (ไม่พึ่งนาฬิกาเครื่อง client) */
+  const liveUptime = (sec: number | null | undefined) =>
+    sec == null ? null : sec + Math.max(0, Math.floor((nowMs - receivedAt) / 1000));
+
+  const formatDuration = (sec: number | null) => {
+    if (sec == null) return "--";
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const hms = [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+    return d > 0 ? `${tk("duration.days", { count: d })} ${hms}` : hms;
+  };
+
+  const formatDateTime = (iso: string | null | undefined) =>
+    iso
+      ? new Date(iso).toLocaleString(locale, {
+          hour12: false,
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        })
+      : "--";
+
   // Helper function to color progress bar based on percentage thresholds
   const getProgressBarColor = (pct: number) => {
     if (pct >= 85) return "bg-red-500";
@@ -200,15 +260,19 @@ export default function SystemMonitor() {
     return "bg-sky-500";
   };
 
+  const temp = data?.cpu_temp?.temp ?? null;
+  const tempSource = data?.cpu_temp?.source ?? null;
+  const serverUptime = liveUptime(data?.host?.uptime_sec);
+
   return (
     <div className="space-y-6">
       {/* --- Connection and Timestamp Status Row --- */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]">
         <div className="flex flex-wrap justify-between gap-1 w-full">
           <span className="font-mono text-xs text-gray-500 dark:text-white/[0.6]">
-            Last update:{" "}
+            {tk("status.last_update")}:{" "}
             {data?.timestamp
-              ? new Date(data.timestamp).toLocaleTimeString("th-TH", { hour12: false })
+              ? new Date(data.timestamp).toLocaleTimeString(locale, { hour12: false })
               : "--:--:--"}
           </span>
           <div className="flex items-center gap-2">
@@ -221,16 +285,14 @@ export default function SystemMonitor() {
                   : "bg-red-500"
               }`}
             />
-            <span className="font-mono text-xs font-bold text-gray-700 dark:text-white">
-              {status === "connected" && "CONNECTED"}
-              {status === "connecting" && "CONNECTING"}
-              {status === "disconnected" && "DISCONNECTED"}
+            <span className="font-mono text-xs font-bold uppercase text-gray-700 dark:text-white">
+              {tk(`status.${status}`)}
             </span>
             {status !== "connected" && (
               <button
                 onClick={connect}
                 className="p-1 rounded bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-600 dark:text-white cursor-pointer"
-                title="Reconnect manually"
+                title={tk("status.reconnect")}
               >
                 <RefreshCw className="size-3.5" />
               </button>
@@ -239,13 +301,13 @@ export default function SystemMonitor() {
         </div>
       </div>
 
-      {/* --- Main Metric Grid: CPU / RAM / Disk --- */}
+      {/* --- Main Metric Grid: CPU Temp / CPU / RAM / Disk --- */}
       <div className="grid grid-cols-12 gap-6">
         {/* CPU Temperature Card */}
         <div className="col-span-12 md:col-span-6 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
           <div className="flex justify-between items-start mb-4">
             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-white/[0.8]">
-              CPU Temperature
+              {tk("cpu_temp.title")}
             </span>
             <div className="flex items-center justify-center w-10 h-10 bg-amber-100 rounded-xl dark:bg-amber-500/10">
               <Thermometer className="size-5 text-amber-500" />
@@ -254,17 +316,27 @@ export default function SystemMonitor() {
 
           <div className="flex items-baseline justify-between mb-2">
             <span className="text-8xl font-extrabold text-amber-500 dark:text-amber-500/80 tracking-tight">
-              {data ? data.cpu_temp.temp?.toFixed(1) : "--"}
+              {temp != null ? temp.toFixed(1) : "--"}
               <span className="text-4xl font-normal text-gray-400 ml-1">°C</span>
             </span>
           </div>
+
+          {data && temp == null ? (
+            <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400/80 mt-2">
+              <span className="font-bold">{tk("cpu_temp.unavailable")}</span> — {tk("cpu_temp.hint")}
+            </p>
+          ) : tempSource ? (
+            <span className="text-[11px] text-gray-600 dark:text-white/[0.4] mt-2 block font-mono">
+              {tk("cpu_temp.source", { source: TEMP_SOURCE_LABEL[tempSource] ?? tempSource })}
+            </span>
+          ) : null}
         </div>
 
         {/* CPU Card */}
         <div className="col-span-12 md:col-span-6 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
           <div className="flex justify-between items-start mb-4">
             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-white/[0.8]">
-              CPU Usage
+              {tk("cpu_usage.title")}
             </span>
             <div className="flex items-center justify-center w-10 h-10 bg-sky-100 rounded-xl dark:bg-sky-500/10">
               <Cpu className="size-5 text-sky-500" />
@@ -285,7 +357,7 @@ export default function SystemMonitor() {
             />
           </div>
           <span className="text-[11px] text-gray-600 dark:text-white/[0.4] mt-2 block font-mono">
-            Measured across all cores
+            {tk("cpu_usage.note")}
           </span>
         </div>
 
@@ -293,7 +365,7 @@ export default function SystemMonitor() {
         <div className="col-span-12 md:col-span-6 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
           <div className="flex justify-between items-start mb-4">
             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-white/[0.8]">
-              RAM Usage
+              {tk("ram.title")}
             </span>
             <div className="flex items-center justify-center w-10 h-10 bg-cyan-100 rounded-xl dark:bg-cyan-500/10">
               <HardDrive className="size-5 text-cyan-500" />
@@ -315,16 +387,16 @@ export default function SystemMonitor() {
           </div>
 
           <div className="flex justify-between text-[11px] text-gray-600 dark:text-white/[0.4] mt-2 font-mono">
-            <span>Used: {data ? data.memory.used_gb.toFixed(2) : "--"} GB</span>
-            <span>Total: {data ? data.memory.total_gb.toFixed(2) : "--"} GB</span>
+            <span>{tk("used")}: {data ? data.memory.used_gb.toFixed(2) : "--"} GB</span>
+            <span>{tk("total")}: {data ? data.memory.total_gb.toFixed(2) : "--"} GB</span>
           </div>
         </div>
 
         {/* Disk Card */}
-        <div className="col-span-12 md:col-span-12 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
+        <div className="col-span-12 md:col-span-6 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
           <div className="flex justify-between items-start mb-4">
             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-white/[0.8]">
-              Disk Space
+              {tk("disk.title")}
             </span>
             <div className="flex items-center justify-center w-10 h-10 bg-amber-100 rounded-xl dark:bg-amber-500/10">
               <Database className="size-5 text-amber-500" />
@@ -346,35 +418,58 @@ export default function SystemMonitor() {
           </div>
 
           <div className="flex justify-between text-[11px] text-gray-600 dark:text-white/[0.4] mt-2 font-mono">
-            <span>Used: {data ? data.disk.used_gb.toFixed(1) : "--"} GB</span>
-            <span>Total: {data ? data.disk.total_gb.toFixed(1) : "--"} GB</span>
+            <span>{tk("used")}: {data ? data.disk.used_gb.toFixed(1) : "--"} GB</span>
+            <span>{tk("total")}: {data ? data.disk.total_gb.toFixed(1) : "--"} GB</span>
           </div>
         </div>
       </div>
 
-      {/* --- Second Row: Network I/O and Docker Services --- */}
+      {/* --- Second Row: Server Uptime, Network I/O and Docker Services --- */}
       <div className="grid grid-cols-12 gap-6">
+        {/* Server Uptime */}
+        <div className="col-span-12 md:col-span-6 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex justify-between items-start mb-4">
+              <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-white/[0.8]">
+                {tk("uptime.server_title")}
+              </span>
+              <div className="flex items-center justify-center w-10 h-10 bg-emerald-100 rounded-xl dark:bg-emerald-500/10">
+                <Clock className="size-5 text-emerald-500" />
+              </div>
+            </div>
+            <span className="block font-mono text-3xl font-extrabold text-emerald-500 tracking-tight">
+              {formatDuration(serverUptime)}
+            </span>
+            <span className="block text-[11px] text-gray-600 dark:text-white/[0.5] mt-2 font-mono">
+              {tk("uptime.boot_time")}: {formatDateTime(data?.host?.boot_time)}
+            </span>
+          </div>
+          <p className="text-[11px] text-gray-600 dark:text-white/[0.3] mt-4">
+            {tk("uptime.server_note")}
+          </p>
+        </div>
+
         {/* Network Metrics */}
-        <div className="col-span-12 lg:col-span-5 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6 flex flex-col justify-between">
+        <div className="col-span-12 md:col-span-6 lg:col-span-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6 flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-center mb-6">
               <div className="flex items-center gap-2">
                 <Network className="size-4 text-purple-500" />
-                <h4 className="text-sm font-bold text-gray-800 dark:text-white">Network Traffic</h4>
+                <h4 className="text-sm font-bold text-gray-800 dark:text-white">{tk("network.title")}</h4>
               </div>
               <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-purple-500/10 text-purple-500 uppercase font-bold">
-                Live
+                {tk("network.live")}
               </span>
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700">
                 <div className="flex flex-col">
                   <span className="text-xs font-semibold text-gray-500 dark:text-white/[0.6]">
-                    Sent Outbound
+                    {tk("network.sent")}
                   </span>
                   <span className="text-[11px] text-gray-400 dark:text-white/[0.4] mt-0.5 font-mono">
-                    Total: {data ? formatMB(data.network.bytes_sent_mb) : "--"}
+                    {tk("network.total")}: {data ? formatMB(data.network.bytes_sent_mb) : "--"}
                   </span>
                 </div>
                 <span className="font-mono text-sm font-bold text-sky-500">
@@ -382,13 +477,13 @@ export default function SystemMonitor() {
                 </span>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700">
                 <div className="flex flex-col">
                   <span className="text-xs font-semibold text-gray-500 dark:text-white/[0.6]">
-                    Received Inbound
+                    {tk("network.received")}
                   </span>
                   <span className="text-[11px] text-gray-400 dark:text-white/[0.4] mt-0.5 font-mono">
-                    Total: {data ? formatMB(data.network.bytes_recv_mb) : "--"}
+                    {tk("network.total")}: {data ? formatMB(data.network.bytes_recv_mb) : "--"}
                   </span>
                 </div>
                 <span className="font-mono text-sm font-bold text-emerald-500">
@@ -399,34 +494,34 @@ export default function SystemMonitor() {
           </div>
 
           <p className="text-[11px] text-gray-600 dark:text-white/[0.3] mt-4 font-mono">
-            Host network socket interfaces
+            {tk("network.note")}
           </p>
         </div>
 
         {/* Docker Services */}
-        <div className="col-span-12 lg:col-span-7 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
+        <div className="col-span-12 lg:col-span-5 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
           <div className="flex justify-between items-center mb-5">
             <div className="flex items-center gap-2">
               <Layers className="size-4 text-violet-500" />
-              <h4 className="text-sm font-bold text-gray-800 dark:text-white">Docker Scale Instances</h4>
+              <h4 className="text-sm font-bold text-gray-800 dark:text-white">{tk("docker.title")}</h4>
             </div>
             <span className="text-xs font-mono font-bold text-violet-500 bg-violet-500/10 px-2 py-0.5 rounded-full">
-              {data?.docker.app_count ?? 0} active
+              {tk("docker.active", { count: data?.docker.app_count ?? 0 })}
             </span>
           </div>
 
-          <div className="space-y-3 max-h-[175px] overflow-y-auto pr-1 custom-scrollbar">
+          <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1 custom-scrollbar">
             {data && data.docker.instances.length > 0 ? (
-              data.docker.instances
+              [...data.docker.instances]
                 .sort((a, b) => a.name.localeCompare(b.name))
                 .map((instance) => (
                   <div
                     key={instance.name}
-                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-gray-50 dark:bg-gray-950/20 border border-gray-100 dark:border-gray-800 hover:border-violet-500/30 transition-colors"
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-gray-50 dark:bg-gray-950/20 border border-gray-100 dark:border-gray-700 hover:border-violet-500/30 transition-colors"
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-2.5 h-2.5 rounded-full ${
+                        className={`shrink-0 w-2.5 h-2.5 rounded-full ${
                           instance.status === "ok"
                             ? "bg-green-500 shadow-sm shadow-green-500"
                             : instance.status === "error"
@@ -434,13 +529,13 @@ export default function SystemMonitor() {
                             : "bg-gray-400"
                         }`}
                       />
-                      <span className="font-mono text-xs font-bold text-gray-800 dark:text-white">
+                      <span className="font-mono text-xs font-bold text-gray-800 dark:text-white truncate">
                         {instance.name}
                       </span>
                     </div>
 
-                    <div className="flex gap-2">
-                      {instance.queues && Object.keys(instance.queues).length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {instance.queues &&
                         Object.entries(instance.queues).map(([qName, qSize]) => (
                           <div
                             key={qName}
@@ -453,23 +548,26 @@ export default function SystemMonitor() {
                             <span className="capitalize">{qName}</span>
                             <span className="opacity-80 font-extrabold">{qSize}</span>
                           </div>
-                        ))
-                      ) : (
-                        <span className="text-[11px] text-gray-400 dark:text-white/[0.3] font-mono">
-                          No queue details
-                        </span>
-                      )}
+                        ))}
+                      <div
+                        className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        title={`${tk("uptime.started")}: ${formatDateTime(instance.started_at)}`}
+                      >
+                        <Clock className="size-3" />
+                        <span>{tk("uptime.container")}</span>
+                        <span className="font-bold">{formatDuration(liveUptime(instance.uptime_sec))}</span>
+                      </div>
                     </div>
                   </div>
                 ))
             ) : (
-              <div className="text-center py-6 border border-dashed border-gray-200 dark:border-gray-800 rounded-xl">
+              <div className="text-center py-6 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl">
                 <AlertTriangle className="size-6 text-gray-400 mx-auto mb-2 opacity-50" />
                 <p className="text-xs font-semibold text-gray-500 dark:text-white/[0.5]">
-                  No active app containers detected
+                  {tk("docker.empty_title")}
                 </p>
                 <p className="text-[11px] text-gray-400 dark:text-white/[0.3] mt-0.5">
-                  Verify Docker Compose scaling settings
+                  {tk("docker.empty_hint")}
                 </p>
               </div>
             )}
@@ -479,4 +577,3 @@ export default function SystemMonitor() {
     </div>
   );
 }
-

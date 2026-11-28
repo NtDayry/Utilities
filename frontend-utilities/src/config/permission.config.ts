@@ -1,19 +1,61 @@
 import { PermissionMap as PM } from '@_types/permission.map';
+import { URL } from '@/api/connection/webURL';
 
 // Static shape of PermissionConfig keys reference PermissionMap values (strings).
 // We also allow runtime population/validation from the server via setServerPermissions().
 export const PermissionConfig = {
-  // === 1. ส่วนควบคุมการเข้าถึงเส้นทาง (Route Guard Config) ===
-  // เช็กแค่ว่า User มีสิทธิ์ "เข้าหน้าเว็บ" นี้หรือไม่ในระดับกรอบใหญ่
+  // === 1. ส่วนควบคุมการเข้าถึงเส้นทาง (Route Guard Config) — ใช้ทั้ง App.tsx และเมนู sidebar ===
   Routes: {
     dashboard: [PM.Pages.Dashboard],
-    reports: [PM.Pages.Reports],
+    factory_layout_settings: [PM.FactoryLayout.Settings],
+
+    // Purified Water
+    pw_dashboard: [PM.PurifiedWater.View],
+    reports: [PM.PurifiedWater.Reports],
+    alarm_reports: [PM.PurifiedWater.Alarms],
+    device: [PM.PurifiedWater.Settings],
+
+    // ระบบน้ำประปา
+    water_view: [PM.Water.View],
+    water_reports: [PM.Water.Reports],
+    water_alarms: [PM.Water.Alarms],
+    water_alarm_settings: [PM.Water.AlarmSettings],
+    water_settings: [PM.Water.Settings],
+    water_control: [PM.Water.Control],
+
+    // ระบบไฟฟ้า
+    electrical_view: [PM.Electrical.View],
+    electrical_reports: [PM.Electrical.Reports],
+    electrical_alarms: [PM.Electrical.Alarms],
+    electrical_alarm_settings: [PM.Electrical.AlarmSettings],
+    electrical_settings: [PM.Electrical.Settings],
+
+    // ระบบบำบัดน้ำเสีย
+    wastewater_view: [PM.Wastewater.View],
+    wastewater_reports: [PM.Wastewater.Reports],
+    wastewater_alarms: [PM.Wastewater.Alarms],
+    wastewater_alarm_settings: [PM.Wastewater.AlarmSettings],
+    wastewater_settings: [PM.Wastewater.Settings],
+
+    // Boiler
+    boiler_view: [PM.Boiler.View],
+    boiler_reports: [PM.Boiler.Reports],
+    boiler_alarms: [PM.Boiler.Alarms],
+    boiler_alarm_settings: [PM.Boiler.AlarmSettings],
+    boiler_settings: [PM.Boiler.Settings],
+
+    // โซลาร์เซลล์
+    solar_view: [PM.Solar.View],
+    solar_reports: [PM.Solar.Reports],
+    solar_alarms: [PM.Solar.Alarms],
+    solar_alarm_settings: [PM.Solar.AlarmSettings],
+    solar_settings: [PM.Solar.Settings],
+
+    // ระบบส่วนกลาง
     audit_logs: [PM.Pages.AuditLog],
     users_management: [PM.Pages.UsersManagement],
     settings: [PM.Pages.Settings],
-    device: [PM.Pages.Device],
     system_monitor: [PM.Pages.SystemMonitor],
-    alarm_reports: [PM.Pages.AlarmReports],
     backup_restore: [PM.Pages.BackupRestore],
   },
 
@@ -24,7 +66,7 @@ export const PermissionConfig = {
       view: [PM.Pages.Dashboard],
     },
 
-    // หน้ารายงานข้อมูลระบบน้ำ
+    // หน้ารายงานข้อมูล (ทุกระบบ)
     Reports: {
       view: [PM.Pages.Reports],
       actions: {
@@ -39,7 +81,7 @@ export const PermissionConfig = {
       },
     },
 
-    // หน้า Alarm Reports
+    // รายงานแจ้งเตือน (ทุกระบบ)
     AlarmReports: {
       view: [PM.Pages.AlarmReports],
       actions: {
@@ -62,12 +104,48 @@ export const PermissionConfig = {
       },
     },
 
-    // หน้าจัดการ token อุปกรณ์
+    // หน้าตั้งค่าระบบ (แท็บ)
+    Settings: {
+      permissionsTab: [PM.Actions.Permission.Read, PM.Actions.Permission.Edit],
+      editPermissions: PM.Actions.Permission.Edit,
+      backupTab: [PM.Pages.BackupRestore],
+      // แท็บทีม Support: เห็นเมื่อมีสิทธิ์ใดสิทธิ์หนึ่งของ support
+      supportTab: [PM.Actions.Support.Create, PM.Actions.Support.Edit, PM.Actions.Support.Delete],
+      supportCreate: PM.Actions.Support.Create,
+      supportEdit: PM.Actions.Support.Edit,
+      supportDelete: PM.Actions.Support.Delete,
+    },
+
+    // หน้าตั้งค่าอุปกรณ์ Purified Water
     DevicesManagement: {
       view: [PM.Pages.Device],
     },
   },
 } as const;
+
+/**
+ * ลำดับหน้าที่จะพาไปเมื่อผู้ใช้ไม่มีสิทธิ์เข้าหน้าที่ขอ (หรือหน้าแรก) — เลือกหน้าแรกที่มีสิทธิ์
+ * (กัน redirect วนที่หน้าแรกเมื่อ role ไม่มีสิทธิ์ดูแผนผังโรงงาน)
+ */
+export const LANDING_ROUTES: { path: string; keys: readonly string[] }[] = [
+  { path: URL.HOME, keys: PermissionConfig.Routes.dashboard },
+  { path: URL.PURIFIED_WATER_DASHBOARD, keys: PermissionConfig.Routes.pw_dashboard },
+  { path: URL.WATER_SUPPLY_DASHBOARD, keys: PermissionConfig.Routes.water_view },
+  { path: URL.ELECTRICAL_DASHBOARD, keys: PermissionConfig.Routes.electrical_view },
+  { path: URL.WASTEWATER_DASHBOARD, keys: PermissionConfig.Routes.wastewater_view },
+  { path: URL.BOILER_DASHBOARD, keys: PermissionConfig.Routes.boiler_view },
+  { path: URL.SOLAR_DASHBOARD, keys: PermissionConfig.Routes.solar_view },
+  { path: URL.PURIFIED_WATER_REPORTS, keys: PermissionConfig.Routes.reports },
+  { path: URL.WATER_SUPPLY_REPORTS, keys: PermissionConfig.Routes.water_reports },
+  { path: URL.ELECTRICAL_REPORTS, keys: PermissionConfig.Routes.electrical_reports },
+  { path: URL.WASTEWATER_REPORTS, keys: PermissionConfig.Routes.wastewater_reports },
+  { path: URL.BOILER_REPORTS, keys: PermissionConfig.Routes.boiler_reports },
+  { path: URL.SOLAR_REPORTS, keys: PermissionConfig.Routes.solar_reports },
+  { path: URL.SYSTEM_MONITOR, keys: PermissionConfig.Routes.system_monitor },
+  { path: URL.AUDIT_LOGS, keys: PermissionConfig.Routes.audit_logs },
+  { path: URL.USERS_MANAGEMENT, keys: PermissionConfig.Routes.users_management },
+  { path: URL.SETTINGS, keys: PermissionConfig.Routes.settings },
+];
 
 // Runtime server-backed permission keys (if any). Populated by App init.
 let _serverPermissionKeys: Set<string> | null = null;
@@ -77,6 +155,6 @@ export function setServerPermissions(keys: string[]) {
 }
 
 export function hasServerPermissionKey(key: string) {
-  if (!_serverPermissionKeys) return null; // unknown
+  if (!_serverPermissionKeys || _serverPermissionKeys.size === 0) return null; // unknown (โหลดไม่สำเร็จ = ไม่ใช้กรอง)
   return _serverPermissionKeys.has(key);
 }

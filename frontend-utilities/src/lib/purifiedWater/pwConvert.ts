@@ -64,6 +64,12 @@ function decodeBcd(regs: number[]): { value: number; status: PwReadingStatus } {
   return /^\d+\.\d+$/.test(s) ? { value: Number(s), status: 'OK' } : { value: 0, status: 'ERROR' };
 }
 
+/** int_frac: reg0 = จำนวนเต็ม, reg1 = ทศนิยม 4 หลัก (ฐาน 10) — [8793, 1912] → 8793.1912 (เหมือน decode_int_frac ของ backend) */
+export function decodeIntFrac(regs: number[]): { value: number; status: PwReadingStatus } {
+  if (regs.length !== 2 || regs[1] > 9999) return { value: 0, status: 'ERROR' };
+  return { value: pyRound(regs[0] + regs[1] / 10000, 4), status: 'OK' };
+}
+
 function decodeFloat32Cdab(regs: number[]): { value: number; status: PwReadingStatus } {
   if (regs.length !== 2) return { value: 0, status: 'ERROR' };
   const dv = new DataView(new ArrayBuffer(4));
@@ -96,7 +102,11 @@ function roundDp(value: number, cfg: PwConvertConfig): number {
 export function convertPwRaw(raw: unknown, cfg: PwConvertConfig): PwConverted | null {
   const decodeType = cfg.decode_type || 'analog_4_20ma';
   const regs = registers(raw);
-  if (regs && regs.length === 2 && (decodeType === 'bcd_hex' || decodeType === 'float32_cdab')) {
+  if (regs && regs.length === 2 && (decodeType === 'bcd_hex' || decodeType === 'float32_cdab' || decodeType === 'int_frac')) {
+    if (decodeType === 'int_frac') {
+      const res = decodeIntFrac(regs);
+      return { raw: res.status !== 'ERROR' ? res.value : regs[0], value: roundDp(res.value, cfg), status: res.status };
+    }
     if (decodeType === 'bcd_hex') {
       const res = decodeBcd(regs);
       const s = `${hex4(regs[0])}.${hex4(regs[1])}`;

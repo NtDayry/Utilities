@@ -5,13 +5,12 @@ import { URL } from '@/api';
 
 // Permission helpers
 import { useAuthStore } from '@/store/auth';
-import { isAdminRole } from '@/store/factorySensorSettings';
 import { PermissionConfig } from '@/config/permission.config';
 import { checkPermission } from '@/hooks/usePermission';
 
 // Assume these icons are imported from an icon library
 import { ChevronDownIcon, IxDashboardIcon, UiSetting, GridIcon, HorizontalDotsIcon, PlugInIcon, UserLineIcon } from '@/icons';
-import { FileClock, Activity, Bell, HardDriveDownload, Droplets, Waves, Zap, Box, Recycle } from 'lucide-react';
+import { FileClock, Activity, Bell, HardDriveDownload, Droplets, Waves, Zap, Box, Recycle, RadioTower, Flame, Sun } from 'lucide-react';
 import { useSidebar } from '@/context/SidebarContext';
 
 const PROJECT_NAME = import.meta.env.VITE_PROJECT_NAME;
@@ -33,7 +32,6 @@ type NavItem = {
     pro?: boolean;
     new?: boolean;
     permission?: string; // allow subitems to have their own permission
-    adminOnly?: boolean; // แสดงเฉพาะ admin / super admin
   }[];
 };
 
@@ -77,7 +75,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
           name: t('navbar.pw_dashboard'),
           path: URL.PURIFIED_WATER_DASHBOARD,
           icon: <GridIcon />,
-          permission: PermissionConfig.Routes.dashboard[0],
+          permission: PermissionConfig.Routes.pw_dashboard[0],
         },
         {
           name: t('navbar.reports'),
@@ -108,21 +106,31 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
           name: t('navbar.water_supply_dashboard'),
           path: URL.WATER_SUPPLY_DASHBOARD,
           icon: <GridIcon />,
+          permission: PermissionConfig.Routes.water_view[0],
         },
         {
           name: t('navbar.water_supply_reports'),
           path: '/water-supply/reports',
           icon: <IxDashboardIcon />,
+          permission: PermissionConfig.Routes.water_reports[0],
         },
         {
           name: t('navbar.water_supply_alarms'),
           path: URL.WATER_SUPPLY_ALARMS,
           icon: <Bell className="size-4" />,
+          permission: PermissionConfig.Routes.water_alarms[0],
         },
         {
           name: t('navbar.water_supply_alarm_settings'),
           path: URL.WATER_SUPPLY_ALARM_SETTINGS,
           icon: <UiSetting />,
+          permission: PermissionConfig.Routes.water_alarm_settings[0],
+        },
+        {
+          name: t('navbar.water_supply_mqtt'),
+          path: URL.WATER_SUPPLY_MQTT,
+          icon: <RadioTower className="size-4" />,
+          permission: PermissionConfig.Routes.water_settings[0],
         },
       ],
     },
@@ -135,21 +143,31 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
           name: t('navbar.electrical_dashboard'),
           path: '/electricity/dashboard',
           icon: <GridIcon />,
+          permission: PermissionConfig.Routes.electrical_view[0],
         },
         {
           name: t('navbar.electrical_reports'),
           path: '/electricity/reports',
           icon: <IxDashboardIcon />,
+          permission: PermissionConfig.Routes.electrical_reports[0],
         },
         {
           name: t('navbar.electrical_alarms'),
           path: URL.ELECTRICAL_ALARMS,
           icon: <Bell className="size-4" />,
+          permission: PermissionConfig.Routes.electrical_alarms[0],
         },
         {
           name: t('navbar.electrical_settings'),
           path: URL.ELECTRICAL_SETTINGS,
           icon: <UiSetting />,
+          permission: PermissionConfig.Routes.electrical_alarm_settings[0],
+        },
+        {
+          name: t('navbar.electrical_mqtt'),
+          path: URL.ELECTRICAL_MQTT,
+          icon: <RadioTower className="size-4" />,
+          permission: PermissionConfig.Routes.electrical_settings[0],
         },
       ],
     },
@@ -162,24 +180,51 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
           name: t('navbar.wastewater_dashboard'),
           path: '/wastewater/dashboard',
           icon: <GridIcon />,
+          permission: PermissionConfig.Routes.wastewater_view[0],
         },
         {
           name: t('navbar.wastewater_reports'),
           path: '/wastewater/reports',
           icon: <IxDashboardIcon />,
+          permission: PermissionConfig.Routes.wastewater_reports[0],
         },
         {
           name: t('navbar.wastewater_alarms'),
           path: URL.WASTEWATER_ALARMS,
           icon: <Bell className="size-4" />,
+          permission: PermissionConfig.Routes.wastewater_alarms[0],
         },
         {
           name: t('navbar.wastewater_settings'),
           path: URL.WASTEWATER_SETTINGS,
           icon: <UiSetting />,
+          permission: PermissionConfig.Routes.wastewater_alarm_settings[0],
+        },
+        {
+          name: t('navbar.wastewater_mqtt'),
+          path: URL.WASTEWATER_MQTT,
+          icon: <RadioTower className="size-4" />,
+          permission: PermissionConfig.Routes.wastewater_settings[0],
         },
       ],
     },
+    ...(['boiler', 'solar'] as const).map((sys) => {
+      const P = sys === 'boiler'
+        ? { dash: URL.BOILER_DASHBOARD, rep: URL.BOILER_REPORTS, al: URL.BOILER_ALARMS, set: URL.BOILER_SETTINGS, mqtt: URL.BOILER_MQTT }
+        : { dash: URL.SOLAR_DASHBOARD, rep: URL.SOLAR_REPORTS, al: URL.SOLAR_ALARMS, set: URL.SOLAR_SETTINGS, mqtt: URL.SOLAR_MQTT };
+      return {
+        id: `${sys}-system`,
+        name: t(`navbar.${sys}`),
+        icon: sys === 'boiler' ? <Flame className="size-5" /> : <Sun className="size-5" />,
+        subItems: [
+          { name: t(`navbar.${sys}_dashboard`), path: P.dash, icon: <GridIcon />, permission: PermissionConfig.Routes[`${sys}_view`][0] },
+          { name: t(`navbar.${sys}_reports`), path: P.rep, icon: <IxDashboardIcon />, permission: PermissionConfig.Routes[`${sys}_reports`][0] },
+          { name: t(`navbar.${sys}_alarms`), path: P.al, icon: <Bell className="size-4" />, permission: PermissionConfig.Routes[`${sys}_alarms`][0] },
+          { name: t(`navbar.${sys}_settings`), path: P.set, icon: <UiSetting />, permission: PermissionConfig.Routes[`${sys}_alarm_settings`][0] },
+          { name: t(`navbar.${sys}_mqtt`), path: P.mqtt, icon: <RadioTower className="size-4" />, permission: PermissionConfig.Routes[`${sys}_settings`][0] },
+        ],
+      };
+    }),
   ];
 
   // 2. เมนูระบบส่วนกลาง / เมนูที่ใช้ร่วมกัน
@@ -235,6 +280,8 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
       // หน้ารายละเอียดจุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสีย → เมนูภาพรวมของระบบนั้น
       if (path === URL.ELECTRICAL_DASHBOARD) return p.startsWith('/electricity/meters/');
       if (path === URL.WASTEWATER_DASHBOARD) return p.startsWith('/wastewater/units/');
+      if (path === URL.BOILER_DASHBOARD) return p.startsWith('/boiler/units/');
+      if (path === URL.SOLAR_DASHBOARD) return p.startsWith('/solar/units/');
       return false;
     },
     [location.pathname]
@@ -293,7 +340,7 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
         if (!hasPermission(nav.permission)) return null;
 
         // For items with subItems, filter subItems by permission so we only show allowed ones
-        const visibleSubItems = nav.subItems ? nav.subItems.filter((si) => hasPermission(si.permission) && (!si.adminOnly || isAdminRole(role))) : undefined;
+        const visibleSubItems = nav.subItems ? nav.subItems.filter((si) => hasPermission(si.permission)) : undefined;
 
         // If item has subItems but none are visible, skip rendering the parent (unless parent has its own path)
         if (nav.subItems && (!visibleSubItems || visibleSubItems.length === 0) && !nav.path) return null;

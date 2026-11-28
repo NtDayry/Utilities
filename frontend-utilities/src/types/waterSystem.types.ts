@@ -1,3 +1,5 @@
+import type { RecordingConfig } from '@/lib/recording';
+
 /**
  * ถังน้ำ / บ่อเก็บน้ำที่เพิ่มจากหน้าภาพรวมระบบน้ำ
  * (บ่อน้ำประปา + ระบบปั๊มของโรงงาน และ Purified Water เป็นหน้าตายตัว ไม่ใช้ระบบนี้)
@@ -6,14 +8,15 @@
  * จึงไม่ผูกกับโครงสร้างข้อมูลของ firmware ตัวใดตัวหนึ่ง
  */
 
-export type WaterSystemKind = 'tank' | 'pond';
+/** meter = มิเตอร์น้ำอย่างเดียว (ไม่มีถัง/ระดับน้ำ/ปั๊ม) */
+export type WaterSystemKind = 'tank' | 'pond' | 'meter';
 /** inverter = มี Hz / A ; magnetic = คอนแทคเตอร์ เดิน/หยุด */
 export type PumpDrive = 'inverter' | 'magnetic';
 export type TankShape = 'rect' | 'cylinder';
 /** หน่วยของค่าที่เซ็นเซอร์ระดับส่งมา */
 export type LevelUnit = 'cm' | 'm' | 'mm' | 'percent';
 
-/** การเชื่อมต่อ MQTT over WebSocket — url ว่าง = ใช้ค่าพื้นฐานของระบบ (VITE_MQTT_WATER_*) */
+/** broker MQTT ที่ backend ต่อให้ (mqtt:// หรือ mqtts://) — url ว่าง = ใช้ broker พื้นฐานของเซิร์ฟเวอร์ */
 export interface BrokerConfig {
   url: string;
   username: string;
@@ -41,7 +44,8 @@ export interface SensorRef {
   unit: string;
 }
 
-export type SensorKey = 'level' | 'meterTotal' | 'flowRate' | 'inletValve';
+/** meterToday / meterMonth = ยอดใช้น้ำวันนี้ / เดือนนี้ตามที่มิเตอร์ส่งมา */
+export type SensorKey = 'level' | 'meterTotal' | 'flowRate' | 'inletValve' | 'meterToday' | 'meterMonth';
 
 export interface WaterSystemPump {
   name: string;
@@ -75,6 +79,8 @@ export interface WaterSystemConfig {
   /** เกณฑ์ระดับน้ำ (% ของความจุรวม) */
   lowPct: number;
   highPct: number;
+  /** การบันทึก (รอบบันทึก / timeout ขาดการสื่อสาร / บันทึกเมื่อสถานะเปลี่ยน) */
+  recording: RecordingConfig;
   createdAt: string;
   updatedAt: string;
 }

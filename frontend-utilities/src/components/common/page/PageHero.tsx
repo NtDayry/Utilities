@@ -39,7 +39,7 @@ export default function PageHero({
         {actions}
       </div>
       {footer && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
           {footer}
         </div>
       )}
@@ -57,5 +57,19 @@ export function HeroLink({ to, icon, children }: { to: string; icon?: ReactNode;
       {icon}
       {children}
     </Link>
+  );
+}
+
+/** ปุ่มหลักข้าง HeroLink — สูงเท่ากับ HeroLink (30px) */
+export function HeroButton({ icon, onClick, children }: { icon?: ReactNode; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-brand-500 bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+    >
+      {icon}
+      {children}
+    </button>
   );
 }

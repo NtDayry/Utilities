@@ -1,0 +1,80 @@
+/* มิเตอร์วัดไฟ — Modbus RTU (RS485) → Heltec WiFi LoRa 32 V3 → LoRaWAN และ/หรือ WiFi-MQTT
+ *
+ * มิเตอร์รุ่นไหน / topic / คีย์ เลือกจาก env ใน platformio.ini (ตาราง: include/profiles/)
+ *   core 1  loop(): อ่านมิเตอร์ (MeterReader) + state machine LoRaWAN (LoraService)
+ *   core 0  netTask: WiFi + MQTT — connect ที่บล็อกไม่กระทบ LoRa
+ */
+#include "config.h"
+#include "HT_SSD1306Wire.h"
+#include "lorawan_service.h"
+#include "meter_reader.h"
+#include "meter_select.h"
+#include "mqtt_service.h"
+#include "wifi_service.h"
+#include <LoRaWan_APP.h>
+#include <Wire.h>
+
+static SSD1306Wire display(0x3c, 500000, SDA_OLED, SCL_OLED, GEOMETRY_128_64,
+                           RST_OLED); // addr , freq , i2c group , resolution , rst
+
+static void showSplash() {
+    pinMode(Vext, OUTPUT); // Vext ON (ไฟเลี้ยงจอ OLED)
+    digitalWrite(Vext, LOW);
+    delay(100);
+    display.init();
+    display.setFont(ArialMT_Plain_16);
+    display.drawString(15, 5, "POLIPHARM");
+    display.setFont(ArialMT_Plain_10);
+    display.drawString(5, 30, METER_ACTIVE_PROFILE.name);
+    display.drawString(5, 50, "CREATE BY ENGENEER");
+    display.display();
+    delay(5000);
+    display.resetDisplay();
+}
+
+#if USE_WIFI_MQTT
+static void netTask(void *) {
+    WifiService::begin();
+    MqttService::begin();
+    for (;;) {
+        const uint32_t now = millis();
+        WifiService::loop(now);
+        MqttService::loop(now);
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+#endif
+
+RTC_DATA_ATTR bool firstrun = true;
+
+void setup() {
+    Serial.begin(115200);
+    Serial.printf("\n[boot] meter=%s transport=%s%s\n", METER_ACTIVE_PROFILE.name,
+                  USE_LORAWAN ? "LoRaWAN " : "", USE_WIFI_MQTT ? "WiFi-MQTT" : "");
+
+#if USE_LORAWAN
+    Mcu.begin(HELTEC_BOARD, SLOW_CLK_TPYE);
+    if (firstrun) {
+        LoRaWAN.displayMcuInit();
+        firstrun = false;
+    }
+#endif
+
+    showSplash();
+
+    // ระหว่างรอคำตอบจากมิเตอร์ ให้ LoRaMAC ประมวลผล timer/IRQ ต่อ (ไม่พลาด RX window)
+    MeterReader::begin(METER_ACTIVE_PROFILE, USE_LORAWAN ? LoraService::poll : nullptr);
+
+#if USE_WIFI_MQTT
+    xTaskCreatePinnedToCore(netTask, "net", NET_TASK_STACK, nullptr, 1, nullptr, NET_TASK_CORE);
+#endif
+}
+
+void loop() {
+    MeterReader::poll(millis());
+#if USE_LORAWAN
+    LoraService::loop();
+#else
+    delay(10);
+#endif
+}

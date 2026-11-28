@@ -53,6 +53,7 @@ import {
   updateBackupConfig,
   uploadBackupFile,
 } from '@/api';
+import { checkPermission } from '@/hooks/usePermission';
 
 const ACTIVE_DOWNLOAD_STORAGE_KEY = 'backup-active-download';
 
@@ -71,11 +72,7 @@ export default function BackupSettingsPanel() {
 
   const authRole = useAuthStore((state) => state.role);
   const authPermissions = useAuthStore((state) => state.permissions) || [];
-  const canManageBackup =
-    authPermissions.includes('*') ||
-    (authRole as string) === 'admin' ||
-    (authRole as string) === 'super admin' ||
-    authPermissions.includes('system:backup_restore');
+  const canManageBackup = checkPermission(authRole, authPermissions, 'system:backup_restore');
 
   // Shared Backup Job Store
   const currentJob = useBackupJobStore((state) => state.currentJob);
@@ -564,7 +561,7 @@ export default function BackupSettingsPanel() {
       {/* 1. Live Job Progress Banner                                               */}
       {/* ========================================================================= */}
       {isJobActive && currentJob && (
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-lg transition-all duration-300 dark:border-gray-800 dark:bg-gray-900/60 lg:p-6">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-lg transition-all duration-300 dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div
@@ -636,7 +633,7 @@ export default function BackupSettingsPanel() {
           </div>
 
           {/* Animated Progress Bar */}
-          <div className="mt-5 border-t border-gray-100 pt-4 dark:border-gray-800">
+          <div className="mt-5 border-t border-gray-100 pt-4 dark:border-gray-700">
             <div className="mb-1.5 flex justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
               <span>{t('backup.progress')}</span>
               <span>{currentJob.progress_percent}%</span>
@@ -669,7 +666,7 @@ export default function BackupSettingsPanel() {
                 </span>
               </div>
               {/* Animated Progress Bar */}
-              <div className="mt-5 border-t border-gray-100 pt-4 dark:border-gray-800">
+              <div className="mt-5 border-t border-gray-100 pt-4 dark:border-gray-700">
                 <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/[0.08]">
                   <div className={`h-2 rounded-full transition-all duration-300 bg-primary`} style={{ width: `${downloadProgress.percent}%` }} />
                 </div>
@@ -697,7 +694,7 @@ export default function BackupSettingsPanel() {
       {/* 2. Overview Metrics Cards                                                 */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/40 shadow-theme-xs flex items-center gap-4">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-theme-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 shrink-0">
             <Database className="w-6 h-6" />
           </div>
@@ -710,7 +707,7 @@ export default function BackupSettingsPanel() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/40 shadow-theme-xs flex items-center gap-4">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-theme-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 shrink-0">
             <HardDrive className="w-6 h-6" />
           </div>
@@ -725,7 +722,7 @@ export default function BackupSettingsPanel() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/40 shadow-theme-xs flex items-center gap-4">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-theme-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 shrink-0">
             <Clock className="w-6 h-6" />
           </div>
@@ -742,7 +739,7 @@ export default function BackupSettingsPanel() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900/40 shadow-theme-xs flex items-center gap-4">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-theme-xs flex items-center gap-4">
           <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 shrink-0">
             <Layers className="w-6 h-6" />
           </div>
@@ -814,7 +811,7 @@ export default function BackupSettingsPanel() {
       {/* ========================================================================= */}
       {showConfigPanel && config && (
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-theme-lg dark:border-gray-800 dark:bg-white/[0.03] lg:p-6 space-y-6">
-          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-4">
+          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 pb-4">
             <div>
               <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
                 {t('backup.schedule_storage_title')}
@@ -830,7 +827,7 @@ export default function BackupSettingsPanel() {
 
           <form onSubmit={handleSaveConfig} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Section A: Automated Schedule */}
-            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
               <h4 className="font-semibold text-sm text-gray-800 dark:text-white/90 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-brand-500" />
                 {t('backup.automated_scheduling')}
@@ -901,7 +898,7 @@ export default function BackupSettingsPanel() {
             </div>
 
             {/* Section B: Storage Target Destination */}
-            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
               <h4 className="font-semibold text-sm text-gray-800 dark:text-white/90 flex items-center gap-2">
                 <HardDrive className="w-4 h-4 text-brand-500" />
                 {t('backup.destination_target')}
@@ -1252,7 +1249,7 @@ export default function BackupSettingsPanel() {
                       const pctWidth = Math.min(100, Math.max(3, usedPercent));
 
                       return (
-                        <div className="rounded-xl border border-gray-200 bg-gray-50/90 p-4 shadow-theme-xs dark:border-gray-800 dark:bg-gray-900/60 space-y-2.5">
+                        <div className="rounded-xl border border-gray-200 bg-gray-50/90 p-4 shadow-theme-xs dark:border-gray-700 dark:bg-gray-900/60 space-y-2.5">
                           <div className="flex justify-between pb-1 items-center text-xs font-semibold text-gray-700 dark:text-gray-300">
                             <span className="flex items-center gap-1.5">
                               <HardDrive className="w-4 h-4 text-blue-600 dark:text-blue-400" />
@@ -1311,7 +1308,7 @@ export default function BackupSettingsPanel() {
             </div>
 
             {/* Section C: Retention Rules */}
-            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/40">
+            <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40">
               <h4 className="font-semibold text-sm text-gray-800 dark:text-white/90 flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-brand-500" />
                 {t('backup.retention_policies')}
@@ -1369,7 +1366,7 @@ export default function BackupSettingsPanel() {
       {/* 5. Backup History Table & Filter                                          */}
       {/* ========================================================================= */}
       <div className="rounded-2xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden">
-        <div className="flex flex-col lg:flex-row gap-4 p-5 border-b border-gray-200 dark:border-gray-800 items-center justify-between lg:p-6">
+        <div className="flex flex-col lg:flex-row gap-4 p-5 border-b border-gray-200 dark:border-gray-700 items-center justify-between lg:p-6">
           <div className="text-center sm:text-left">
             <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">{t('backup.history_table_title')}</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -1432,9 +1429,9 @@ export default function BackupSettingsPanel() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left text-sm text-gray-700 dark:text-gray-300">
-            <thead className="bg-gray-50 dark:bg-gray-900/60 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-800">
+            <thead className="bg-gray-50 dark:bg-gray-900/60 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
               <tr>
                 <th className="px-5 py-3.5">{t('backup.col_archive_file')}</th>
                 <th className="px-5 py-3.5">{t('backup.col_type')}</th>
@@ -1446,7 +1443,7 @@ export default function BackupSettingsPanel() {
                 <th className="px-5 py-3.5 text-right">{t('backup.col_actions')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-700/60">
               {backups.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-gray-400 dark:text-gray-500">
@@ -1572,7 +1569,7 @@ export default function BackupSettingsPanel() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+          <div className="p-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
             <div>
               {t('backup.page_indicator', {
                 page,
@@ -1680,7 +1677,7 @@ export default function BackupSettingsPanel() {
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-200 dark:border-gray-700">
             <Button variant="primary-soft-outline" onClick={() => setIsCreateModalOpen(false)}>
               {t('backup.btn_cancel')}
             </Button>
@@ -1717,7 +1714,7 @@ export default function BackupSettingsPanel() {
           </div>
 
           {selectedRestoreBackup && (
-            <div className="space-y-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-xs dark:bg-gray-900/40 dark:border-gray-800">
+            <div className="space-y-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-xs dark:bg-gray-900/40 dark:border-gray-700">
               <div className="flex justify-between">
                 <span className="text-gray-500 dark:text-gray-400">{t('backup.target_archive')}</span>
                 <span className="font-semibold text-gray-800 dark:text-white/90">{selectedRestoreBackup.filename}</span>
@@ -1731,7 +1728,7 @@ export default function BackupSettingsPanel() {
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-200 dark:border-gray-700">
             <Button variant="primary-soft-outline" onClick={() => setIsRestoreModalOpen(false)}>
               {t('backup.btn_cancel')}
             </Button>
@@ -1779,7 +1776,7 @@ export default function BackupSettingsPanel() {
           </div>
 
           {config && (
-            <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs dark:bg-gray-900/40 dark:border-gray-800">
+            <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs dark:bg-gray-900/40 dark:border-gray-700">
               <span className="text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
                 <HardDrive className="w-4 h-4 text-brand-500 shrink-0" />
                 {t('backup.destination_target')}:
@@ -1804,7 +1801,7 @@ export default function BackupSettingsPanel() {
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-200 dark:border-gray-700">
             <Button variant="primary-soft-outline" onClick={() => setIsUploadModalOpen(false)}>
               {t('backup.btn_cancel')}
             </Button>

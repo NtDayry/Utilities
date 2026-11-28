@@ -11,7 +11,6 @@ import { LoginForm } from '@_types/forms';
 import useSwalAlert from '@/hooks/useSwalAlert';
 import { useAuthStore } from '@/store/auth';
 import { useTranslation } from 'react-i18next';
-import GridShape from '@/components/common/decor/GridShape';
 
 export default function SignInForm() {
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -79,7 +78,8 @@ export default function SignInForm() {
     setLoading(true);
 
     try {
-      const data = await LoginApi(form);
+      // remember_me → backend ตั้ง cookie แบบถาวร ; ไม่ติ๊ก → cookie แบบ session (ปิดเบราว์เซอร์แล้วต้อง login ใหม่)
+      const data = await LoginApi({ ...form, remember_me: isChecked });
 
       // Cookie ถูก backend set ให้แล้ว
       // Frontend เก็บข้อมูล user รวม permissions ถ้ามี
@@ -115,15 +115,24 @@ export default function SignInForm() {
   };
 
   return (
-    <div className={`animate-slideDown flex flex-col flex-1 ${(hintMessage.username || hintMessage.password) && 'bg-error/10'}`}>
-      <div className="flex flex-col justify-center flex-1 w-full max-w-md mx-auto">
-        <div className="border border-gray-300 px-6 py-8 rounded-xl bg-gray-100/[0.3] shadow-lg dark:bg-white/[0.03] dark:border-white/[0.05]">
-          <div className="mb-5 sm:mb-8">
+    <div className={`animate-slideDown flex flex-col flex-1 overflow-y-auto no-scrollbar rounded-2xl transition-colors ${(hintMessage.username || hintMessage.password) && 'bg-error/10'}`}>
+      <div className="flex flex-col justify-center flex-1 w-full max-w-md mx-auto my-10">
+        <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white/90 px-6 py-8 shadow-theme-lg backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/80 sm:px-8">
+          <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-blue-light-500 to-brand-500" />
+          <div className="mb-5 flex justify-center">
+            {/* โลโก้ระบบ Utilities (ไอคอนเดียวกับ favicon) — ตัวไฟล์เป็นสี่เหลี่ยมมุมโค้งอยู่แล้ว */}
+            <img
+              src="/icon-source/utility-logo.svg"
+              decoding="async"
+              alt="Utilities System"
+              width={112}
+              height={112}
+              className="size-24 drop-shadow-lg sm:size-28"
+            />
+          </div>
+          <div className="mb-5 text-center sm:mb-8">
             <h1 className="mb-2 font-semibold text-gray-800 text-title-sm dark:text-white/90 sm:text-title-md">{t('auth.login.title')}</h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">{t('auth.login.subtitle')}</p>
-          </div>
-          <div className="block lg:hidden">
-            <GridShape />
           </div>
           <div>
             <form onSubmit={handleSubmit}>

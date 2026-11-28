@@ -39,6 +39,21 @@ export const ELECTRICAL_POINTS: ElectricalPoint[] = [
   { key: 'cda', objectId: 'r_cda', type: 'utility', th: locTh('data.electrical_points.electrical_points.cda.name'), en: locEn('data.electrical_points.electrical_points.cda.name'), locationTh: locTh('data.electrical_points.electrical_points.cda.location'), locationEn: locEn('data.electrical_points.electrical_points.cda.location'), baseKw: kw('cda'), kwhRef: 63210, profile: 'flat' },
 ];
 
+/** ขนาดหม้อแปลงตั้งต้น (ก่อนปรับจากหน้าตั้งค่าแผนผัง) */
+export const TR_KVA_DEFAULT: Partial<Record<MeterKey, number>> = { ...TR_KVA };
+/**
+ * ใช้ขนาดหม้อแปลงที่ admin กำหนด (หน้าตั้งค่าแผนผังโรงงาน, บันทึกในฐานข้อมูล) — ไม่มีค่า = ค่าตั้งต้น
+ * ปรับทั้ง TR_KVA (กล่องรายละเอียดบนแผนผัง) และ kva ของจุดวัด (หน้าระบบไฟฟ้า / % โหลด)
+ * หน้าที่แสดงค่าเหล่านี้ต้อง subscribe useFactorySensorSettings(s => s.trKva) เพื่อวาดใหม่เมื่อเปลี่ยน
+ */
+export function applyTransformerSizes(over: Partial<Record<MeterKey, number>>): void {
+  for (const k of Object.keys(TR_KVA_DEFAULT) as MeterKey[]) {
+    const v = over[k] ?? TR_KVA_DEFAULT[k];
+    TR_KVA[k] = v;
+    const p = ELECTRICAL_POINTS.find((x) => x.key === k);
+    if (p) p.kva = v;
+  }
+}
 export const electricalDetailPath = (key: MeterKey) => URL.ELECTRICAL_POINT_ROUTE.replace(':pointKey', key);
 export const findElectricalPoint = (key?: string) => ELECTRICAL_POINTS.find((p) => p.key === key);
 

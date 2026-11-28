@@ -37,7 +37,7 @@ export default function ControlParamsPanel({ data }: { data: TankData }) {
         </div>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {comms.map((x) => (
-            <li key={x.key} className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-800">
+            <li key={x.key} className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700">
               <span className="inline-flex items-center gap-2 text-gray-600 dark:text-gray-300">
                 <Cpu className="h-3.5 w-3.5 text-gray-400" />
                 {t(`water_supply.scene3d.comm_${x.key}`)}

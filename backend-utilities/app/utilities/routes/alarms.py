@@ -1,18 +1,36 @@
 """/api/utilities/alarms — ตั้งค่าการแจ้งเตือน (แทน localStorage) + รายการเหตุการณ์ + รับทราบ"""
+import time
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.utilities.auth import User, admin_user, current_user
+from app.utilities.auth import User, current_user, ensure
 from app.utilities.db import pool
 from app.utilities.services.alarms import engine, event_row_to_dict
+from app.utilities.services.ingest import ingestor
 
 router = APIRouter(prefix="/alarms", tags=["alarms"])
 
-UtilitySystem = Literal["water", "electrical", "wastewater"]
+UtilitySystem = Literal["water", "electrical", "wastewater", "boiler", "solar"]
 SettingKind = Literal["rules", "targets"]
+
+
+@router.get("/{system}/catalog")
+async def get_catalog(system: UtilitySystem, _: User = Depends(current_user)) -> dict:
+    """รายการกลุ่ม/เซนเซอร์ที่ตั้งการแจ้งเตือนได้ (สร้างจากระบบ/จุดในฐานข้อมูล) + ค่าปัจจุบันของแต่ละเซนเซอร์"""
+    cat = engine.catalog(system)
+    values: dict[str, float | None] = {}
+    now = time.time()
+    for s in cat["sensors"]:
+        if s.get("comm"):
+            last = ingestor.last_seen(system, s["ref"])
+            values[s["key"]] = None if last is None else (1.0 if now - last > ingestor.comm_timeout(system, s["ref"]) else 0.0)
+        else:
+            st = ingestor.latest(system, s["ref"])
+            values[s["key"]] = (st or {}).get("metrics", {}).get(s["metricName"])
+    return {**cat, "values": values}
 
 
 @router.get("/{system}/{kind}")
@@ -23,12 +41,15 @@ async def get_setting(system: UtilitySystem, kind: SettingKind, _: User = Depend
 
 
 @router.put("/{system}/{kind}")
-async def put_setting(system: UtilitySystem, kind: SettingKind, data: dict = Body(...), user: User = Depends(admin_user)) -> dict:
+async def put_setting(system: UtilitySystem, kind: SettingKind, data: dict = Body(...), user: User = Depends(current_user)) -> dict:
+    ensure(user, f"{system}:alarm_settings")
     await pool().execute(
         """INSERT INTO alarm_settings (system, kind, data, updated_by) VALUES ($1, $2, $3, $4)
            ON CONFLICT (system, kind) DO UPDATE SET data = EXCLUDED.data, updated_at = now(), updated_by = EXCLUDED.updated_by""",
         system, kind, data, user.username,
     )
+    if kind == "rules":
+        engine.set_saved(system, data)  # กฎใหม่มีผลกับการประเมินทันที
     return data
 
 
@@ -86,7 +107,7 @@ class AckIn(BaseModel):
 
 @router.post("/events/ack")
 async def ack_events(body: AckIn, user: User = Depends(current_user)) -> dict:
-    # สิทธิ์เดียวกับระบบหลัก: alarm:acknowledge (admin / super admin ทำได้เสมอ)
+    # สิทธิ์เดียวกับระบบหลัก: alarm:acknowledge (super admin ทำได้เสมอ)
     if not user.can("alarm:acknowledge"):
         raise HTTPException(403, "Permission denied")
     rows = await pool().fetch(

@@ -55,6 +55,7 @@
     "solar": "Solar",
     "auto_rotate": "Auto rotate",
     "icons": "Icons & values",
+    "surroundings": "Surroundings",
     "settings": "Settings",
     "time": "Time",
     "unit_m": "m",
@@ -73,7 +74,7 @@
       "show_alarm": "Show alarm",
       "details_on_click": "Details on click",
       "factory_layout_settings": "Factory Layout Settings",
-      "enable_sensors_on_the_3d_layout": "Enable sensors on the 3D layout · choose the details shown when a point is clicked",
+      "enable_sensors_on_the_3d_layout": "Enable sensors on the 3D layout · choose the details shown and the linked system for each point",
       "enabled": "Enabled",
       "disabled": "Disabled",
       "back_to_layout": "← Back to layout",
@@ -88,11 +89,83 @@
       "whole_group": "Whole group",
       "select_all": "Select all",
       "clear": "Clear",
-      "settings_are_saved_automatically_in_this": "Settings are saved automatically in this browser and apply to the layout immediately."
+      "settings_are_saved_automatically_in_this": "Every setting on this page is saved to the database automatically (shared by all devices) and applies to the layout immediately.",
+      "detail_link": "\"View details\" goes to",
+      "link_default": "Default · {{target}}",
+      "link_none": "Hide button",
+      "link_missing": "System not found: {{path}}",
+      "link_missing_hint": "The linked system was removed or changed — pick another",
+      "rename_title": "Edit names",
+      "rename_hint": "Enter Thai and English separately · blank fields use that language's default (shown faded)",
+      "sensor_name": "Sensor name",
+      "detail_names": "Detail field names",
+      "use_default_names": "Reset all to defaults",
+      "cancel": "Cancel",
+      "save": "Save",
+      "default_name": "Default name",
+      "renamed": "Renamed",
+      "db_loading": "Loading from database…",
+      "db_load_failed": "Could not load from database",
+      "db_save_failed": "Could not save to database",
+      "db_saving": "Saving to database…",
+      "db_saved_at": "Saved to database {{time}}",
+      "db_synced": "In sync with database",
+      "retry": "Retry",
+      "unit": "Unit",
+      "edit": "Edit",
+      "edit_sensor": "Edit sensor",
+      "edit_building": "Edit building",
+      "display_name": "Display name",
+      "detail_names_hint": "Names shown in the info box when a point on the layout is clicked",
+      "clear_field": "Clear (use default)",
+      "transformer_size": "Transformer size",
+      "transformer_size_hint": "Shown on the layout and used for % load on the electrical pages",
+      "kva_invalid": "Enter a number from {{min}} to {{max}} kVA",
+      "default_value": "Default {{value}}",
+      "rated_power": "Approx. rated power (PF {{pf}})",
+      "buildings": "Buildings",
+      "buildings_subtitle": "Edit the names, sizes and details shown on the layout page · the 3D model is unchanged",
+      "building_name": "Building name",
+      "building_size": "Building size",
+      "building_detail": "Details",
+      "building_detail_hint": "Shown in the info box when the building is selected on the layout",
+      "building_model_note": "Labels inside the 3D model stay as they are",
+      "no_detail": "No details yet",
+      "floors": "floor(s)",
+      "building_size_hint": "For display only · the 3D model keeps its size · blank = model size",
+      "size_w": "Width",
+      "size_l": "Length",
+      "size_h": "Height",
+      "size_fl": "Floors",
+      "size_invalid": "Enter {{min}}–{{max}}",
+      "footprint": "Footprint",
+      "gross_floor_area": "Gross floor area",
+      "model_size": "Model size:",
+      "add_item": "Add item",
+      "add_item_title": "Add items · {{name}}",
+      "super_admin_only": "Only Super Admin can add/remove items — Admin can still show/hide and rename them",
+      "available_values": "Values available for this point",
+      "available_values_hint": "Fields configured for data intake (MQTT / Modbus TCP) plus values actually received — select several",
+      "search_value": "Search value name or key",
+      "no_values": "No values found for this point yet (not linked to a system, or no data received) — add one manually below",
+      "custom_value": "Custom value",
+      "custom_value_hint": "Enter the value key in this point's data (e.g. kvar, ph) for values not received yet",
+      "metric_key": "Value key",
+      "decimals": "Decimals",
+      "add_to_selection": "Add to selection",
+      "add_selected": "Add {{count}} items",
+      "remove_item": "Remove item",
+      "added_item": "Custom item",
+      "removed_items": "Removed default items",
+      "removed_items_hint": "Click to restore",
+      "removed_count": "{{count}} removed",
+      "value_exists": "This point already shows {{key}}",
+      "all_values_added": "Every available value of this point is already listed — removed default items can be restored below"
     },
     "scene": {
       "building_dims": "{{w}}×{{l}} m · {{h}} m high"
-    }
+    },
+    "stale": "stale"
   },
   "navbar": {
     "utilities_menu": "Utilities Systems",
@@ -125,7 +198,22 @@
     "system_monitor": "System Monitor",
     "backup_restore": "Backup & Restore",
     "logout": "Logout",
-    "water_supply_alarm_settings": "Water Supply Alarm Settings"
+    "water_supply_alarm_settings": "Water Supply Alarm Settings",
+    "electrical_mqtt": "Electrical Data Sources",
+    "wastewater_mqtt": "Wastewater Data Sources",
+    "boiler": "Boiler System",
+    "boiler_dashboard": "Boiler Dashboard",
+    "boiler_reports": "Boiler Reports",
+    "boiler_alarms": "Boiler Alarms",
+    "boiler_settings": "Boiler Alarm Settings",
+    "boiler_mqtt": "Boiler Data Sources",
+    "solar": "Solar System",
+    "solar_dashboard": "Solar Dashboard",
+    "solar_reports": "Solar Reports",
+    "solar_alarms": "Solar Alarms",
+    "solar_settings": "Solar Alarm Settings",
+    "solar_mqtt": "Solar Data Sources",
+    "water_supply_mqtt": "Water Supply Data Sources"
   },
   "auth": {
     "login": {
@@ -178,7 +266,17 @@
       },
       "error_alert": "An error occurred during registration",
       "error_username_exists": "This username already exists",
-      "success_alert": "Registration successful! You can now log in"
+      "success_alert": "Registration successful! You can now log in",
+      "side": {
+        "title": "Utilities System",
+        "subtitle": "Factory utilities monitoring",
+        "description": "Monitor and manage all factory utilities in one place — water supply, Purified Water, wastewater, electrical, solar and boiler systems.",
+        "feature_1": "Real-time readings from every system",
+        "feature_2": "Instant alerts when values exceed set limits",
+        "feature_3": "Historical reports and data export",
+        "company": "Polipharm Co., Ltd.",
+        "address": "109 Moo 12, Bangna-Trad Road (frontage road), Bang Phli Yai, Bang Phli, Samut Prakan 10540, Thailand"
+      }
     },
     "hint": {
       "name_th_en_no_space": "Thai and English letters only **no spaces**",
@@ -258,6 +356,56 @@
       }
     },
     "system_monitor": {
+      "status": {
+        "connected": "Connected",
+        "connecting": "Connecting",
+        "disconnected": "Disconnected",
+        "last_update": "Last update",
+        "reconnect": "Reconnect"
+      },
+      "cpu_temp": {
+        "title": "CPU Temperature",
+        "unavailable": "Not available",
+        "hint": "Docker Desktop on Windows exposes no temperature sensors to containers — run LibreHardwareMonitor on the server and enable its Remote Web Server (port 8085)",
+        "source": "Source: {{source}}"
+      },
+      "cpu_usage": {
+        "title": "CPU Usage",
+        "note": "Measured across all cores"
+      },
+      "ram": {
+        "title": "RAM Usage"
+      },
+      "disk": {
+        "title": "Disk Space"
+      },
+      "used": "Used",
+      "total": "Total",
+      "uptime": {
+        "server_title": "Server Uptime",
+        "boot_time": "Up since",
+        "server_note": "Counted from when the Docker host started (Docker Desktop = WSL2 VM)",
+        "container": "Uptime",
+        "started": "Started"
+      },
+      "duration": {
+        "days": "{{count}}d"
+      },
+      "network": {
+        "title": "Network Traffic",
+        "live": "Live",
+        "sent": "Sent Outbound",
+        "received": "Received Inbound",
+        "total": "Total",
+        "note": "Host network socket interfaces"
+      },
+      "docker": {
+        "title": "Running Containers",
+        "active": "{{count}} active",
+        "no_queue": "No queue details",
+        "empty_title": "No active app containers detected",
+        "empty_hint": "Verify Docker Compose settings"
+      },
       "title": "System Monitor",
       "subtitle": "Real-time status of CPU, RAM, Disk, Network, GPU, and scale instance worker queues.",
       "container_metrics": {
@@ -406,7 +554,7 @@
     },
     "settings": {
       "title": "Settings",
-      "subtitle": "Manage permissions, access control, and system backup",
+      "subtitle": "Manage permissions, access control, system backup, and the support team",
       "meta_title": "Settings - System",
       "meta_description": "Manage role permissions, access control, and system backup & recovery",
       "panel": {
@@ -443,12 +591,17 @@
           "synced": "Data is synced with backend",
           "search_title": "Search permission",
           "search_subtitle": "Type to filter the list below",
-          "search_placeholder": "e.g. edit_user, reset_password",
+          "search_placeholder": "e.g. reports, electrical, user:edit",
           "list_title": "Permissions list",
-          "list_subtitle": "Toggle permissions for the selected role",
+          "list_subtitle": "Grouped by category. Toggle permissions for the selected role — menus and buttons update after the user signs in again",
           "full_access": "Full access (*)",
           "empty_search": "No permissions match the search",
-          "permission_key": "permission key"
+          "permission_key": "permission key",
+          "kind_page": "Menu/page",
+          "kind_action": "Button/action",
+          "kind_page_hint": "Not selected = menu hidden and page blocked",
+          "kind_action_hint": "Not selected = button hidden on the page",
+          "select_group": "Select/clear whole category"
         },
         "messages": {
           "loaded_role": "Loaded permissions for role {{role}} successfully",
@@ -468,7 +621,8 @@
       },
       "tabs": {
         "permissions": "Permissions & Access Control",
-        "backup": "System Backup & Recovery"
+        "backup": "System Backup & Recovery",
+        "support": "Support team"
       },
       "permissions": {
         "forbidden": "You do not have permission to manage permissions",
@@ -495,7 +649,10 @@
       "home_button": "Go to Home",
       "members": {
         "title": "Engineering team members",
-        "subtitle": "List of engineering team members who are available to provide support and maintain the system at all times"
+        "subtitle": "List of engineering team members who are available to provide support and maintain the system at all times",
+        "count": "{{count}} members",
+        "loading": "Loading members...",
+        "empty": "No team members yet"
       }
     },
     "reports": {
@@ -870,8 +1027,15 @@
           "test_error_msg": "Could not execute notification test."
         }
       },
+      "decode_label": {
+        "analog_4_20ma": "analog 4-20mA",
+        "direct": "direct value",
+        "bcd_hex": "bcd_hex (legacy)",
+        "float32_cdab": "float32_cdab (legacy)",
+        "int_frac": "int_frac (legacy)"
+      },
       "mqtt": {
-        "title": "MQTT Data Source",
+        "title": "Data source (MQTT / Modbus TCP)",
         "subtitle": "Sensors receive values via MQTT · {{count}} sensor(s) mapped · {{topics}} topic(s)",
         "not_configured": "Not configured",
         "connected": "Connected",
@@ -894,8 +1058,17 @@
         "test_connect_failed": "Cannot connect: {{error}}",
         "test_no_message": "Connected, but no message arrived on this topic within the timeout",
         "test_failed": "Test failed (server unreachable or no permission)",
-        "modal_title": "MQTT source — {{group}}",
+        "modal_title": "Data source — {{group}}",
         "modal_desc": "Set the topic and the field in the payload for each sensor. The value received is raw and is converted with the sensor's calibration (Decode Type, Raw/Range) before display, recording and alarms.",
+        "modal_desc_modbus": "Set the register of each sensor — the server polls raw values from the device, then converts them with the sensor calibration (Decode Type, Raw/Range) before display, recording and alerts",
+        "device_unit": "Device Unit ID",
+        "test_summary": "Read {{ok}} / {{total}} values",
+        "not_read": "No value yet",
+        "mapped_count": "Registers set for {{n}} / {{total}} sensors",
+        "hint_title": "Match the data type to the sensor Decode Type",
+        "modbus_hint_1": "analog_4_20ma → U16 type (one raw register, converted with Raw/Range)",
+        "modbus_hint_2": "direct → pick the data type from the device document, e.g. F32 + CDAB, INT.FRAC, BCD.FRAC, U32 — the value read is the real value",
+        "modbus_hint_3": "Gain divides the value read · empty Address = sensor not read · press \"Test read\" to check values before saving",
         "broker_required": "Set the broker in the MQTT Data Source card first",
         "topic": "Device topic",
         "scan": "Scan topic",
@@ -907,7 +1080,7 @@
         "col_field": "Field",
         "col_value": "Raw → value",
         "field_placeholder": "e.g. ro1.conduct (empty = whole payload)",
-        "field_hint": "Field = path in the JSON payload, e.g. ro1.conduct or regs.0 · leave empty when the payload is a single number · bcd_hex / float32_cdab accept 2 registers [hi, lo] · empty topic = stop receiving this sensor",
+        "field_hint": "Field = path in the JSON payload, e.g. ro1.conduct or regs.0 · leave empty when the payload is a single number · bcd_hex / float32_cdab / int_frac accept 2 registers [hi, lo] · empty topic = stop receiving this sensor",
         "whole_payload": "(whole payload)",
         "cancel": "Cancel",
         "topic_invalid": "Topic must not contain spaces, # or +",
@@ -919,7 +1092,49 @@
         "err_field_missing": "Field not found in payload",
         "err_not_number": "Value is not a number",
         "live_connected": "MQTT live data connected",
-        "live_disconnected": "MQTT live data disconnected"
+        "live_disconnected": "MQTT live data disconnected",
+        "section_broker": "Broker connection",
+        "section_broker_desc": "The backend uses this broker to receive all Purified Water sensor values",
+        "section_test": "Test connection",
+        "section_test_desc": "Connects with the values in the form (no need to save) and waits for the first message on the topic",
+        "stat_status": "Status",
+        "stat_topics": "Subscribed topics",
+        "stat_last": "Last message",
+        "stat_mapped": "Mapped sensors",
+        "never": "None yet",
+        "ago_s": "{{n}} s ago",
+        "ago_m": "{{n}} min ago",
+        "ago_h": "{{n}} h ago",
+        "enabled_desc": "Off = keep the settings but stop receiving sensor values",
+        "unsaved": "Unsaved changes",
+        "reset": "Revert",
+        "show_password": "Show password",
+        "hide_password": "Hide password",
+        "optional": "optional",
+        "read_only": "View only — you don't have permission to edit",
+        "modbus_note": "Set each sensor register and data type in the \"Data source\" column of the table",
+        "modbus_desc": "Set each sensor register, then press \"Test read\" to see the converted value",
+        "modbus_field_hint": "analog_4_20ma = one raw register (U16); bcd_hex / float32_cdab / int_frac = RAW×2 (int_frac = reg0 integer + reg1 4-digit decimal fraction, base 10, e.g. 8793, 1912 → 8793.1912; bcd_hex = hex digits, e.g. 0x8793, 0x1912 → 8793.1912); gain divides before the sensor config conversion; blank = sensor not read",
+        "modbus_test_desc": "Read the {{n}} configured registers once",
+        "modbus_unit_hint": "Device Unit ID (Slave ID) — default for newly added registers; each register can set its own Unit ID",
+        "modbus_test_hint": "Enter Unit ID · Address · data type · FC of the registers to try, then press \"Test read\" — reads from the IP / Port entered above, no need to save first; Address is 0-based as sent on the wire (documents that say 40001 = Holding Register address 0, 30001 = Input Register address 0 with FC04)",
+        "modbus_add_reg": "Add register",
+        "modbus_remove_reg": "Remove this row",
+        "modbus_apply_unit": "Use this Unit ID for all rows",
+        "mb_err": {
+          "illegal_function": "Device does not support this function code — try FC03 ↔ FC04",
+          "illegal_data_address": "Address not found on the device — check the document base (40001 → 0, try minus 1) and FC03/FC04",
+          "illegal_data_value": "Invalid register count for this address — try another data type (16 / 32 bit)",
+          "slave_device_failure": "Device reported an internal failure",
+          "slave_device_busy": "Device busy — try again",
+          "gateway_path_unavailable": "Gateway has no path to this Unit ID — check the Unit ID",
+          "gateway_target_no_response": "Target device behind the gateway did not respond — check Unit ID / RS485 wiring",
+          "no_value": "Device returned its \"no data\" value (e.g. 0xFFFF / 0x7FFF)",
+          "no_registers": "No registers to read yet",
+          "modbus_url_invalid": "Invalid IP / Port",
+          "timeout": "Device did not respond in time — check the Unit ID (many gateways stay silent for a wrong Unit ID) or increase the timeout",
+          "connect": "Cannot connect to this IP / Port — check IP, Port (usually 502) and the network from the server (Docker)"
+        }
       }
     },
     "register": {
@@ -1301,9 +1516,7 @@
       "meta_title": "Water Supply Report",
       "meta_description": "Water supply historical report",
       "title": "Water Supply Report",
-      "subtitle": "Tank level, flow rate and water usage",
-      "mock_title": "Sample data (Mockup)",
-      "mock_desc": "Historical table and chart data are simulated until MQTT data is stored in the database (LIVE values are real)."
+      "subtitle": "Tank level, flow rate and water usage"
     },
     "scene3d": {
       "subtitle": "Live MQTT data · tank sizes from configuration",
@@ -1548,11 +1761,10 @@
     "flow_alarm": "Flow alarm",
     "station_report": {
       "title": "Water-Supply Tanks & Pumps Report",
-      "subtitle": "Level, tank volume, inflow meter, valve and pump operation for the selected period",
-      "mock_desc": "Historical table data is simulated until the tank/pump MQTT data is logged to the database."
+      "subtitle": "Level, tank volume, inflow meter, valve and pump operation for the selected period"
     },
     "mqtt_source": {
-      "title": "Pump control system MQTT connection",
+      "title": "Pump controller data source (MQTT / Modbus TCP)",
       "connected": "Connected",
       "disconnected": "Not connected",
       "default_broker_short": "server default broker",
@@ -1581,7 +1793,28 @@
       "url_invalid": "Invalid broker URL (use mqtt://, mqtts://, ws:// or wss://)",
       "load_failed": "Could not load the MQTT settings from the server",
       "no_response": "no response from backend",
-      "load_failed_404": "The backend does not have this API yet — restart utilities-api to load the new code: docker compose restart utilities-api, then reload the page"
+      "load_failed_404": "The backend does not have this API yet — restart utilities-api to load the new code: docker compose restart utilities-api, then reload the page",
+      "modbus_hint": "The server polls device registers",
+      "modbus_note": "Set only the values the device has (blank = unused) — read-only, pump control buttons are unavailable with Modbus TCP",
+      "reg_value": "Value",
+      "registers_required": "Set at least one register",
+      "regf": {
+        "water_level_level_cm": "Water level (cm)",
+        "flow_meter_volumn": "Water meter total",
+        "flow_meter_flow_rate": "Flow rate",
+        "flow_meter_today_total": "Usage today",
+        "flow_meter_month_total": "Usage this month",
+        "controls_pressure_bar": "Pressure (bar)",
+        "controls_valve_on": "Inlet valve (open ≠ 0)",
+        "pump1_running": "Pump 1: running (≠ 0)",
+        "pump1_freq": "Pump 1: frequency (Hz)",
+        "pump1_current": "Pump 1: current (A)",
+        "pump1_alarm": "Pump 1: fault (≠ 0)",
+        "pump2_running": "Pump 2: running (≠ 0)",
+        "pump2_freq": "Pump 2: frequency (Hz)",
+        "pump2_current": "Pump 2: current (A)",
+        "pump2_alarm": "Pump 2: fault (≠ 0)"
+      }
     }
   },
   "electrical": {
@@ -1593,7 +1826,6 @@
     "status_overload": "Overloaded",
     "status_watch": "Watch",
     "status_normal": "Normal",
-    "mock_desc": "All values on this page are simulated until the power meters (Modbus) are connected.",
     "kpi_loading": "Transformer Loading",
     "kpi_power": "Active Power",
     "peak_24h": "24h peak",
@@ -1622,7 +1854,6 @@
     "dashboard_title": "Electrical Overview",
     "report_title": "Electrical Report",
     "report_subtitle": "Meter readings and energy used at every point",
-    "report_mock_desc": "Historical data is simulated until power meters are connected and logged to the database.",
     "kpi_total_load": "Total Load (TR 1–5)",
     "kpi_today_total": "Energy Today (TR 1–5)",
     "kpi_peak": "24h Peak Demand",
@@ -1640,13 +1871,30 @@
       "meter_reading": "Meter reading",
       "energy": "Energy",
       "energy_used": "Energy used"
+    },
+    "back_to_dashboard": "Back to Electrical Overview",
+    "status_offline": "Comm lost",
+    "status_not_connected": "Not connected",
+    "type_generator": "Generator",
+    "status_fault": "Fault",
+    "status_low_fuel": "Low fuel",
+    "gen": {
+      "title": "Generator",
+      "state": "Engine state",
+      "running": "Running",
+      "standby": "Standby",
+      "fault": "Fault signal",
+      "fuel": "Fuel level",
+      "run_hours": "Run hours",
+      "battery": "Battery",
+      "coolant": "Coolant",
+      "oil": "Oil pressure"
     }
   },
   "wastewater": {
     "dashboard_title": "Wastewater Treatment Overview",
     "report_title": "Wastewater Report",
     "report_subtitle": "Inflow, discharge and effluent quality",
-    "mock_desc": "All values are simulated until wastewater sensors are installed/connected.",
     "dashboard": {
       "inflow": "Inflow",
       "discharge": "Discharge",
@@ -1672,8 +1920,7 @@
       "all_normal": "All normal",
       "stage": "Stage",
       "canteen_pond": "Canteen pond",
-      "beside_the_warehouse": "Beside the warehouse",
-      "all_values_are_simulated_mockup": "All values are simulated (mockup)"
+      "beside_the_warehouse": "Beside the warehouse"
     },
     "unit": {
       "fault": "Fault",
@@ -1841,6 +2088,12 @@
         },
         "o_tank14": {
           "name": "Water Storage Tank (Buildings 1, 4)"
+        },
+        "o_solar_fac": {
+          "name": "Solar – Factory Roof"
+        },
+        "o_solar_wh": {
+          "name": "Solar – Warehouse Roof"
         }
       }
     },
@@ -1856,10 +2109,16 @@
           "name": "Water (supply & pumps)"
         },
         "pw": {
-          "name": "Distribution Loop"
+          "name": "Purified Water"
         },
         "wastewater": {
           "name": "Wastewater treatment"
+        },
+        "boiler": {
+          "name": "Boiler (diesel)"
+        },
+        "solar": {
+          "name": "Solar"
         }
       },
       "sensors": {
@@ -1909,7 +2168,7 @@
           "name": "Effluent pond"
         },
         "pwtank": {
-          "name": "Distribution Loop (PW tank + loop)"
+          "name": "Purified Water (PW tank + distribution loop)"
         },
         "ww_eq": {
           "name": "EQ tank — level"
@@ -1922,6 +2181,18 @@
         },
         "ww_anae": {
           "name": "Sludge tank — sludge level"
+        },
+        "gen": {
+          "name": "Generator (Bldg 5)"
+        },
+        "boiler": {
+          "name": "Boiler room"
+        },
+        "solar_fac": {
+          "name": "Solar – factory roof"
+        },
+        "solar_wh": {
+          "name": "Solar – warehouse roof"
         }
       },
       "water_fields": {
@@ -1973,6 +2244,60 @@
       },
       "flow_dn": {
         "name": "Flow rate (DN{{dn}})"
+      },
+      "vel": {
+        "name": "Fluid velocity"
+      },
+      "gen_state": {
+        "name": "Engine state"
+      },
+      "fuel": {
+        "name": "Fuel in tank"
+      },
+      "run_hours": {
+        "name": "Run hours"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "coolant": {
+        "name": "Coolant"
+      },
+      "boiler_fuel": {
+        "name": "Diesel level"
+      },
+      "feed": {
+        "name": "Feed-water tank level"
+      },
+      "drum": {
+        "name": "Drum water level"
+      },
+      "burner": {
+        "name": "Burner"
+      },
+      "stack": {
+        "name": "Stack temperature"
+      },
+      "steam_flow": {
+        "name": "Steam flow"
+      },
+      "fuel_rate": {
+        "name": "Fuel consumption"
+      },
+      "energy_today": {
+        "name": "Energy today"
+      },
+      "energy_total": {
+        "name": "Total energy"
+      },
+      "inv_state": {
+        "name": "Inverter"
+      },
+      "irradiance": {
+        "name": "Irradiance"
+      },
+      "panel_temp": {
+        "name": "Panel temperature"
       }
     },
     "wastewater_units": {
@@ -2282,6 +2607,24 @@
       "drop_here": "Drop Files Here",
       "title": "Drag & Drop Files Here",
       "subtitle": "Drag and drop PNG, JPG images here"
+    },
+    "date_field": {
+      "placeholder": "Select date",
+      "placeholder_month": "Select month",
+      "placeholder_year": "Select year",
+      "prev_year": "Previous year",
+      "next_year": "Next year",
+      "prev_years": "Previous years",
+      "next_years": "Next years",
+      "today": "Today",
+      "this_month": "This month",
+      "this_year": "This year",
+      "open": "Open calendar",
+      "prev_month": "Previous month",
+      "next_month": "Next month",
+      "pick_month": "Choose month",
+      "pick_year": "Choose year",
+      "back": "Back"
     }
   },
   "water_systems": {
@@ -2324,15 +2667,21 @@
         "desc": "Open-top rectangular pond",
         "unit": "ponds",
         "name_ph": "e.g. Holding pond behind Building 4"
+      },
+      "meter": {
+        "name": "Water meter",
+        "desc": "Measures water usage and flow rate",
+        "unit": "meter(s)",
+        "name_ph": "e.g. Building 5 inlet meter"
       }
     },
     "connect": {
-      "title": "Add water tank / storage pond",
+      "title": "Add water system",
       "intro": "Connect to the controller first, then choose where the water level value is in the data it sends.",
       "step_what": "1. Type and name",
       "step_connect": "2. Connect",
       "step_level": "3. Water level value",
-      "broker_hint": "The default is the system's base broker. You can change it to another broker (must be ws:// or wss://).",
+      "broker_hint": "The default is the system's base broker. You can change it to another broker (mqtt:// or mqtts://).",
       "username": "Username",
       "password": "Password",
       "connect_btn": "Connect",
@@ -2344,7 +2693,7 @@
       "st_data": "Connected. Found {{n}} values on this topic",
       "st_failed": "Could not connect to the broker. Retrying automatically.",
       "st_slow": "This is taking longer than usual. Check the broker address, username, password, and that the controller is on.",
-      "err_unsupported_url": "A browser can reach MQTT only over WebSocket. The broker address must start with ws:// or wss://",
+      "err_unsupported_url": "The broker address must start with mqtt:// or mqtts://",
       "err_bridge": "The development bridge has not reached the broker yet",
       "level_hint": "Choose from the values found in the latest message (current value shown after each)",
       "level_hint_no_data": "No message has arrived to scan yet. You can type the location, e.g. water_level.level_cm",
@@ -2352,14 +2701,21 @@
       "level_not_number": "This location has no numeric value in the latest message",
       "create_needs_connect": "Connect successfully before creating",
       "create_note": "Tank size, other sensors and pumps can be set on the system's page after creating",
-      "create_btn": "Create"
+      "create_btn": "Create",
+      "step_meter": "3. Meter values",
+      "meter_hint": "Pick where each meter value is in the message — leave blank if the meter doesn't send it (at least one is required)",
+      "meter_hint_no_data": "No message to scan yet. You can type the path, e.g. flow_meter.volumn",
+      "optional": "optional",
+      "create_note_meter": "Paths and units can be changed on the meter's page after creating",
+      "modbus_hint": "Set the registers in step 3, then press \"Test read\""
     },
     "path": {
       "label": "Data location",
       "pick": "— Select a data location —",
       "custom": "Type it in…",
       "back_to_list": "Choose from the scanned list",
-      "not_in_data": "not in the latest message"
+      "not_in_data": "not in the latest message",
+      "register": "Register"
     },
     "level_path": "Level value location in the data",
     "level_unit": "Unit sent",
@@ -2384,13 +2740,17 @@
       "level": "Level sensor",
       "meterTotal": "Water meter: volume used",
       "flowRate": "Water meter: flow rate",
-      "inletValve": "Inlet valve"
+      "inletValve": "Inlet valve",
+      "meterToday": "Usage today",
+      "meterMonth": "Usage this month"
     },
     "sensor_desc": {
       "level": "Level, volume and percent, plus the 3D view",
       "meterTotal": "Accumulated volume",
       "flowRate": "Instantaneous flow rate",
-      "inletValve": "Open/closed state"
+      "inletValve": "Open/closed state",
+      "meterToday": "Water used today, as reported by the meter",
+      "meterMonth": "Water used this month, as reported by the meter"
     },
     "pump_count": "Number of pumps",
     "pump_name": "Pump name",
@@ -2417,7 +2777,16 @@
       "pump_fault_hint": "Use when the overload signal is separate from the pump data",
       "general": "General and connection",
       "custom_broker": "Use a custom MQTT broker",
-      "connection_note": "If you change the broker or topic, save first; the data location list is then scanned from the new source."
+      "connection_note": "Test to check the broker / topic and scan data points from the new source right away — save to apply",
+      "test": "Test connection",
+      "testing": "Waiting for a message…",
+      "test_ok": "Connected in {{ms}} ms — message received ({{count}} data points, now selectable in sensors / pumps below)",
+      "test_connect_failed": "Could not connect to the broker: {{error}}",
+      "test_no_message": "Connected, but no message on topic {{topic}} within 8 seconds",
+      "test_failed": "Test failed (no response from backend)",
+      "back_to_system": "Back to system",
+      "modbus_note": "The server polls the device registers (read-only) — set the register of each value in the sensor / pump sections below, then press \"Test connection\"",
+      "pump_reg_hint": "Pump running register (≠ 0 = running)"
     },
     "scene": {
       "title": "3D water level",
@@ -2428,7 +2797,7 @@
     },
     "error": {
       "name_required": "Enter a name",
-      "broker_invalid": "The broker address must start with ws:// or wss://",
+      "broker_invalid": "The broker address must start with mqtt:// or mqtts:// (e.g. mqtt://192.168.12.77:1883)",
       "topic_required": "Enter the MQTT topic",
       "topic_invalid": "The topic must not contain spaces, # or +, and must not start or end with /",
       "tanks_count": "The number must be between 1 and 4",
@@ -2444,7 +2813,9 @@
       "probe_no_message": "Connected, but no message has arrived on this topic yet",
       "unsaved_broker": "A custom broker delivers live data after the system is saved",
       "broker_offline": "The server is not connected to the broker yet",
-      "unauthorized": "Session expired — please sign in again"
+      "unauthorized": "Session expired — please sign in again",
+      "meter_sensor_required": "A water meter needs at least one value enabled (totalizer, flow rate, today or this month)",
+      "modbus_reg_required": "Set at least one register before testing"
     },
     "confirm": {
       "delete_title": "Delete this system?",
@@ -2467,7 +2838,30 @@
     "trend_title": "Level trend",
     "trend_empty": "The chart starts once at least 2 readings have arrived",
     "trend_note": "Latest {{n}} points since this page was opened (not historical data). Dashed lines are the {{low}}% and {{high}}% limits.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "meter": {
+      "group_title": "Water meters",
+      "group_desc": "Water usage and flow rate from each meter",
+      "add_btn": "Add water meter",
+      "count_unit": "meters",
+      "total": "Totalizer",
+      "flow": "Flow rate",
+      "today": "Today",
+      "month": "This month",
+      "flowing": "Flowing",
+      "no_flow": "No flow",
+      "sum_flow": "Total flow now",
+      "sum_today": "Total used today",
+      "sum_month": "Total used this month",
+      "sum_note": "Online meters that send this value only ({{n}})",
+      "empty": "No water meters yet",
+      "empty_admin": "Click \"Add water meter\" to connect a meter over MQTT",
+      "values_title": "Meter values",
+      "trend_flow": "Flow rate (since page opened)",
+      "trend_total": "Totalizer (since page opened)",
+      "used_since_open": "Used since page opened",
+      "not_enabled": "Not enabled"
+    }
   },
   "pw_dashboard": {
     "eyebrow": "Purified water system",
@@ -2533,8 +2927,14 @@
       },
       "report_sub": "Sensor alarm history by group · acknowledge · export CSV",
       "settings_sub": "Set alarm limits (LL / L / H / HH) and notification channels for sensors, by group",
-      "report_mock": "Alarm history is simulated (acknowledgements are kept in this browser) — will switch to API data once real sensors are connected",
-      "settings_mock": "Settings are saved in this browser (localStorage) and current values are simulated — will move to the server once the API is ready"
+      "boiler": {
+        "report_title": "Alarm Report — Boiler System",
+        "settings_title": "Alarm Settings — Boiler System"
+      },
+      "solar": {
+        "report_title": "Alarm Report — Solar System",
+        "settings_title": "Alarm Settings — Solar System"
+      }
     },
     "report": {
       "range": {
@@ -2659,7 +3059,633 @@
       "save_alarm": "Save to alarm history",
       "done": "Done",
       "save_failed": "Could not save settings — server unreachable or no permission",
-      "load_failed": "Could not load settings from the server — editing is disabled until it loads"
+      "load_failed": "Could not load settings from the server — editing is disabled until it loads",
+      "no_sensors": "No sensors yet — add or configure the system's MQTT first"
     }
+  },
+  "points": {
+    "add_electrical": "Add power meter",
+    "add_wastewater": "Add treatment unit",
+    "add_field": "Add value",
+    "remove_field": "Remove row",
+    "edit": "Edit",
+    "delete": "Delete",
+    "loading": "Loading…",
+    "empty": "Nothing here yet — an admin can click \"Add\" to connect MQTT",
+    "default_broker": "default broker",
+    "password_kept": "Leave as is = keep current password",
+    "name_th": "Name (Thai)",
+    "name_en": "Name (English)",
+    "location_th": "Location (Thai)",
+    "location_en": "Location (English)",
+    "type": "Type",
+    "rating_kva": "Rating (kVA)",
+    "rating_kva_hint": "Transformers: used for % loading (0 = none)",
+    "stage": "Stage",
+    "stage_hint": "Process order (0 = equipment / panel)",
+    "icon": "Icon",
+    "object_id": "Layout object id",
+    "object_id_hint": "Optional — e.g. o_tr1",
+    "topic_empty_hint": "Empty = not connected (no data)",
+    "not_connected_hint": "No data source (MQTT topic or Modbus TCP address) is set for this point yet, so there is no data — an admin can set it in \"Data Sources\"",
+    "no_history": "No data in the database yet",
+    "no_data_short": "No data yet",
+    "no_effluent": "No \"effluent\" unit with limits configured",
+    "ww_subtitle": "Treatment units and equipment ({{count}} units)",
+    "status": {
+      "online": "Receiving",
+      "stale": "Comm lost",
+      "no_data": "No data yet",
+      "not_connected": "Not connected"
+    },
+    "type_electrical": {
+      "main": "Main power meter",
+      "transformer": "Transformer",
+      "chiller": "Chiller",
+      "utility": "Utility",
+      "generator": "Generator"
+    },
+    "type_wastewater": {
+      "process": "Treatment unit (process)",
+      "effluent": "Effluent (quality)",
+      "equipment": "Equipment / panel"
+    },
+    "el_group": {
+      "el_main": "Main power meter",
+      "el_tr": "Transformers",
+      "el_load": "Major loads",
+      "el_gen": "Generators"
+    },
+    "ww_icon": {
+      "eq": "Equalization",
+      "eqpump": "Pump",
+      "aer": "Aeration",
+      "anae": "Sludge",
+      "sand": "Filter",
+      "pool": "Effluent",
+      "panel": "Panel",
+      "generic": "Generic",
+      "boiler": "Boiler",
+      "fuel": "Fuel",
+      "solar": "Solar"
+    },
+    "kind": {
+      "value": "Value",
+      "onoff": "On/Off",
+      "counter": "Totalizer"
+    },
+    "el_field": {
+      "kw": "Active power (kW)",
+      "kva": "Apparent power (kVA)",
+      "kvar": "Reactive power (kVAR)",
+      "pf": "Power factor",
+      "hz": "Frequency",
+      "v_ll": "Voltage L-L (avg)",
+      "v_l1": "Voltage L1-N",
+      "v_l2": "Voltage L2-N",
+      "v_l3": "Voltage L3-N",
+      "a_avg": "Current (avg)",
+      "a_l1": "Current L1",
+      "a_l2": "Current L2",
+      "a_l3": "Current L3",
+      "kw_l1": "Power L1",
+      "kw_l2": "Power L2",
+      "kw_l3": "Power L3",
+      "kwh": "Energy meter (kWh)",
+      "phase_loss": "Phase-loss signal",
+      "running": "Running",
+      "fuel_pct": "Fuel level (%)",
+      "fuel_l": "Fuel (L)",
+      "run_hours": "Run hours",
+      "battery_v": "Battery voltage",
+      "coolant_c": "Coolant temperature",
+      "oil_bar": "Oil pressure",
+      "gen_fault": "Fault signal"
+    },
+    "col": {
+      "on": "On",
+      "key": "Key",
+      "name": "Name",
+      "kind": "Kind",
+      "unit": "Unit",
+      "dp": "Decimals",
+      "path": "Data path",
+      "scale": "Scale",
+      "offset": "Offset",
+      "now": "Now",
+      "normal_min": "Normal min",
+      "normal_max": "Normal max",
+      "limit_min": "Limit min",
+      "limit_max": "Limit max",
+      "chart": "Chart",
+      "featured": "Show on overview"
+    },
+    "settings": {
+      "title_electrical": "Electrical Data Sources",
+      "subtitle_electrical": "Data source (MQTT / Modbus TCP) and data mapping of every metering point — stored in the database",
+      "title_wastewater": "Wastewater Data Sources",
+      "subtitle_wastewater": "Data source (MQTT / Modbus TCP) and value table of every treatment unit — stored in the database",
+      "read_only": "Read only — admins can edit",
+      "fields_on": "Values",
+      "status": "Status",
+      "title_boiler": "Boiler Data Sources",
+      "subtitle_boiler": "Data source (MQTT / Modbus TCP) and value table of boilers, diesel and feed-water tanks — stored in the database",
+      "title_solar": "Solar Data Sources",
+      "subtitle_solar": "Data source (MQTT / Modbus TCP) and value table of SmartLogger / inverters / meters — stored in the database",
+      "source": "Source",
+      "address": "Topic / address",
+      "poll_every": "Every {{n}} s"
+    },
+    "editor": {
+      "add_title_electrical": "Add power meter",
+      "add_title_wastewater": "Add treatment unit",
+      "edit_title": "Data source — {{name}}",
+      "intro_electrical": "Set the meter's MQTT broker + topic, click \"Connect / Scan\", then pick where each value is in the incoming message",
+      "intro_wastewater": "Set the unit's MQTT broker + topic, click \"Connect / Scan\", then define its value table (name, unit, normal range, limits)",
+      "step_general": "1. General",
+      "step_mqtt": "2. MQTT connection",
+      "step_fields": "3. Value table",
+      "fields_hint_electrical": "Tick the values the meter sends and pick their paths — values not sent (kVA, average current, % loading) are calculated",
+      "fields_hint_wastewater": "One row = one value; used value = raw × scale + offset; outside normal = watch, outside limit = fault",
+      "connect_btn": "Connect / Scan",
+      "create_btn": "Create",
+      "save_btn": "Save",
+      "save_note": "Data is received and logged as soon as you save",
+      "general_hint": "The name and location appear on the overview, reports and alarms",
+      "mqtt_hint": "Enter the topic the device publishes to, then click \"Connect / Scan\" to read its latest message and pick data paths",
+      "conn_idle": "Not scanned yet",
+      "conn_ok_short": "Scan complete",
+      "broker_default": "System broker",
+      "broker_custom": "Other broker",
+      "broker_default_hint": "Uses the server broker ({{url}})",
+      "broker_custom_hint": "The server connects to this broker directly. Supports mqtt:// and mqtts://",
+      "broker_url": "Broker address",
+      "fields_count": "{{on}} of {{total}} values on",
+      "fields_live": "{{n}} reading",
+      "scan_first": "Scan first to pick data paths from a list and see each row's live value (or type a path yourself)",
+      "no_fields": "No values yet — click \"Add value\" below",
+      "unnamed": "New value (unnamed)",
+      "details": "Name, unit and thresholds",
+      "normal_range": "Normal range",
+      "normal_hint": "Outside this range = watch",
+      "limit_range": "Limit",
+      "limit_hint": "Outside this range = fault",
+      "scale_offset_hint": "Used value = raw × scale + offset",
+      "no_scale": "No scaling",
+      "off": "Off",
+      "add_title_boiler": "Add boiler unit",
+      "intro_boiler": "Set the MQTT broker + topic, click \"Connect / Scan\", then define the value table (steam pressure, diesel level, feed-water level, …)",
+      "fields_hint_boiler": "One row = one value; used value = raw × scale + offset; outside normal = watch, outside limit = fault; key \"fault\" = trip signal",
+      "add_title_solar": "Add solar point",
+      "intro_solar": "Choose the data source (MQTT or Modbus TCP) and define the value table (output, energy, grid power …) — SmartLogger 3000 has a ready-made register set",
+      "fields_hint_solar": "One row = one value; use keys kw = output, kwh_today / kwh_total = energy today / total, grid_kw = grid power (+ = import), grid_import_kwh / grid_export_kwh = import / export meters so the solar page can compute everything",
+      "step_source": "2. Data source",
+      "scale_offset_short": "value = raw × scale + offset"
+    },
+    "error": {
+      "save_failed": "Save failed",
+      "delete_failed": "Delete failed",
+      "load_failed": "Could not load the list",
+      "name_required": "Name is required",
+      "id_invalid": "Invalid id",
+      "field_path_required": "Enabled values need a data path",
+      "field_key_invalid": "Keys must start with a-z, use a-z 0-9 _ and be unique",
+      "field_range_invalid": "Min must be less than max",
+      "modbus_host_invalid": "Invalid IP address or host name",
+      "modbus_host_required": "Enter the device IP address",
+      "field_reg_required": "Enabled values need a register address"
+    },
+    "confirm": {
+      "delete_title": "Delete this item?",
+      "delete": "Delete \"{{name}}\" and stop receiving data (history stays in the database)"
+    },
+    "report": {
+      "meter": "Meter reading",
+      "usage": "Usage",
+      "on_hours": "On hours",
+      "avg": "Average",
+      "volume": "Volume",
+      "energy": "Energy"
+    },
+    "builtins": {
+      "btn": "Create from factory layout",
+      "confirm_title_electrical": "Create power meters from the factory layout?",
+      "confirm_title_wastewater": "Create wastewater units from the factory layout?",
+      "confirm": "Only missing points are created (including deleted ones); existing points are untouched. New points have no topic yet — set their MQTT next",
+      "added": "Created {{n}} point(s)",
+      "none": "All points already exist",
+      "confirm_title_boiler": "Create boiler units from the factory layout?",
+      "confirm_title_solar": "Create solar points from the factory layout?"
+    },
+    "el_section": {
+      "power": "Power and power quality",
+      "voltage": "Voltage",
+      "current": "Current",
+      "phase_power": "Power per phase",
+      "energy": "Energy and signals",
+      "generator": "Generator"
+    },
+    "add_boiler": "Add boiler unit",
+    "add_solar": "Add solar point",
+    "type_boiler": {
+      "boiler": "Steam boiler",
+      "fuel": "Diesel tank",
+      "water": "Feed-water tank",
+      "equipment": "Equipment / panel"
+    },
+    "type_solar": {
+      "array": "Solar array",
+      "inverter": "Inverter",
+      "equipment": "Equipment / meter"
+    },
+    "source_desc": {
+      "mqtt": "Devices publish JSON to an MQTT broker",
+      "modbus": "The server polls device registers over the network"
+    },
+    "tariff": "Tariff",
+    "tariff_hint": "Used to compute revenue / savings on the solar page",
+    "modbus": {
+      "hint": "Enter the device IP / port (e.g. Huawei SmartLogger) and press \"Test read\" — the server reads the register of every row and shows the result; read-only, nothing is written to the device",
+      "host": "IP / host",
+      "test_btn": "Test read",
+      "unit_default": "Default unit ID",
+      "unit_default_hint": "Used for new rows — each row can override",
+      "poll": "Poll every",
+      "poll_hint": "How often the device is read",
+      "timeout": "Timeout",
+      "sec": "s",
+      "unit": "Unit ID",
+      "addr": "Address",
+      "type": "Data type",
+      "fn": "Function code",
+      "template": "Register templates",
+      "template_hint": "Fills the value table (address / data type / scale) from the device documentation — editable afterwards",
+      "template_title": "Use register template",
+      "template_confirm": "Replace the whole value table with \"{{name}}\"?",
+      "idle": "Not tested yet",
+      "reading": "Reading registers…",
+      "ok": "Read {{n}} / {{total}} values ({{ms}} ms)",
+      "failed": "Cannot reach the device",
+      "scan_first": "Press \"Test read\" to see the live value of each row; unit ID · address · data type · function per the device register map; scale = 1 / gain",
+      "ok_short": "Read OK",
+      "gain_hint": "Value = raw ÷ gain (per the device documentation, e.g. 10, 100)",
+      "template_use": "Use",
+      "template_match": "Matches this IP",
+      "template_fields_one": "{{count}} value",
+      "template_fields_other": "{{count}} values",
+      "template_inverters_one": "{{count}} inverter",
+      "template_inverters_other": "{{count}} inverters",
+      "g16": "16-bit (1 register)",
+      "g32": "32-bit (2 registers)",
+      "g64": "64-bit (4 registers)",
+      "gbit": "Bit (0/1)",
+      "graw": "Raw",
+      "order": "Byte / word order",
+      "order_short": "Order/Bit",
+      "order_hint": "Device byte/word order: ABCD = standard (high word first) · CDAB = word swap (low word first) · BADC = byte swap · DCBA = both swapped; 16-bit: AB / BA",
+      "bit_no": "Bit number in the register (b0 = least significant)",
+      "kind_desc": {
+        "u16": "Unsigned 16-bit integer (0 – 65535)",
+        "i16": "Signed 16-bit integer (−32768 – 32767)",
+        "bcd16": "4-digit BCD (0x1234 → 1234)",
+        "u32": "Unsigned 32-bit integer",
+        "i32": "Signed 32-bit integer",
+        "f32": "IEEE-754 32-bit float",
+        "bcd32": "8-digit BCD (0x1234 0x5678 → 12345678)",
+        "ifrac": "Integer.fraction: first reg = integer, next reg = 4-digit fraction (8793, 1912 → 8793.1912)",
+        "bcdfrac": "BCD integer.fraction: first reg = BCD integer, next reg = 4-digit BCD fraction (0x2259 0x8373 → 2259.8373)",
+        "u64": "Unsigned 64-bit integer",
+        "i64": "Signed 64-bit integer",
+        "f64": "IEEE-754 64-bit double",
+        "bN": "Single bit of a holding / input register (pick the bit number next) → 0/1",
+        "bit": "Coil (FC01) / discrete input (FC02) → 0/1",
+        "r2": "Two raw registers [hi, lo] — decoded by the sensor config (bcd_hex / float32_cdab / int_frac)"
+      },
+      "fn_desc": {
+        "1": "FC01 Read Coils",
+        "2": "FC02 Read Discrete Inputs",
+        "3": "FC03 Read Holding Registers (4xxxx)",
+        "4": "FC04 Read Input Registers (3xxxx)"
+      }
+    },
+    "capacity_kwp": "PV capacity",
+    "capacity_kwp_hint": "Installed DC capacity (kWp) for kWh/kWp",
+    "string_kwp": "String capacity per inverter",
+    "string_kwp_inverter": "Inverter",
+    "string_kwp_col": "String Capacity (kWp)",
+    "string_kwp_total": "Total plant string capacity",
+    "string_kwp_hint": "DC module capacity connected to each inverter (same as FusionSolar's Set String Capacity tab) — the sum is used as Total string capacity and for kWh/kWp; blank/0 = not set",
+    "grid_date": "Grid connection date",
+    "grid_date_hint": "Shown in the plant table on the overview"
+  },
+  "free_system": {
+    "normal": "Normal",
+    "watch": "Watch",
+    "fault": "Fault",
+    "all_normal": "All normal",
+    "target": "Target",
+    "online_units": "Online",
+    "yesterday": "Yesterday",
+    "h24": "24 h",
+    "back": "Back to overview",
+    "about": "About this unit",
+    "range_limit": "Limit",
+    "range_target": "Target",
+    "kpi": {
+      "steam": "Steam pressure",
+      "fuel": "Diesel level",
+      "feed": "Feed-water tank",
+      "burner": "Burner",
+      "power_now": "Output now",
+      "energy_today": "Energy today",
+      "energy_month": "Energy this month",
+      "producing": "Producing"
+    },
+    "boiler": {
+      "title": "Boiler Dashboard",
+      "subtitle": "Boilers, diesel and feed-water tanks ({{count}} units)",
+      "units": "Boiler units",
+      "report_title": "Boiler Report",
+      "report_subtitle": "Steam pressure, diesel level, feed-water level and run hours from the database"
+    },
+    "solar": {
+      "title": "Solar Dashboard",
+      "subtitle": "Rooftop solar arrays ({{count}} points)",
+      "units": "Solar arrays",
+      "report_title": "Solar Report",
+      "report_subtitle": "Output power and energy produced per array from the database"
+    }
+  },
+  "water_supply_mqtt_page": {
+    "title": "Water Supply & Pump Data Sources",
+    "subtitle": "Broker / topic and sensors of the supply pond, tanks, storage ponds and water meters — stored in the database",
+    "main_name": "Factory supply pond + pump system",
+    "main_kind": "Supply pond + pumps",
+    "main_fixed": "Main system (cannot be deleted)",
+    "main_fields": "Controller",
+    "pumps": "{{n}} pump(s)",
+    "tanks": "{{n}} {{unit}}"
+  },
+  "recording": {
+    "sec": "{{n}} s",
+    "min": "{{n}} min",
+    "hour": "{{n}} h",
+    "hour_min": "{{h}} h {{m}} min",
+    "sec_unit": "s",
+    "server_default": "System default ({{v}})",
+    "custom": "Custom…",
+    "range": "Enter {{min}}–{{max}} seconds",
+    "section": "Data recording",
+    "section_hint": "Recording interval, communication-loss timeout and on/off state-change logging",
+    "sample": "Record values every",
+    "sample_hint": "Stored to history at this interval — alarms still check every message; cannot record faster than the device sends",
+    "comm_timeout": "Communication lost after no data for",
+    "comm_timeout_hint": "In use: {{v}} — set at least 3× the device send interval; a communication-loss event is recorded once until the device is back online (when the comm-loss alarm is enabled)",
+    "log_state": "Log immediately when on/off state changes",
+    "log_state_hint": "Pump run/stop, valves, burner, faults… — records the actual change time without waiting for the interval; used for run hours and start counts",
+    "log_state_none": "No on/off values yet — applies once an on/off value is added",
+    "hold": "New state must hold for at least",
+    "hold_hint": "Debounce — a change that reverts within this time is ignored (0 = log every change)",
+    "note": "Takes effect immediately after saving — no restart needed"
+  },
+  "connection": {
+    "lost_title": "Connection to server lost",
+    "lost_detail": "Data on screen may be out of date · since {{time}} · reconnecting automatically",
+    "reload": "Reload page"
+  },
+  "solar_plant": {
+    "meta": "Solar plant detail",
+    "yield_today": "Yield today",
+    "grid_today": "Supply from grid today",
+    "revenue_today": "Revenue today",
+    "total_yield": "Total yield",
+    "no_tariff_short": "Tariff not set",
+    "no_tariff": "Set the \"Tariff (฿/kWh)\" of this point in Data Sources to compute revenue",
+    "alarm": {
+      "critical": "Critical",
+      "warning": "Warning",
+      "info": "Info",
+      "comm": "Comm. loss"
+    },
+    "flow_aria": "Power flow: grid, load, PV",
+    "flow": {
+      "load": "Consumed by load",
+      "from_grid": "From grid",
+      "to_grid": "To grid",
+      "pv": "PV output"
+    },
+    "live": "Live data",
+    "env": {
+      "title": "Environmental Benefits",
+      "tons": "tons",
+      "coal": "Standard coal saved",
+      "co2": "CO₂ avoided",
+      "trees": "Equivalent trees planted",
+      "note": "From total yield: coal 0.4 kg/kWh · CO₂ 0.475 kg/kWh · one tree absorbs 18.3 kg CO₂/year for 40 years"
+    },
+    "period": {
+      "day": "Day",
+      "month": "Month",
+      "year": "Year",
+      "lifetime": "Lifetime"
+    },
+    "prev": "Previous",
+    "next": "Next",
+    "energy_trend": "Energy Trend",
+    "revenue_trend": "Revenue Trend",
+    "total_revenue": "Total revenue",
+    "pv_yield": "PV yield",
+    "self_consumed": "Consumed",
+    "fed_to_grid": "Fed to grid",
+    "consumed": "Consumed by load",
+    "from_pv": "From PV",
+    "from_grid": "From grid",
+    "series": {
+      "pv": "PV output",
+      "grid": "Power from grid",
+      "load": "Consumed by load",
+      "irradiance": "Irradiance",
+      "pv_yield": "PV yield",
+      "grid_supply": "Grid supply",
+      "consumed": "Consumed",
+      "revenue": "PV benefit"
+    },
+    "inverters": "Inverters",
+    "inv": {
+      "name": "Inverter {{n}}",
+      "fault": "Fault",
+      "producing": "Producing",
+      "standby": "Standby (no light)",
+      "today": "Yield today",
+      "temp": "Internal temp."
+    },
+    "node": {
+      "grid": "Grid",
+      "load": "Load"
+    }
+  },
+  "solar_dash": {
+    "power_now": "Current power",
+    "of_rated": "{{pct}}% of inverter rated power",
+    "rated_power": "Inverter rated power",
+    "rated_hint": "Sum of inverter ratings (AC)",
+    "capacity": "Total string capacity",
+    "capacity_hint": "Sum of PV array sizes (DC)",
+    "plant_status": "Plant status",
+    "health": {
+      "normal": "Normal",
+      "faulty": "Faulty",
+      "offline": "Disconnected"
+    },
+    "active_alarms": "Active alarms",
+    "load_now": "Factory load now",
+    "grid_import_now": "Buying from grid now",
+    "grid_export_now": "Feeding to grid now",
+    "power_today": "PV output today (all plants)",
+    "daily_yield": "Daily yield · 30 days",
+    "sum_30d": "30-day total",
+    "plants": "Plants",
+    "plants_count": "{{count}} plants",
+    "total": "All plants",
+    "open": "Open {{name}}",
+    "col": {
+      "plant": "Plant",
+      "status": "Status",
+      "grid_date": "Grid connection",
+      "capacity": "Capacity (kWp)",
+      "power": "Current power",
+      "specific": "Specific energy (kWh/kWp)",
+      "today": "Yield today (kWh)",
+      "revenue": "Revenue today (฿)",
+      "total": "Total yield (kWh)"
+    }
+  },
+  "solar_mon": {
+    "meta": "Solar plant monitoring — inverters and PV strings",
+    "flow_menu": "3D diagram menu",
+    "flow_pv_link": "View inverters and PV strings (Monitoring)",
+    "kpi": {
+      "ac_power": "AC output",
+      "dc_power": "DC input power",
+      "capacity_unset": "PV capacity (kWp) not set",
+      "irradiance": "Irradiance",
+      "panel_temp": "Module",
+      "inverters": "Producing inverters",
+      "producing": "Producing / total",
+      "abnormal_strings": "{{n}} abnormal string(s)"
+    },
+    "no_inverters": "No inverter data for this plant yet — enable the inverter values (inv<n>_*) on the data-intake settings page",
+    "n_strings": "{{n}} strings",
+    "n_abnormal": "{{n}} abnormal",
+    "rated": "Rated {{kw}} kW",
+    "string_kwp": "String capacity {{kwp}} kWp",
+    "f": {
+      "ac_power": "AC output",
+      "dc_power": "DC input",
+      "eff": "Efficiency",
+      "pf": "Power factor",
+      "total": "Total yield",
+      "strings": "PV strings"
+    },
+    "ac": {
+      "title": "AC side",
+      "phase": "Phase {{p}}",
+      "line_v": "Line voltage (AB / BC / CA)",
+      "current": "Current"
+    },
+    "strings_title": "PV strings (grouped by MPPT)",
+    "view": {
+      "mppt": "By MPPT",
+      "chart": "Chart"
+    },
+    "no_strings": "No PV string values for this inverter yet — restart the backend to add the string registers, or press \"Use register template\" on the data-intake settings page",
+    "flag": {
+      "ok": "Normal",
+      "low": "Low current",
+      "lost": "Lost",
+      "disconnected": "Disconnected"
+    },
+    "chart": {
+      "current": "Current",
+      "voltage": "Voltage"
+    },
+    "curve": {
+      "inverters": "Inverter output",
+      "strings": "PV string current — Inverter {{n}}"
+    },
+    "loading": "Loading…",
+    "no_history": "No history for this day yet",
+    "menu_monitoring": "Monitoring: inverters & PV strings",
+    "back_detail": "Back to plant details",
+    "range": {
+      "day": "Day",
+      "7d": "7 days",
+      "30d": "30 days",
+      "custom": "Custom",
+      "from": "From",
+      "to": "To",
+      "resolution": "Average every {{r}}",
+      "title": "Chart period"
+    },
+    "agg": {
+      "5m": "5 min",
+      "15m": "15 min",
+      "30m": "30 min",
+      "1h": "1 hour",
+      "1d": "1 day",
+      "1mo": "1 month",
+      "1y": "1 year"
+    },
+    "flag_low_hint": "Current below {{pct}}% of the median of the other strings on the same inverter",
+    "flag_ok_hint": "String connected, current in line with the other strings",
+    "flag_lost_hint": "No current while other strings produce",
+    "flag_disc_hint": "No current at all in the last {{days}} days",
+    "flag_note": "(checked only while producing)"
+  },
+  "permission_guard": {
+    "title": "Access denied",
+    "message": "Your account does not have permission to open this page. Please contact an administrator."
+  },
+  "support_team_settings": {
+    "title": "Support team",
+    "subtitle": "Contacts shown on the Support page",
+    "search": "Search name or role",
+    "reload": "Reload",
+    "add": "Add member",
+    "count": "{{count}} members",
+    "loading": "Loading...",
+    "empty": "No support team members yet",
+    "no_match": "No matching members",
+    "edit": "Edit",
+    "delete": "Delete",
+    "add_title": "Add support team member",
+    "edit_title": "Edit support team member",
+    "pick_image": "Choose image",
+    "remove_image": "Remove image",
+    "image_hint": "JPG, PNG, WEBP up to 5 MB",
+    "image_type_error": "Only JPG, PNG or WEBP files are supported",
+    "image_size_error": "Image must be 5 MB or smaller",
+    "fields": {
+      "name_th": "Name (Thai)",
+      "name_en": "Name (English)",
+      "role_th": "Role (Thai)",
+      "role_en": "Role (English)"
+    },
+    "required": "Please fill in all fields marked *",
+    "save": "Save",
+    "saved": "Saved",
+    "save_error": "Could not save",
+    "load_error": "Could not load the support team",
+    "delete_title": "Delete member?",
+    "delete_text": "Remove \"{{name}}\" from the support team?",
+    "deleted": "Member deleted",
+    "delete_error": "Could not delete member",
+    "order_hint": "Drag rows or use the arrows to reorder (saved automatically)",
+    "order_hint_search": "Clear the search to reorder",
+    "order_saved": "Order saved",
+    "order_error": "Could not save the order",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "drag": "Drag to reorder"
   }
 }

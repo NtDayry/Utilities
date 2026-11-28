@@ -36,3 +36,6 @@ _removed/
 **/_removed/
 _claude_transfer/
 *.tgz
+
+# ภาพ/ไฟล์พรีวิวที่ Claude สร้างระหว่างทำงาน
+Claude outputs/

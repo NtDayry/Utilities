@@ -1,0 +1,8 @@
+{
+  "name": "meter_core",
+  "version": "1.0.0",
+  "description": "Modbus meter reader + LoRaWAN/WiFi/MQTT services (โค้ดกลางของทุกมิเตอร์)",
+  "build": {
+    "libArchive": false
+  }
+}

@@ -1,0 +1,253 @@
+"""รายการเซนเซอร์ที่ตั้งการแจ้งเตือนได้ของแต่ละระบบ (สร้างจากข้อมูลในฐานข้อมูล ไม่มีข้อมูลจำลอง)
+
+    water       ถัง/บ่อ/มิเตอร์ที่เพิ่มจากหน้าเว็บ (water_systems) + บ่อน้ำประปาโรงงานและระบบปั๊ม (supply_source)
+    electrical  จุดวัดไฟฟ้า (el_points)
+    wastewater  หน่วยบำบัดน้ำเสีย (ww_points)
+    boiler      Boiler / น้ำมันดีเซล (bo_points)
+    solar       โซลาร์เซลล์ (so_points)
+
+โครงสร้างตรงกับ AlarmGroupDef / AlarmSensorDef ของ frontend (src/lib/utilityAlarms/types.ts)
+sensor.ref = id ของระบบ/จุด (ใช้จับคู่กับค่า metric ที่ ingest อ่านได้), sensor.metricName = ชื่อ metric
+"""
+from __future__ import annotations
+
+from app.utilities.config import settings
+from app.utilities.points.model import EL_FIELD_MAP, is_connected
+
+WATER_GROUP = "water-system:"
+SUPPLY_ID = "__water_supply__"
+COMM_METRIC = "comm"
+
+EL_GROUPS = {
+    "main": ("el_main", "bolt", "มิเตอร์ไฟฟ้าหลัก", "Main power meter", "จุดรับไฟจากการไฟฟ้า", "Utility intake"),
+    "transformer": ("el_tr", "transformer", "หม้อแปลงไฟฟ้า", "Transformers", "โหลด แรงดัน และคุณภาพไฟฟ้า", "Load, voltage and power quality"),
+    "chiller": ("el_chiller", "chiller", "Chiller", "Chillers", "โหลดเครื่องทำน้ำเย็น", "Chiller loads"),
+    "utility": ("el_utility", "air", "ระบบสาธารณูปโภค", "Utilities", "โหลดงานระบบอื่นๆ", "Other utility loads"),
+    "generator": ("el_gen", "generator", "เครื่องปั่นไฟ", "Generators", "ไฟสำรอง น้ำมัน และสถานะเครื่อง", "Standby power, fuel and engine status"),
+}
+EL_NAMES: dict[str, tuple[str, str]] = {
+    "kw": ("กำลังไฟฟ้า", "Demand"),
+    "kva": ("กำลังไฟฟ้าปรากฏ", "Apparent power"),
+    "pf": ("ตัวประกอบกำลัง (PF)", "Power factor"),
+    "hz": ("ความถี่", "Frequency"),
+    "v_ll": ("แรงดันไฟฟ้า (L-L)", "Voltage (L-L)"),
+    "a_avg": ("กระแสเฉลี่ย", "Average current"),
+    "load_pct": ("โหลดหม้อแปลง", "Transformer loading"),
+    "unbalance_pct": ("กระแสไม่สมดุล", "Current unbalance"),
+    "phase_loss": ("ไฟตกเฟส / เฟสขาด", "Phase loss"),
+    "fuel_pct": ("ระดับน้ำมัน", "Fuel level"),
+    "battery_v": ("แรงดันแบตเตอรี่", "Battery voltage"),
+    "coolant_c": ("อุณหภูมิน้ำหล่อเย็น", "Coolant temperature"),
+    "oil_bar": ("แรงดันน้ำมันเครื่อง", "Oil pressure"),
+    "gen_fault": ("เครื่องปั่นไฟขัดข้อง", "Generator fault"),
+}
+WW_ICON = {"eq": "pond", "eqpump": "pump", "aer": "process", "anae": "process", "sand": "process", "pool": "quality", "panel": "panel",
+           "boiler": "boiler", "fuel": "fuel", "solar": "solar"}
+# domain ที่ใช้ field อิสระ → (prefix ของ group id, ไอคอนตั้งต้น)
+FREE_SYSTEMS = {"wastewater": ("ww_", "process"), "boiler": ("bo_", "boiler"), "solar": ("so_", "solar")}
+# onoff ที่เป็นสัญญาณขัดข้อง → แจ้งเตือนวิกฤตเปิดไว้ตั้งแต่ต้น
+FAULT_KEYS = {"fault", "alarm", "trip"}
+
+
+def _group(gid: str, system: str, icon: str, th: str, en: str, desc_th: str = "", desc_en: str = "") -> dict:
+    return {"id": gid, "system": system, "icon": icon, "th": th, "en": en, "descTh": desc_th, "descEn": desc_en}
+
+
+def _analog(gid: str, ref: str, metric: str, dev: tuple[str, str], name: tuple[str, str], unit: str, dp: int, defaults: dict) -> dict:
+    return {
+        "key": f"{ref}.{metric}", "groupId": gid, "ref": ref, "deviceName": ref, "metricName": metric,
+        "deviceTh": dev[0], "deviceEn": dev[1] or dev[0], "th": name[0], "en": name[1] or name[0],
+        "unit": unit, "dp": dp, "kind": "analog", "defaults": defaults,
+    }
+
+
+def _digital(gid: str, ref: str, metric: str, dev: tuple[str, str], name: tuple[str, str], state: tuple[str, str],
+             severity: str, comm: bool = False, enabled: bool = True, notify_line: bool | None = None) -> dict:
+    return {
+        "key": f"{ref}.{metric}", "groupId": gid, "ref": ref, "deviceName": ref, "metricName": metric,
+        "deviceTh": dev[0], "deviceEn": dev[1] or dev[0], "th": name[0], "en": name[1] or name[0],
+        "unit": "", "dp": 0, "kind": "digital", "stateTh": state[0], "stateEn": state[1], "comm": comm,
+        "defaults": {"enabled": enabled, "stateSeverity": severity, "triggerOn": 1, "delaySec": 0 if comm else 3,
+                     "notifyLine": severity == "critical" if notify_line is None else notify_line},
+    }
+
+
+def _comm(gid: str, ref: str, dev: tuple[str, str]) -> dict:
+    return _digital(gid, ref, COMM_METRIC, dev, ("ขาดการสื่อสาร", "Communication lost"), ("ออฟไลน์", "Offline"), "warning", comm=True)
+
+
+TRIP = ("ขัดข้อง", "Trip")
+
+
+# ---------------------------------------------------------------- ประปา
+def water_catalog(systems: dict[str, dict], supply_topic: str) -> tuple[list[dict], list[dict]]:
+    groups: list[dict] = []
+    sensors: list[dict] = []
+    if supply_topic:
+        gid = WATER_GROUP + SUPPLY_ID
+        dev = ("บ่อน้ำประปาโรงงาน + ระบบปั๊ม", "Water-supply tanks & pumps")
+        groups.append(_group(gid, "water", "pond", *dev, "คอนโทรลเลอร์ WaterLevel", "WaterLevel controller"))
+        sensors += [
+            _analog(gid, SUPPLY_ID, "level_pct", dev, ("ระดับน้ำรวม", "Total water level"), "%", 1,
+                    {"l": 20, "h": 95, "deadband": settings.ALARM_LEVEL_DEADBAND_PCT, "delaySec": 0}),
+            _analog(gid, SUPPLY_ID, "flow_rate", dev, ("อัตราการไหลน้ำเข้า", "Inflow rate"), "m³/h", 2, {"enabled": False}),
+            _analog(gid, SUPPLY_ID, "pressure_bar", dev, ("แรงดันในท่อ", "Line pressure"), "bar", 2, {"enabled": False, "deadband": 0.1, "delaySec": 30}),
+        ]
+        for i in (1, 2):
+            pump = (f"ปั๊มน้ำ {i}", f"Pump {i}")
+            sensors += [
+                _digital(gid, SUPPLY_ID, f"pump{i}_fault", dev, (f"{pump[0]} ขัดข้อง", f"{pump[1]} fault"), TRIP, "critical"),
+                _analog(gid, SUPPLY_ID, f"pump{i}_current", dev, (f"{pump[0]} กระแส", f"{pump[1]} current"), "A", 1, {"enabled": False, "deadband": 0.2, "delaySec": 10}),
+            ]
+        sensors.append(_comm(gid, SUPPLY_ID, dev))
+
+    for sid, cfg in systems.items():
+        gid = WATER_GROUP + sid
+        dev = (cfg["name"], cfg["name"])
+        kind = cfg.get("kind")
+        icon = "meter" if kind == "meter" else "pond" if kind == "pond" else "tank"
+        groups.append(_group(gid, "water", icon, cfg["name"], cfg["name"], cfg.get("location") or "", cfg.get("location") or ""))
+        s = cfg["sensors"]
+        if s["level"]["enabled"] and kind != "meter":
+            sensors.append(_analog(gid, sid, "level_pct", dev, ("ระดับน้ำ", "Water level"), "%", 1,
+                                   {"l": cfg["lowPct"], "h": cfg["highPct"], "deadband": settings.ALARM_LEVEL_DEADBAND_PCT, "delaySec": 0}))
+        if s["flowRate"]["enabled"]:
+            sensors.append(_analog(gid, sid, "flow_rate", dev, ("อัตราการไหล", "Flow rate"), s["flowRate"]["unit"] or "m³/h", 2, {"enabled": False}))
+        for i, p in enumerate(cfg.get("pumps") or [], start=1):
+            sensors.append(_digital(gid, sid, f"pump{i}_fault", dev, (f"{p['name']} ขัดข้อง", f"{p['name']} fault"), TRIP, "critical"))
+        if cfg.get("topic"):
+            sensors.append(_comm(gid, sid, dev))
+    return groups, sensors
+
+
+# ---------------------------------------------------------------- ไฟฟ้า
+def _el_available(cfg: dict) -> set[str]:
+    on = {f["key"] for f in cfg["fields"] if f["enabled"]}
+    have = set(on)
+    if on & {"a_l1", "a_l2", "a_l3"}:
+        have.add("a_avg")
+    if on & {"v_l1", "v_l2", "v_l3"}:
+        have.add("v_ll")
+    if {"a_l1", "a_l2", "a_l3"} <= on:
+        have.add("unbalance_pct")
+    if {"kw_l1", "kw_l2", "kw_l3"} <= on:
+        have.add("kw")
+    if "kva" in have or ("kw" in have and "pf" in have) or ("v_ll" in have and "a_avg" in have):
+        have.add("kva")
+    if "kw" in have and "kva" in have:
+        have.add("pf")
+    if cfg.get("ratingKva") and "kva" in have:
+        have.add("load_pct")
+    return have
+
+
+def electrical_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    used: dict[str, dict] = {}
+    sensors: list[dict] = []
+    for pid, cfg in points.items():
+        gid, icon, gth, gen, dth, den = EL_GROUPS[cfg["type"]]
+        used.setdefault(gid, _group(gid, "electrical", icon, gth, gen, dth, den))
+        dev = (cfg["name"], cfg.get("nameEn") or cfg["name"])
+        have = _el_available(cfg)
+
+        def A(metric: str, defaults: dict) -> None:
+            if metric in have:
+                unit, dp = ("%", 1) if metric in ("load_pct", "unbalance_pct") else EL_FIELD_MAP[metric][:2]
+                sensors.append(_analog(gid, pid, metric, dev, EL_NAMES[metric], unit, dp, defaults))
+
+        A("v_ll", {"ll": 360, "l": 380, "h": 420, "hh": 440, "deadband": 2, "delaySec": 10})
+        if cfg["type"] == "transformer" and "load_pct" in have:
+            A("load_pct", {"h": 80, "hh": 95, "deadband": 2, "delaySec": 300})
+        else:
+            A("kw", {"enabled": False, "deadband": 1, "delaySec": 900})
+        A("unbalance_pct", {"h": 10, "hh": 20, "deadband": 1, "delaySec": 300})
+        A("pf", {"ll": 0.8, "l": 0.85, "deadband": 0.01, "delaySec": 900})
+        if cfg["type"] == "main":
+            A("hz", {"ll": 49, "l": 49.5, "h": 50.5, "hh": 51, "deadband": 0.05, "delaySec": 5})
+        if "phase_loss" in have:
+            sensors.append(_digital(gid, pid, "phase_loss", dev, EL_NAMES["phase_loss"], ("เกิดเหตุ", "Active"), "critical"))
+        # เครื่องปั่นไฟ
+        A("fuel_pct", {"ll": 15, "l": 30, "deadband": 1, "delaySec": 60})
+        A("coolant_c", {"h": 95, "hh": 105, "deadband": 1, "delaySec": 30})
+        A("battery_v", {"enabled": False, "deadband": 0.2, "delaySec": 60})
+        A("oil_bar", {"enabled": False, "deadband": 0.1, "delaySec": 10})
+        if "gen_fault" in have:
+            sensors.append(_digital(gid, pid, "gen_fault", dev, EL_NAMES["gen_fault"], TRIP, "critical"))
+        if is_connected(cfg):
+            sensors.append(_comm(gid, pid, dev))
+    order = [g[0] for g in EL_GROUPS.values()]
+    groups = sorted(used.values(), key=lambda g: order.index(g["id"]))
+    return groups, sensors
+
+
+# ---------------------------------------------------------------- บำบัดน้ำเสีย
+def _step(dp: int) -> float:
+    return 10 ** -dp
+
+
+def wastewater_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    return free_catalog("wastewater", points)
+
+
+def free_catalog(system: str, points: dict[str, dict]) -> tuple[list[dict], list[dict]]:
+    """หน่วยที่ใช้ field อิสระ (wastewater / boiler / solar) — 1 หน่วย = 1 กลุ่ม"""
+    prefix, default_icon = FREE_SYSTEMS[system]
+    ww = system == "wastewater"
+    units = sorted(points.values(), key=lambda u: (u["stage"] or 99, u["name"])) if ww else list(points.values())
+    groups: list[dict] = []
+    sensors: list[dict] = []
+    for u in units:
+        pid = u["id"]
+        gid = f"{prefix}{pid}"
+        desc = (u.get("location") or "", u.get("locationEn") or u.get("location") or "") if not ww else (f"ขั้นที่ {u['stage']} ของกระบวนการ", f"Process stage {u['stage']}") if u["stage"] > 0 else ("อุปกรณ์ / ตู้ควบคุม", "Equipment / control panel")
+        groups.append(_group(gid, system, WW_ICON.get(u.get("icon") or "", default_icon), u["name"], u.get("nameEn") or u["name"], *desc))
+        dev = (u["name"], u.get("nameEn") or u["name"])
+        for f in u["fields"]:
+            if not f["enabled"] or f["kind"] == "counter":
+                continue
+            name = (f.get("name") or f["key"], f.get("nameEn") or f.get("name") or f["key"])
+            if f["kind"] == "onoff":
+                if f["key"] in FAULT_KEYS or f["key"].endswith("_fault"):
+                    sensors.append(_digital(gid, pid, f["key"], dev, name, TRIP, "critical"))
+                else:
+                    sensors.append(_digital(gid, pid, f["key"], dev, name, ("เกิดเหตุ", "Active"), "warning", enabled=False, notify_line=False))
+                continue
+            hh = f.get("limitMax")
+            h = f.get("normalMax")
+            # ความเข้มข้นที่มีแต่ค่ามาตรฐาน → เตือนล่วงหน้าที่ 80% ของค่ามาตรฐาน
+            if h is None and hh is not None and f["unit"] == "mg/L":
+                h = round(hh * 0.8, 1)
+            ll, lo = f.get("limitMin"), f.get("normalMin")
+            has_any = any(x is not None for x in (ll, lo, h, hh))
+            step = _step(f["dp"])
+            db = step * 5 if f["unit"] not in ("mg/L", "%") else (2 if f["unit"] == "mg/L" else 1)
+            sensors.append(_analog(gid, pid, f["key"], dev, name, f["unit"], f["dp"], {
+                "ll": ll, "l": lo, "h": h, "hh": hh, "enabled": has_any,
+                "deadband": max(step, round(db / step) * step), "delaySec": 600 if f["unit"] == "mg/L" else 60,
+            }))
+        if is_connected(u):
+            sensors.append(_comm(gid, pid, dev))
+    return groups, sensors
+
+
+# ---------------------------------------------------------------- rules
+def default_rule(s: dict) -> dict:
+    """ตรงกับ defaultRule() ของ frontend"""
+    return {
+        "sensorKey": s["key"], "enabled": True, "ll": None, "l": None, "h": None, "hh": None,
+        "deadband": 0, "delaySec": 60, "triggerOn": 1, "stateSeverity": "critical",
+        "notifyWeb": True, "notifyLine": False, "notifyEmail": False, "saveAlarm": True, "repeatMin": 0,
+        **s["defaults"],
+    }
+
+
+def merge_rules(sensors: list[dict], saved: dict) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for s in sensors:
+        r = default_rule(s)
+        sv = saved.get(s["key"]) if isinstance(saved, dict) else None
+        if isinstance(sv, dict):
+            r.update({k: v for k, v in sv.items() if k in r})
+        r["sensorKey"] = s["key"]
+        out[s["key"]] = r
+    return out

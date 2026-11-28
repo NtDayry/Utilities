@@ -162,7 +162,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
 
   if (isLoading && !activeData) {
     return (
-      <div className="h-[250px] flex items-center justify-center bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-white/[0.05]">
+      <div className="h-[250px] flex items-center justify-center bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-gray-800">
         <p className="text-gray-500">{t('page.reports.table.loading_data')}</p>
       </div>
     );
@@ -170,14 +170,14 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
 
   if (!allSensors.length && !isLoading) {
     return (
-      <div className="h-[250px] flex items-center justify-center bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-white/[0.05]">
+      <div className="h-[250px] flex items-center justify-center bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-gray-800">
         <p className="text-gray-500">{t('page.reports.table.no_data')}</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-white/[0.05] relative overflow-hidden">
+    <div className="bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-gray-800 relative overflow-hidden">
       {isLoading && (
         <div className="absolute inset-0 bg-white/50 dark:bg-gray-900/50 backdrop-blur-[1px] z-40 flex items-center justify-center rounded-xl">
           <div className="flex items-center gap-2 text-xs font-semibold text-brand-600 bg-white dark:bg-gray-800 px-3 py-1.5 rounded-lg shadow border border-gray-200 dark:border-gray-700">
@@ -188,7 +188,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
       )}
 
       {/* Table Header Info Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center px-4 py-3.5 sm:px-6 sm:py-4 gap-2 border-b border-gray-100 dark:border-gray-800">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center px-4 py-3.5 sm:px-6 sm:py-4 gap-2 border-b border-gray-100 dark:border-gray-700">
         <div>
           <h3 className="text-base sm:text-lg font-bold text-gray-800 dark:text-white/90">{t('page.reports.table.title')}</h3>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
@@ -229,9 +229,11 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                       key={g.key}
                       isHeader
                       colSpan={g.count}
-                      className="px-4 py-2.5 bg-gray-100 dark:bg-gray-800 text-center text-xs sm:text-sm font-bold text-gray-800 dark:text-white/90 whitespace-nowrap border-x border-b border-gray-200 dark:border-gray-700"
+                      className="px-3 py-2 bg-gray-100 dark:bg-gray-800 text-center align-bottom text-xs sm:text-sm font-bold leading-snug text-gray-800 dark:text-white/90 whitespace-normal border-x border-b border-gray-200 dark:border-gray-700"
                     >
-                      {g.label}
+                      <span className="line-clamp-3" title={g.label}>
+                        {g.label}
+                      </span>
                     </TableCell>
                   ))}
                 </TableRow>
@@ -243,13 +245,13 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                       <TableCell
                         key={s.key}
                         isHeader
-                        className={`px-4 py-2 bg-gray-500/10 dark:bg-gray-800 text-end text-xs sm:text-sm whitespace-nowrap min-w-[120px] sm:min-w-[140px] ${
+                        className={`px-3 py-2 bg-gray-500/10 dark:bg-gray-800 text-end align-top text-xs sm:text-sm leading-snug whitespace-normal min-w-[104px] max-w-[140px] ${
                           first ? 'border-l border-gray-200 dark:border-gray-700' : ''
                         }`}
                       >
-                        <div className="flex items-center justify-end gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
-                          <span className="font-semibold text-gray-700 dark:text-gray-200">{s.columnLabel ?? s.name}</span>
+                        <div className="flex items-start justify-end gap-1.5">
+                          <span className="mt-[0.3em] w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
+                          <span className="line-clamp-3 font-semibold text-gray-700 dark:text-gray-200" title={s.columnLabel ?? s.name}>{s.columnLabel ?? s.name}</span>
                         </div>
                         {s.unit && <div className="text-[11px] sm:text-xs font-normal text-gray-500 dark:text-gray-400 mt-0.5">({s.unit})</div>}
                       </TableCell>
@@ -269,11 +271,11 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                   <TableCell
                     key={s.key}
                     isHeader
-                    className="px-4 py-3 bg-gray-500/10 dark:bg-gray-800 font-medium text-gray-600 dark:text-gray-300 text-end text-xs sm:text-sm whitespace-nowrap min-w-[140px] sm:min-w-[160px]"
+                    className="px-3 py-2.5 bg-gray-500/10 dark:bg-gray-800 font-medium text-gray-600 dark:text-gray-300 text-end align-top text-xs sm:text-sm leading-snug whitespace-normal min-w-[96px] max-w-[150px]"
                   >
-                    <div className="flex items-center justify-end gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
-                      <span className="font-bold text-xs sm:text-sm text-gray-800 dark:text-white/90">{s.name}</span>
+                    <div className="flex items-start justify-end gap-1.5">
+                      <span className="mt-[0.3em] w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
+                      <span className="line-clamp-3 font-bold text-xs sm:text-sm text-gray-800 dark:text-white/90" title={s.name}>{s.name}</span>
                     </div>
                     <div className="text-[11px] sm:text-xs font-normal text-gray-500 dark:text-gray-400 mt-0.5">
                       {s.groupName} {s.unit ? `(${s.unit})` : ''}
@@ -285,18 +287,18 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
           </TableHeader>
 
           {/* Table Body */}
-          <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+          <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
             {timestamps.map((ts: string, idx: number) => (
               <TableRow key={idx} className="hover:bg-primary/10 dark:hover:bg-gray-800/60 transition-colors group">
                 {/* Pinned Timestamp Column */}
-                <TableCell className="sticky left-0 z-10 bg-white dark:bg-gray-900 group-hover:bg-gray-100 dark:group-hover:bg-gray-800/80 px-4 py-2.5 font-mono text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 text-start whitespace-nowrap border-r border-gray-100 dark:border-gray-800 shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
+                <TableCell className="sticky left-0 z-10 bg-white dark:bg-gray-900 group-hover:bg-gray-100 dark:group-hover:bg-gray-800/80 px-4 py-2.5 font-mono text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 text-start whitespace-nowrap border-r border-gray-100 dark:border-gray-700 shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
                   {dateUtils.formatCompactDateTime(ts)}
                 </TableCell>
                 {allSensors.map((s, si) => {
                   const val = s.values[idx];
                   const hasVal = val !== null && val !== undefined && !isNaN(Number(val));
                   return (
-                    <TableCell key={s.key} className={`px-4 py-2.5 font-mono text-xs sm:text-sm font-medium text-end text-gray-800 dark:text-gray-200${groupBorder(si)}`}>
+                    <TableCell key={s.key} className={`px-3 py-2.5 font-mono text-xs sm:text-sm font-medium text-end whitespace-nowrap text-gray-800 dark:text-gray-200${groupBorder(si)}`}>
                       {hasVal ? Number(val).toFixed(s.decimal_places) : <span className="text-gray-300 dark:text-gray-600">-</span>}
                     </TableCell>
                   );
@@ -313,7 +315,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                 {t('page.reports.table.footer.min')}
               </td>
               {allSensors.map((s, i) => (
-                <td key={i} className={`px-4 py-2.5 font-mono text-end font-bold text-amber-600 dark:text-amber-400 text-xs sm:text-sm${groupBorder(i)}`}>
+                <td key={i} className={`px-3 py-2.5 font-mono text-end whitespace-nowrap font-bold text-amber-600 dark:text-amber-400 text-xs sm:text-sm${groupBorder(i)}`}>
                   {!s.summary ? '' : s.statistics.min !== null ? s.statistics.min.toFixed(s.decimal_places) : '-'}
                 </td>
               ))}
@@ -325,7 +327,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                 {t('page.reports.table.footer.max')}
               </td>
               {allSensors.map((s, i) => (
-                <td key={i} className={`px-4 py-2.5 font-mono text-end font-bold text-rose-600 dark:text-rose-400 text-xs sm:text-sm${groupBorder(i)}`}>
+                <td key={i} className={`px-3 py-2.5 font-mono text-end whitespace-nowrap font-bold text-rose-600 dark:text-rose-400 text-xs sm:text-sm${groupBorder(i)}`}>
                   {!s.summary ? '' : s.statistics.max !== null ? s.statistics.max.toFixed(s.decimal_places) : '-'}
                 </td>
               ))}
@@ -340,7 +342,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                 const avgVal = s.statistics?.avg;
                 const hasAvg = avgVal !== null && avgVal !== undefined && !isNaN(Number(avgVal));
                 return (
-                  <td key={i} className={`px-4 py-2.5 font-mono text-end font-bold text-blue-600 dark:text-blue-400 text-xs sm:text-sm${groupBorder(i)}`}>
+                  <td key={i} className={`px-3 py-2.5 font-mono text-end whitespace-nowrap font-bold text-blue-600 dark:text-blue-400 text-xs sm:text-sm${groupBorder(i)}`}>
                     {!s.summary ? '' : hasAvg ? Number(avgVal).toFixed(s.decimal_places) : '-'}
                   </td>
                 );
@@ -351,7 +353,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
       </div>
 
       {/* Divider before pagination */}
-      <div className="border-t border-gray-100 dark:border-gray-800"></div>
+      <div className="border-t border-gray-100 dark:border-gray-700"></div>
 
       {/* Pagination Controls */}
       <Pagination

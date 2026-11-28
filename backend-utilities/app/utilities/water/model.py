@@ -11,10 +11,14 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from app.utilities.recording import default_recording, normalize_recording
+
 MAX_TANKS = 4
 MAX_PUMPS = 4
-KINDS = ("tank", "pond")
-SENSOR_KEYS = ("level", "meterTotal", "flowRate", "inletValve")
+KINDS = ("tank", "pond", "meter")
+SENSOR_KEYS = ("level", "meterTotal", "flowRate", "inletValve", "meterToday", "meterMonth")
+# ระบบชนิด "มิเตอร์น้ำ" (kind = meter): ไม่มีถัง/ระดับน้ำ/ปั๊ม/วาล์ว — ใช้เฉพาะค่าจากมิเตอร์เหล่านี้
+METER_SENSOR_KEYS = ("meterTotal", "flowRate", "meterToday", "meterMonth")
 LEVEL_UNITS = ("cm", "m", "mm", "percent")
 ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 DEFAULT_WATER_COLOR = "#2563eb"
@@ -25,7 +29,14 @@ SENSOR_DEFAULTS: dict[str, dict[str, str]] = {
     "meterTotal": {"path": "flow_meter.volumn", "unit": "m³"},
     "flowRate": {"path": "flow_meter.flow_rate", "unit": "m³/h"},
     "inletValve": {"path": "controls.valve_on", "unit": ""},
+    "meterToday": {"path": "flow_meter.today_total", "unit": "m³"},
+    "meterMonth": {"path": "flow_meter.month_total", "unit": "m³"},
 }
+
+
+def default_sensor_enabled(kind: str, key: str) -> bool:
+    """ค่าตั้งต้นของเซ็นเซอร์: ถัง/บ่อ = เปิดเฉพาะระดับน้ำ ; มิเตอร์ = เปิดยอดสะสม + อัตราการไหล"""
+    return key in ("meterTotal", "flowRate") if kind == "meter" else key == "level"
 
 
 def _now_iso() -> str:
@@ -62,12 +73,13 @@ def new_system(kind: str) -> dict:
         "topic": "",
         "tanks": [default_tank(kind, 0)],
         "sensorTank": 0,
-        "sensors": {k: {"enabled": k == "level", **SENSOR_DEFAULTS[k]} for k in SENSOR_KEYS},
+        "sensors": {k: {"enabled": default_sensor_enabled(kind, k), **SENSOR_DEFAULTS[k]} for k in SENSOR_KEYS},
         "levelUnit": "cm",
         "waterColor": DEFAULT_WATER_COLOR,
         "pumps": [],
         "lowPct": 20,
         "highPct": 95,
+        "recording": default_recording(),
         "createdAt": now,
         "updatedAt": now,
     }
@@ -192,6 +204,8 @@ def read_system(cfg: dict, raw: Any) -> dict:
         "meterTotal": to_num(read_path(raw, s["meterTotal"]["path"])) if s["meterTotal"]["enabled"] else None,
         "flowRate": to_num(read_path(raw, s["flowRate"]["path"])) if s["flowRate"]["enabled"] else None,
         "valveOn": to_bool(read_path(raw, s["inletValve"]["path"])) if s["inletValve"]["enabled"] else None,
+        "meterToday": to_num(read_path(raw, s["meterToday"]["path"])) if s["meterToday"]["enabled"] else None,
+        "meterMonth": to_num(read_path(raw, s["meterMonth"]["path"])) if s["meterMonth"]["enabled"] else None,
         "pumps": [read_pump(p, raw) for p in cfg["pumps"]],
     }
 
@@ -254,6 +268,10 @@ def system_metrics(cfg: dict, raw: Any) -> tuple[dict, dict | None, dict[str, fl
         m["meter_total"] = reading["meterTotal"]
     if reading["flowRate"] is not None:
         m["flow_rate"] = reading["flowRate"]
+    if reading["meterToday"] is not None:
+        m["meter_today"] = reading["meterToday"]
+    if reading["meterMonth"] is not None:
+        m["meter_month"] = reading["meterMonth"]
     if reading["valveOn"] is not None:
         m["valve_on"] = 1.0 if reading["valveOn"] else 0.0
     for i, p in enumerate(reading["pumps"], start=1):
@@ -268,13 +286,23 @@ def system_metrics(cfg: dict, raw: Any) -> tuple[dict, dict | None, dict[str, fl
     return reading, calc, m
 
 
+def onoff_metrics(cfg: dict) -> set[str]:
+    """metric ชนิดเปิด/ปิดของระบบ (บันทึกทันทีเมื่อสถานะเปลี่ยน — services/ingest.py)"""
+    out = {f"pump{i}_{k}" for i in range(1, len(cfg.get("pumps") or []) + 1) for k in ("running", "fault")}
+    out.add("valve_on")
+    return out
+
+
 # ---------------------------------------------------------------- ตรวจ / ซ่อมข้อมูล
 def is_valid_topic(topic: str) -> bool:
     return 0 < len(topic) <= 200 and not re.search(r"[\s#+]", topic) and not topic.startswith("/") and not topic.endswith("/")
 
 
 def is_valid_broker_url(url: str) -> bool:
-    return bool(re.match(r"^wss?://[^\s/]+", url, re.I))
+    """broker ที่กำหนดเองของถัง / บ่อ: MQTT แบบ TCP (mqtt:// หรือ mqtts://) หรืออุปกรณ์ Modbus TCP (modbus://host:port) — backend เป็นผู้ต่อ"""
+    from app.utilities.modbus.gateway import parse_url
+
+    return bool(re.match(r"^mqtts?://[^\s/]+", url, re.I)) or parse_url(url) is not None
 
 
 def _pos_num(v: Any, fallback: float) -> float:
@@ -301,7 +329,8 @@ def normalize_system(inp: Any) -> dict | None:
     name = _text(inp.get("name"))
     if not ID_PATTERN.match(sid) or not name:
         return None
-    kind = "pond" if inp.get("kind") == "pond" else "tank"
+    kind = inp.get("kind") if inp.get("kind") in KINDS else "tank"
+    meter = kind == "meter"
     base = new_system(kind)
 
     tanks = []
@@ -320,7 +349,7 @@ def normalize_system(inp: Any) -> dict | None:
         tanks = base["tanks"]
 
     pumps = []
-    for i, p in enumerate([p for p in (inp.get("pumps") if isinstance(inp.get("pumps"), list) else []) if is_obj(p)][:MAX_PUMPS]):
+    for i, p in enumerate([] if meter else [p for p in (inp.get("pumps") if isinstance(inp.get("pumps"), list) else []) if is_obj(p)][:MAX_PUMPS]):
         drive = "magnetic" if p.get("drive") == "magnetic" else "inverter"
         d = default_pump(i, drive)
         pumps.append({"name": _text(p.get("name")) or d["name"], "drive": drive, "path": _text(p.get("path")) or d["path"], "faultPath": _text(p.get("faultPath"))})
@@ -329,8 +358,10 @@ def normalize_system(inp: Any) -> dict | None:
 
     def sensor(key: str) -> dict:
         s = raw_sensors.get(key) if is_obj(raw_sensors.get(key)) else {}
+        # มิเตอร์น้ำไม่มีระดับน้ำ / วาล์ว → ปิดเสมอ
+        locked_off = meter and key not in METER_SENSOR_KEYS
         return {
-            "enabled": s["enabled"] if isinstance(s.get("enabled"), bool) else base["sensors"][key]["enabled"],
+            "enabled": False if locked_off else s["enabled"] if isinstance(s.get("enabled"), bool) else base["sensors"][key]["enabled"],
             "path": _text(s.get("path")) or SENSOR_DEFAULTS[key]["path"],
             "unit": s["unit"].strip() if isinstance(s.get("unit"), str) else SENSOR_DEFAULTS[key]["unit"],
         }
@@ -361,6 +392,7 @@ def normalize_system(inp: Any) -> dict | None:
         "pumps": pumps,
         "lowPct": low if low < high else base["lowPct"],
         "highPct": high if low < high else base["highPct"],
+        "recording": normalize_recording(inp.get("recording")),
         "createdAt": _text(inp.get("createdAt")) or base["createdAt"],
         "updatedAt": _text(inp.get("updatedAt")) or base["updatedAt"],
     }
@@ -378,12 +410,16 @@ def validate_system(cfg: dict) -> dict[str, str]:
     elif not is_valid_topic(cfg["topic"]):
         e["topic"] = "topic_invalid"
     tanks = cfg["tanks"]
-    if len(tanks) < 1 or len(tanks) > MAX_TANKS:
+    if cfg["kind"] == "meter":
+        pass  # มิเตอร์น้ำไม่มีถัง/บ่อ (ข้อมูลถังที่ติดมาไม่ใช้ จึงไม่ตรวจ)
+    elif len(tanks) < 1 or len(tanks) > MAX_TANKS:
         e["tanks"] = "tanks_count"
     elif any(not (t["height_m"] > 0) or not (tank_area(t) > 0) or not math.isfinite(t["offset_cm"]) or not t["name"].strip() for t in tanks):
         e["tanks"] = "tanks_invalid"
     if any(cfg["sensors"][k]["enabled"] and not is_valid_path(cfg["sensors"][k]["path"]) for k in SENSOR_KEYS):
         e["sensors"] = "sensor_path_required"
+    elif cfg["kind"] == "meter" and not any(cfg["sensors"][k]["enabled"] for k in METER_SENSOR_KEYS):
+        e["sensors"] = "meter_sensor_required"
     pumps = cfg["pumps"]
     if len(pumps) > MAX_PUMPS or any(not p["name"].strip() for p in pumps):
         e["pumps"] = "pump_name_required"

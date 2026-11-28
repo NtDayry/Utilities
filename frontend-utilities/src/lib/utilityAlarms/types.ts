@@ -6,11 +6,10 @@
  *   - เซนเซอร์แบบ digital แจ้งเตือนเมื่อสถานะ = triggerOn (เช่น ปั๊ม Trip, วาล์วขัดข้อง, ขาดการสื่อสาร)
  *   - deadband กันการแจ้งเตือนกระพริบ, delaySec = ค่าต้องค้างเกินเวลานี้ก่อนแจ้ง
  *
- * ฟิลด์ deviceName / metricName ตั้งให้ตรงกับ AlertRule ของ backend (api/alerts/alertRules.ts)
- * เพื่อให้เปลี่ยนจาก MOCKUP (localStorage) เป็น API จริงได้โดยแก้แค่ repository.ts
+ * รายการเซนเซอร์ (catalog) backend สร้างจากระบบ/จุดในฐานข้อมูล และเป็นผู้ประเมินกฎทุกข้อความ MQTT
  */
 
-export type UtilitySystem = 'water' | 'electrical' | 'wastewater';
+export type UtilitySystem = 'water' | 'electrical' | 'wastewater' | 'boiler' | 'solar';
 export type AlarmSeverity = 'critical' | 'warning' | 'info';
 /** HH/H/L/LL = analog · STATE = digital ตรงสถานะแจ้งเตือน · COMM = ขาดการสื่อสาร */
 export type AlarmLevel = 'HH' | 'H' | 'L' | 'LL' | 'STATE' | 'COMM';
@@ -41,8 +40,10 @@ export interface AlarmRule extends AlarmLimits {
 }
 
 export interface AlarmSensorDef {
-  key: string; // ไม่ซ้ำภายในระบบ เช่น 'tr1.voltage'
+  key: string; // ไม่ซ้ำภายในระบบ เช่น 'tr1.v_ll'
   groupId: string;
+  /** id ของระบบ/จุดวัด */
+  ref: string;
   deviceName: string;
   metricName: string;
   deviceTh: string;
@@ -57,12 +58,8 @@ export interface AlarmSensorDef {
   stateEn?: string;
   /** digital ที่หมายถึงการขาดการสื่อสาร → level COMM */
   comm?: boolean;
-  /** ค่าปัจจุบัน (MOCKUP) */
-  read?: (ms: number) => number;
   /** ค่าตั้งต้นของกฎ */
   defaults: Partial<Omit<AlarmRule, 'sensorKey'>>;
-  /** โอกาสเกิด alarm ต่อวัน (ใช้สร้างข้อมูลจำลองเท่านั้น) */
-  mockRate?: number;
 }
 
 export interface AlarmGroupDef {
@@ -72,7 +69,7 @@ export interface AlarmGroupDef {
   en: string;
   descTh: string;
   descEn: string;
-  icon: 'pond' | 'pump' | 'tank' | 'meter' | 'bolt' | 'transformer' | 'chiller' | 'air' | 'process' | 'panel' | 'quality';
+  icon: 'pond' | 'pump' | 'tank' | 'meter' | 'bolt' | 'transformer' | 'chiller' | 'air' | 'process' | 'panel' | 'quality' | 'generator' | 'boiler' | 'fuel' | 'solar';
 }
 
 export interface UtilityAlarmEvent {

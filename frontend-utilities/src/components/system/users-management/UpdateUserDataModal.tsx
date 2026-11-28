@@ -186,7 +186,7 @@ export default function UpdateUserDataModal({ userId, isOpen, onClose }: UpdateU
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} animation="slideUp" size="lg">
-      <div className="w-full rounded-2xl border border-gray-200 bg-white p-5 shadow-xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
+      <div className="w-full bg-white p-5 dark:bg-white/[0.03] lg:p-6">
         {/* Header */}
         <h4 className="mb-2 text-2xl font-semibold text-gray-800 dark:text-white/90">{t('page.users_profile.profile_card.title')}</h4>
         <p className="mb-6 text-sm text-gray-500 dark:text-gray-400 lg:mb-7">{t('page.users_profile.profile_card.subtitle')}</p>

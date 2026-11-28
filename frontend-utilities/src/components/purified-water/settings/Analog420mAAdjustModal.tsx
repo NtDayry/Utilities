@@ -120,9 +120,9 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} size="2xl" animation="zoom">
-      <div className="p-6 space-y-6 w-full rounded-2xl border border-gray-200 bg-white p-5 shadow-xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
+      <div className="p-6 space-y-6 w-full bg-white p-5 dark:bg-white/[0.03] lg:p-6">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-gray-100 dark:border-gray-800 pb-4">
+        <div className="flex items-start justify-between border-b border-gray-100 dark:border-gray-700 pb-4">
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
@@ -148,7 +148,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex gap-2 border-b border-gray-100 dark:border-gray-800 pb-2">
+        <div className="flex gap-2 border-b border-gray-100 dark:border-gray-700 pb-2">
           <button
             onClick={() => setActiveTab('tune')}
             className={`px-4 py-2 text-xs font-semibold rounded-xl transition-all ${
@@ -279,7 +279,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
             </div>
 
             {/* Quick Zero Trim Buttons */}
-            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-2">
+            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700 space-y-2">
               <div className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-300 font-medium">
                 <span>{t('page.settings_devices.analog_modal.tune.quick_zero_trim')}</span>
                 <span className="font-mono text-gray-400">{t('page.settings_devices.analog_modal.tune.shift_range')}</span>
@@ -310,7 +310,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
         {/* TAB 2: Signal Simulator & Tester */}
         {activeTab === 'test' && (
           <div className="space-y-6">
-            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-4">
+            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700 space-y-4">
               <div className="flex justify-between items-center text-xs">
                 <span className="font-semibold text-gray-700 dark:text-gray-200">
                   {t('page.settings_devices.analog_modal.test.simulate_signal')}
@@ -394,7 +394,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Point 1 (Low / Zero) */}
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700 space-y-3">
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 block md:mb-7">
                   {t('page.settings_devices.analog_modal.twopoint.point1_title')}
                 </span>
@@ -413,7 +413,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
               </div>
 
               {/* Point 2 (High / Span) */}
-              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-100 dark:border-gray-700 space-y-3">
                 <span className="text-xs font-bold text-sky-600 dark:text-sky-400 block">
                   {t('page.settings_devices.analog_modal.twopoint.point2_title')}
                 </span>
@@ -439,7 +439,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+        <div className="flex items-center justify-end gap-3 border-t border-gray-100 dark:border-gray-700 pt-4">
           <Button variant="error" onClick={onClose} disabled={saving} className="text-xs">
             {t('page.settings_devices.analog_modal.actions.cancel')}
           </Button>

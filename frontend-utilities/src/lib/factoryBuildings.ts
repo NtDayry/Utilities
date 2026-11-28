@@ -85,4 +85,7 @@ export const OBJECTS: FactoryObject[] = [
   noteEn:locEn('data.factory_buildings.objects.o_wt_anae.note')},
  {id:'o_wh_wc',name:locTh('data.factory_buildings.objects.o_wh_wc.name'),en:locEn('data.factory_buildings.objects.o_wh_wc.name'),parent:'wh',note:locTh('data.factory_buildings.objects.o_wh_wc.note'),noteEn:locEn('data.factory_buildings.objects.o_wh_wc.note')},
  {id:'o_tank14',name:locTh('data.factory_buildings.objects.o_tank14.name'),en:locEn('data.factory_buildings.objects.o_tank14.name'),parent:'b4'},
+ // โซลาร์เซลล์บนหลังคา (เลือกจากไอคอนบนแผงโซลาร์ / รายการนี้)
+ {id:'o_solar_fac',name:locTh('data.factory_buildings.objects.o_solar_fac.name'),en:locEn('data.factory_buildings.objects.o_solar_fac.name'),parent:'fac'},
+ {id:'o_solar_wh',name:locTh('data.factory_buildings.objects.o_solar_wh.name'),en:locEn('data.factory_buildings.objects.o_solar_wh.name'),parent:'wh'},
 ];

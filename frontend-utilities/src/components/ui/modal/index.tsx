@@ -9,7 +9,7 @@ interface ModalProps {
   children: React.ReactNode;
   showCloseButton?: boolean;
   isFullscreen?: boolean;
-  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '5xl' | '6xl';
   animation?: 'fade' | 'slideUp' | 'zoom'; // ✅ เพิ่ม prop animation
 }
 
@@ -48,11 +48,14 @@ export const Modal: React.FC<ModalProps> = ({
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
     '3xl': 'max-w-3xl',
+    '5xl': 'max-w-5xl',
+    '6xl': 'max-w-6xl',
   };
 
   const contentClasses = isFullscreen
     ? 'w-full h-full'
-    : `relative w-full ${sizeClasses[size]} rounded-3xl bg-white dark:bg-gray-900`;
+    : // เส้นขอบของ modal ทุกตัวอยู่ที่นี่ (overflow-hidden = ให้เนื้อหาโค้งตามขอบ ไม่ล้นมุม)
+      `relative w-full ${sizeClasses[size]} overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900`;
 
   // ✅ define animation variants
   const animationVariants: Record<string, Variants> = {
@@ -76,7 +79,7 @@ export const Modal: React.FC<ModalProps> = ({
   const modalContent = (
     <AnimatePresence>
       {isOpen && (
-        <div data-hermes-modal-open="true" className="fixed inset-0 flex items-center justify-center overflow-y-auto z-[9999]">
+        <div data-hermes-modal-open="true" className="fixed inset-0 flex items-center justify-center overflow-y-auto custom-scrollbar z-[9999]">
           {!isFullscreen && (
             <motion.div
               className="fixed inset-0 h-full w-full bg-white/[0.5] dark:bg-black/[0.8] backdrop-blur-[10px] dark:backdrop-blur-[20px] shadow-lg"

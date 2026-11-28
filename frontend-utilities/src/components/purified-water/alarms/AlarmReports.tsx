@@ -339,7 +339,7 @@ export default function AlarmReports() {
   return (
     <div className="col-span-12 space-y-6">
       {/* Filter Bar */}
-      <div className="animate-slideDown p-5 rounded-xl bg-white border border-gray-200 dark:border-gray-800 dark:bg-gray-800/30 shadow-sm">
+      <div className="animate-slideDown p-5 rounded-xl bg-white border border-gray-200 dark:border-gray-800 dark:bg-white/[0.03] shadow-sm">
         <div className="flex gap-4 flex-col lg:flex-row items-end justify-between">
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
             <DatePicker 
@@ -408,7 +408,7 @@ export default function AlarmReports() {
 
       {/* KPI Stats Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-800/30 shadow-xs">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
               <Bell className="w-5 h-5" />
@@ -420,7 +420,7 @@ export default function AlarmReports() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-800/30 shadow-xs">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="w-5 h-5 animate-pulse" />
@@ -432,7 +432,7 @@ export default function AlarmReports() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-800/30 shadow-xs">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400">
               <ShieldAlert className="w-5 h-5" />
@@ -444,7 +444,7 @@ export default function AlarmReports() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-800/30 shadow-xs">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400">
               <AlertTriangle className="w-5 h-5" />
@@ -456,7 +456,7 @@ export default function AlarmReports() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-800/30 shadow-xs">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400">
               <Clock className="w-5 h-5" />
@@ -468,7 +468,7 @@ export default function AlarmReports() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-800/30 shadow-xs">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
               <CheckCircle className="w-5 h-5" />
@@ -485,8 +485,8 @@ export default function AlarmReports() {
       <AlarmSummaryCharts events={summaryEvents ?? []} startTime={filters.start_time} stopTime={filters.stop_time} loading={summaryLoading} total={summaryTotal} />
 
       {/* Alarm Data Table */}
-      <div className="bg-white shadow-md rounded-xl border border-gray-200 dark:bg-gray-800/30 dark:border-gray-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-800 flex justify-between items-center">
+      <div className="bg-white shadow-md rounded-xl border border-gray-200 dark:bg-white/[0.03] dark:border-gray-800 overflow-hidden">
+        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
           <h3 className="text-base font-bold text-gray-800 dark:text-white flex items-center gap-2">
             <Bell className="w-5 h-5 text-indigo-500" />
             {t('page.alarm_reports.table.title', { count: total.toLocaleString() })}
@@ -495,7 +495,7 @@ export default function AlarmReports() {
 
         <div className="max-w-full overflow-x-auto custom-scrollbar">
           <Table className="min-w-[1000px]">
-            <TableHeader className="text-sm border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/60">
+            <TableHeader className="text-sm border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60">
               <TableRow>
                 <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
                   {t('page.alarm_reports.table.header.id')}
@@ -524,7 +524,7 @@ export default function AlarmReports() {
               </TableRow>
             </TableHeader>
 
-            <TableBody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
               {events.map((item) => (
                 <TableRow key={item.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors">
                   <TableCell className="px-4 py-3.5 text-sm font-medium text-gray-600 dark:text-gray-400">#{item.id}</TableCell>

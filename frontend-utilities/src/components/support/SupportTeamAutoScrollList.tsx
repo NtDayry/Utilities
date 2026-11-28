@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Loader2, UserRound } from 'lucide-react';
 import { imagePath } from '@/utils/formatImagePath';
 import type { SupportTeamMember } from '@_types/support_team';
 
 type Props = {
   members: SupportTeamMember[];
   isEnglish: boolean;
+  loading?: boolean;
+  /** คลาสความสูงของกรอบรายชื่อ (ค่าเริ่มต้นสูงสุด 440px) */
+  className?: string;
 };
 
-export default function SupportTeamAutoScrollList({ members, isEnglish }: Props) {
+// เลื่อนอัตโนมัติเมื่อมีสมาชิกมากกว่านี้ (น้อยกว่าแสดงนิ่ง ๆ ไม่ต้องวน)
+const LOOP_MIN_MEMBERS = 4;
+// ขอบบน/ล่างจางด้วย mask (โปร่งใส ไม่ใช่สีไล่ระดับ) → เข้ากับพื้นหลังทุกธีม
+const FADE_MASK = 'linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%)';
+
+export default function SupportTeamAutoScrollList({ members, isEnglish, loading = false, className = 'max-h-[440px]' }: Props) {
+  const { t } = useTranslation();
   const pauseTimerRef = useRef<number | null>(null);
   const [hoverPaused, setHoverPaused] = useState(false);
   const [manualPaused, setManualPaused] = useState(false);
@@ -38,9 +49,11 @@ export default function SupportTeamAutoScrollList({ members, isEnglish }: Props)
     };
   }, []);
 
-  const loopEnabled = members.length > 1 && !prefersReducedMotion;
+  const loopEnabled = members.length >= LOOP_MIN_MEMBERS && !prefersReducedMotion;
   const marqueeMembers = useMemo(() => (loopEnabled ? [...members, ...members] : members), [loopEnabled, members]);
   const isPaused = hoverPaused || manualPaused || !loopEnabled;
+  // ความเร็วคงที่ต่อคน (ไม่ให้รายชื่อยาวแล้ววิ่งเร็วเกิน)
+  const durationSec = Math.max(18, members.length * 4);
 
   const pauseTemporarily = (ms = 1200) => {
     if (!loopEnabled) return;
@@ -56,63 +69,72 @@ export default function SupportTeamAutoScrollList({ members, isEnglish }: Props)
     }, ms);
   };
 
+  if (loading) {
+    return (
+      <div className={`flex min-h-[200px] items-center justify-center gap-2 rounded-2xl border border-dashed border-gray-200 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400 ${className}`}>
+        <Loader2 className="h-4 w-4 animate-spin" />
+        {t('page.support.members.loading')}
+      </div>
+    );
+  }
+
+  if (members.length === 0) {
+    return (
+      <div className={`flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-gray-200 px-4 text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400 ${className}`}>
+        <UserRound className="h-6 w-6 text-gray-400" />
+        {t('page.support.members.empty')}
+      </div>
+    );
+  }
+
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-gray-200 bg-white/80 shadow-sm dark:border-gray-800 dark:bg-gray-900/60">
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12 bg-gradient-to-b from-white via-white/80 to-transparent dark:from-gray-900 dark:via-gray-900/80" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-12 bg-gradient-to-t from-white via-white/80 to-transparent dark:from-gray-900 dark:via-gray-900/80" />
-
+    <div
+      className={`overflow-hidden ${className}`}
+      style={loopEnabled ? { maskImage: FADE_MASK, WebkitMaskImage: FADE_MASK } : undefined}
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
+      onFocusCapture={() => setHoverPaused(true)}
+      onBlurCapture={() => setHoverPaused(false)}
+      onWheel={() => pauseTemporarily()}
+      onTouchStart={() => pauseTemporarily()}
+    >
+      {/* ใช้ padding แทน gap เพื่อให้รอบวน (-50%) ต่อกันพอดี ไม่กระตุก */}
       <div
-        className="max-h-[450px] overflow-hidden p-4 sm:p-6"
-        onMouseEnter={() => setHoverPaused(true)}
-        onMouseLeave={() => setHoverPaused(false)}
-        onFocusCapture={() => setHoverPaused(true)}
-        onBlurCapture={() => setHoverPaused(false)}
-        onWheel={() => pauseTemporarily()}
-        onTouchStart={() => pauseTemporarily()}
+        className={`flex flex-col will-change-transform ${loopEnabled ? 'animate-support-team-marquee-vertical py-1' : ''}`}
+        style={{ animationPlayState: isPaused ? 'paused' : 'running', animationDuration: loopEnabled ? `${durationSec}s` : undefined }}
       >
-        {marqueeMembers.length > 0 ? (
-          <div
-            className={`flex flex-col gap-3 will-change-transform ${loopEnabled ? 'animate-support-team-marquee-vertical' : ''}`}
-            style={{ animationPlayState: isPaused ? 'paused' : 'running' }}
-          >
-            {marqueeMembers.map((member, index) => {
-              const displayName = isEnglish ? member?.name_en || '' : member.name_th;
-              const displayRole = isEnglish ? member?.role_en : member.role_th;
-              const keyBase = member.name_en || member.name_th || `${index}`;
+        {marqueeMembers.map((member, index) => {
+          const displayName = (isEnglish ? member.name_en : member.name_th) || member.name_th || member.name_en;
+          const subName = isEnglish ? member.name_th : member.name_en;
+          const displayRole = (isEnglish ? member.role_en : member.role_th) || member.role_th || member.role_en;
+          const isClone = loopEnabled && index >= members.length;
 
-              return (
-                <div
-                  key={`${keyBase}-${index}`}
-                  className="flex items-center justify-between rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-theme-sm dark:border-gray-800 dark:bg-gray-900"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border border-gray-500/[0.1] bg-gray-700/[0.3]">
-                      <img
-                        width={40}
-                        height={40}
-                        src={imagePath(member.profile_image)}
-                        alt={member?.name_en || member.name_th || 'support team member'}
-                        className="h-full w-full object-cover"
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.src = '/polipharm.png';
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900 dark:text-white">{displayName}</p>
-                      <p className="text-sm text-gray-500 dark:text-gray-400">{displayRole}</p>
-                    </div>
-                  </div>
+          return (
+            <div key={`${member.id}-${index}`} className="pb-3" aria-hidden={isClone || undefined}>
+              <div className="group flex items-center gap-4 rounded-2xl border border-gray-200/80 bg-white/75 p-3.5 shadow-theme-xs transition duration-300 hover:border-brand-300 hover:bg-white/90 hover:shadow-theme-md dark:border-white/10 dark:bg-gray-900/60 dark:hover:border-brand-500/40 dark:hover:bg-gray-900/80">
+                <div className="relative shrink-0">
+                  <img
+                    src={imagePath(member.profile_image)}
+                    alt={displayName || 'support team member'}
+                    className="h-16 w-16 rounded-2xl object-cover ring-2 ring-brand-500/15 transition group-hover:ring-brand-500/40 sm:h-[72px] sm:w-[72px]"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = '/polipharm.png';
+                    }}
+                  />
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="flex min-h-[140px] items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-gray-50 px-4 text-sm text-gray-500 dark:border-gray-800 dark:bg-white/[0.02] dark:text-gray-400">
-            No support team members available
-          </div>
-        )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-gray-900 dark:text-white">{displayName}</p>
+                  {subName && subName !== displayName && <p className="truncate text-xs text-gray-500 dark:text-gray-400">{subName}</p>}
+                  {displayRole && (
+                    <span className="mt-1.5 inline-flex max-w-full items-center truncate rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+                      {displayRole}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

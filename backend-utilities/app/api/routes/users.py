@@ -1,7 +1,7 @@
 from pathlib import Path
 from uuid import uuid4
 from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select, func, asc, desc, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password, verify_password, create_access_token
@@ -14,7 +14,8 @@ from app.api.routes.auth import (
     get_current_user,
     has_permission,
     get_permissions_for_role,
-    REFRESH_TOKEN_EXPIRE_DAYS,
+    read_remember_flag,
+    set_auth_cookies,
 )
 from app.core.config import settings
 
@@ -312,6 +313,7 @@ async def update_my_profile(
     payload: MyProfileUpdate = Depends(),  # รองรับ multipart/form-data และ JSON body
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    refresh_token: str | None = Cookie(default=None),
 ):
     user = await db.get(
         User, current_user.id
@@ -383,39 +385,8 @@ async def update_my_profile(
         password_updated = True
 
         # Refresh auth cookies for the current session with updated token version
-        access_token = create_access_token(
-            {
-                "sub": user.username,
-                "role": user.role,
-                "token_version": user.token_version,
-            }
-        )
-        refresh_token = create_access_token(
-            {
-                "sub": user.username,
-                "token_version": user.token_version,
-            },
-            expires_delta=timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
-        )
-
-        response.set_cookie(
-            key="access_token",
-            value=access_token,
-            httponly=True,
-            secure=True,
-            samesite="lax",
-            path="/",
-            max_age=60 * 60 * 24,
-        )
-        response.set_cookie(
-            key="refresh_token",
-            value=refresh_token,
-            httponly=True,
-            secure=True,
-            samesite="lax",
-            path="/",
-            max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS,
-        )
+        # (คงค่า "จดจำการเข้าสู่ระบบ" ของ session นี้ไว้)
+        set_auth_cookies(response, user, read_remember_flag(refresh_token))
 
     # =========================
     # Upload Image

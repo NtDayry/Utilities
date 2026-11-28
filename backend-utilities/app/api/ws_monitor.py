@@ -8,7 +8,10 @@ import asyncio
 import json
 import logging
 import os
+import re
 import subprocess
+import time
+import urllib.request
 from datetime import datetime, timezone
 from typing import Set
 
@@ -27,23 +30,158 @@ MONITOR_INTERVAL = 2  # seconds
 def _get_cpu_stats() -> dict:
     return {"usage": psutil.cpu_percent(interval=None)}
 
-def _get_cpu_temp() -> dict:
-    """Get CPU temperature if available."""
-    # Linux: ใช้ psutil ก่อน ถ้าไม่มีค่อย fallback ไป vcgencmd
-    temps = psutil.sensors_temperatures()
-    if temps:
-        for name, entries in temps.items():
-            if entries:
-                return {"temp": float(entries[0].current)}
+# ---------------------------------------------------------
+# CPU temperature
+#   1) psutil (Linux host / Raspberry Pi ที่มี /sys/class/hwmon)
+#   2) vcgencmd (Raspberry Pi)
+#   3) LibreHardwareMonitor บน Windows host (Remote Web Server → data.json)
+#      Docker Desktop บน Windows รันใน WSL2 VM ซึ่งไม่มีเซนเซอร์อุณหภูมิให้อ่าน
+#      container จึงต้องถามโปรแกรมฝั่ง Windows แทน
+# ---------------------------------------------------------
+HOST_TEMP_URL = os.getenv("HOST_TEMP_URL", "http://host.docker.internal:8085/data.json").strip()
+HOST_TEMP_RETRY_SEC = 30          # ต่อไม่ได้ → เว้น 30 วินาทีก่อนลองใหม่ (ไม่ให้ทุกรอบช้า)
+_host_temp_retry_at = 0.0
 
-    # เครื่องที่ไม่ใช่ Raspberry Pi / ไม่มีเซนเซอร์อุณหภูมิ (เช่น Docker Desktop บน Windows) → ไม่มีค่า
-    # (เดิม exception ตรงนี้ทำให้ broadcast loop หยุด และหน้า System Monitor ไม่ได้ข้อมูลเลย)
+_CPU_SENSOR_KEYS = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu-thermal",
+                    "soc_thermal", "x86_pkg_temp", "acpitz")
+_CPU_LABEL_PREFER = ("package", "tctl", "tdie", "core max", "core average", "cpu")
+
+
+def _psutil_cpu_temp() -> float | None:
+    fn = getattr(psutil, "sensors_temperatures", None)   # Windows/macOS ไม่มีฟังก์ชันนี้
+    if fn is None:
+        return None
     try:
-        output = subprocess.check_output(["vcgencmd", "measure_temp"], stderr=subprocess.DEVNULL, timeout=2).decode()
-        temp_str = output.replace("temp=", "").replace("'C\n", "")
-        return {"temp": float(temp_str)}
+        temps = fn() or {}
     except Exception:
-        return {"temp": None}
+        return None
+    for key in _CPU_SENSOR_KEYS:
+        entries = temps.get(key)
+        if entries:
+            for pref in _CPU_LABEL_PREFER:
+                hit = next((e for e in entries if pref in (e.label or "").lower()), None)
+                if hit:
+                    return float(hit.current)
+            return float(entries[0].current)
+    for entries in temps.values():                        # ไม่รู้จักชื่อ → ใช้ตัวแรกที่มี
+        if entries:
+            return float(entries[0].current)
+    return None
+
+
+def _vcgencmd_cpu_temp() -> float | None:
+    try:
+        output = subprocess.check_output(["vcgencmd", "measure_temp"],
+                                         stderr=subprocess.DEVNULL, timeout=2).decode()
+        return float(output.replace("temp=", "").replace("'C", "").strip())
+    except Exception:
+        return None
+
+
+def _parse_lhm_value(v) -> float | None:
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.search(r"-?\d+(?:[.,]\d+)?", str(v or ""))
+    return float(m.group(0).replace(",", ".")) if m else None
+
+
+def _lhm_cpu_temp() -> float | None:
+    """อ่านอุณหภูมิ CPU จาก LibreHardwareMonitor (Options → Remote Web Server)."""
+    global _host_temp_retry_at
+    if not HOST_TEMP_URL:
+        return None
+    now = time.monotonic()
+    if now < _host_temp_retry_at:
+        return None
+    try:
+        with urllib.request.urlopen(HOST_TEMP_URL, timeout=1.5) as r:
+            tree = json.loads(r.read().decode("utf-8", errors="replace"))
+    except Exception as e:
+        logger.debug("LibreHardwareMonitor not reachable (%s): %s", HOST_TEMP_URL, e)
+        _host_temp_retry_at = now + HOST_TEMP_RETRY_SEC
+        return None
+
+    found: list[tuple[str, float]] = []
+
+    def walk(node: dict, in_cpu: bool, in_temp: bool) -> None:
+        text = str(node.get("Text", ""))
+        low = text.lower()
+        sid = str(node.get("SensorId", "")).lower()
+        if "cpu" in str(node.get("ImageURL", "")).lower():
+            in_cpu = True
+        if low == "temperatures":
+            in_temp = True
+        children = node.get("Children") or []
+        is_cpu_temp = ("cpu/" in sid and "/temperature/" in sid) or (in_cpu and in_temp and not children)
+        if is_cpu_temp and "distance" not in low:          # "Distance to TjMax" ไม่ใช่อุณหภูมิจริง
+            val = _parse_lhm_value(node.get("Value"))
+            if val is not None and 0 < val < 150:
+                found.append((low, val))
+        for ch in children:
+            if isinstance(ch, dict):
+                walk(ch, in_cpu, in_temp)
+
+    walk(tree, False, False)
+    if not found:
+        return None
+    for pref in _CPU_LABEL_PREFER:
+        for label, val in found:
+            if pref in label:
+                return val
+    return max(v for _, v in found)
+
+
+def _get_cpu_temp() -> dict:
+    """Get CPU temperature if available. source: psutil | vcgencmd | lhm | None"""
+    for source, fn in (("psutil", _psutil_cpu_temp),
+                       ("vcgencmd", _vcgencmd_cpu_temp),
+                       ("lhm", _lhm_cpu_temp)):
+        try:
+            t = fn()
+        except Exception:
+            t = None
+        if t is not None:
+            return {"temp": round(t, 1), "source": source}
+    return {"temp": None, "source": None}
+
+
+# ---------------------------------------------------------
+# Uptime
+# ---------------------------------------------------------
+def _parse_docker_time(s: str | None) -> datetime | None:
+    """Docker ส่งเวลาแบบ nanosecond เช่น 2026-11-19T03:12:01.123456789Z"""
+    if not s or s.startswith("0001-01-01"):
+        return None
+    m = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})?$", s.strip())
+    if not m:
+        return None
+    frac = (m.group(2) or "")[:7]              # . + 6 หลัก
+    tz = m.group(3) or "Z"
+    tz = "+00:00" if tz == "Z" else tz
+    try:
+        return datetime.fromisoformat(f"{m.group(1)}{frac}{tz}")
+    except ValueError:
+        return None
+
+
+def _uptime_fields(started: datetime | None) -> dict:
+    if started is None:
+        return {"started_at": None, "uptime_sec": None}
+    return {
+        "started_at": started.astimezone(timezone.utc).isoformat(),
+        "uptime_sec": max(0, int((datetime.now(timezone.utc) - started).total_seconds())),
+    }
+
+
+def _get_host_stats() -> dict:
+    """เวลาเปิดเครื่องของ host (Docker Desktop บน Windows = เวลาที่ WSL2/Docker VM เริ่มทำงาน)."""
+    try:
+        started = datetime.fromtimestamp(psutil.boot_time(), tz=timezone.utc)
+    except Exception:
+        started = None
+    f = _uptime_fields(started)
+    return {"boot_time": f["started_at"], "uptime_sec": f["uptime_sec"]}
+
 
 def _get_memory_stats() -> dict:
     mem = psutil.virtual_memory()
@@ -71,113 +209,103 @@ def _get_network_stats() -> dict:
     }
 
 
+def _docker_sock_get(path: str):
+    """GET Docker Engine API ผ่าน /var/run/docker.sock แล้วคืน JSON."""
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2.0)
+    try:
+        s.connect("/var/run/docker.sock")
+        s.sendall(f"GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode())
+        response = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            response += chunk
+    finally:
+        s.close()
+    head, _, body = response.partition(b"\r\n\r\n")
+    if b"transfer-encoding: chunked" in head.lower():
+        out, rest = b"", body
+        while rest:
+            size_line, _, rest = rest.partition(b"\r\n")
+            try:
+                size = int(size_line.split(b";")[0].strip() or b"0", 16)
+            except ValueError:
+                break
+            if size == 0:
+                break
+            out += rest[:size]
+            rest = rest[size + 2:]
+        body = out
+    return json.loads(body.decode("utf-8"))
+
+
+def _instance(name: str, state: str, started_at: str | None) -> dict:
+    return {
+        "name": name,
+        "status": "ok" if state == "running" else "error",
+        "queues": {},
+        **_uptime_fields(_parse_docker_time(started_at)),
+    }
+
+
 def _get_docker_stats() -> dict:
-    """Get Docker container info via Docker SDK, Unix socket, or CLI fallback.
+    """Get Docker container info (+ uptime) via Docker SDK, Unix socket, or CLI fallback.
 
     Falls back gracefully across multiple methods so container metrics
     work reliably in Docker Desktop (Windows), Docker on Linux, or standalone mode.
     """
-    instances = []
+    instances: list[dict] = []
 
-    # 1. Try Docker SDK
+    # 1. Docker SDK (containers.list() inspect ให้แล้ว → มี State.StartedAt)
     try:
         import docker
-        client = docker.from_env()
-        containers = client.containers.list()
-        for c in containers:
-            instances.append({
-                "name": c.name,
-                "status": "ok" if c.status == "running" else "error",
-                "queues": {},
-            })
+        client = docker.from_env(timeout=3)
+        for c in client.containers.list():
+            st = c.attrs.get("State") or {}
+            started = st.get("StartedAt") if isinstance(st, dict) else None
+            instances.append(_instance(c.name, c.status, started))
         if instances:
-            return {
-                "app_count": len(instances),
-                "instances": instances,
-            }
+            return {"app_count": len(instances), "instances": instances}
     except Exception as e:
         logger.debug("Docker SDK query failed: %s", e)
 
-    # 2. Try Unix domain socket directly (/var/run/docker.sock)
+    # 2. Unix domain socket โดยตรง
     try:
         if os.path.exists("/var/run/docker.sock"):
-            import socket
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.settimeout(2.0)
-            s.connect("/var/run/docker.sock")
-            s.sendall(b"GET /containers/json HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-            response = b""
-            while True:
-                chunk = s.recv(4096)
-                if not chunk:
-                    break
-                response += chunk
-            s.close()
-            parts = response.split(b"\r\n\r\n", 1)
-            if len(parts) == 2:
-                body = parts[1]
-                if b"Transfer-Encoding: chunked" in parts[0]:
-                    chunks = []
-                    lines = body.split(b"\r\n")
-                    i = 0
-                    while i < len(lines):
-                        size_str = lines[i].split(b";")[0].strip()
-                        if not size_str:
-                            i += 1
-                            continue
-                        try:
-                            size = int(size_str, 16)
-                        except ValueError:
-                            break
-                        if size == 0:
-                            break
-                        i += 1
-                        if i < len(lines):
-                            chunks.append(lines[i][:size])
-                        i += 1
-                    body = b"".join(chunks)
-                containers = json.loads(body.decode("utf-8"))
-                for c in containers:
-                    names = c.get("Names", [])
-                    name = names[0].lstrip("/") if names else c.get("Id", "")[:12]
-                    state = c.get("State", "")
-                    instances.append({
-                        "name": name,
-                        "status": "ok" if state == "running" else "error",
-                        "queues": {},
-                    })
-                if instances:
-                    return {
-                        "app_count": len(instances),
-                        "instances": instances,
-                    }
+            for c in _docker_sock_get("/containers/json"):
+                names = c.get("Names", [])
+                name = names[0].lstrip("/") if names else c.get("Id", "")[:12]
+                started = None
+                try:
+                    started = (_docker_sock_get(f"/containers/{c.get('Id')}/json").get("State") or {}).get("StartedAt")
+                except Exception:
+                    pass
+                instances.append(_instance(name, c.get("State", ""), started))
+            if instances:
+                return {"app_count": len(instances), "instances": instances}
     except Exception as e:
         logger.debug("Unix socket Docker query failed: %s", e)
 
-    # 3. Try subprocess docker CLI fallback
+    # 3. docker CLI
     try:
-        res = subprocess.run(
-            ["docker", "ps", "--format", "{{.Names}}|{{.State}}"],
-            capture_output=True,
-            text=True,
-            timeout=3,
-        )
-        if res.returncode == 0 and res.stdout.strip():
+        res = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=3)
+        ids = res.stdout.split() if res.returncode == 0 else []
+        if ids:
+            res = subprocess.run(
+                ["docker", "inspect", "-f", "{{.Name}}|{{.State.Status}}|{{.State.StartedAt}}", *ids],
+                capture_output=True, text=True, timeout=3,
+            )
             for line in res.stdout.strip().splitlines():
-                if "|" in line:
-                    name, state = line.split("|", 1)
-                    instances.append({
-                        "name": name.strip(),
-                        "status": "ok" if state.strip() == "running" else "error",
-                        "queues": {},
-                    })
+                parts = line.split("|")
+                if len(parts) == 3:
+                    instances.append(_instance(parts[0].lstrip("/").strip(), parts[1].strip(), parts[2].strip()))
     except Exception as e:
         logger.debug("Subprocess Docker query failed: %s", e)
 
-    return {
-        "app_count": len(instances),
-        "instances": instances,
-    }
+    return {"app_count": len(instances), "instances": instances}
 
 
 def _collect_payload() -> dict:
@@ -185,6 +313,7 @@ def _collect_payload() -> dict:
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "cpu": _get_cpu_stats(),
         "cpu_temp": _get_cpu_temp(),
+        "host": _get_host_stats(),
         "memory": _get_memory_stats(),
         "disk": _get_disk_stats(),
         "network": _get_network_stats(),

@@ -101,3 +101,15 @@
     }
   }
 }
+
+/* ตัวหนังสือวิ่งเมื่อ hover (components/common/HoverMarquee) — เลื่อนไปจนสุดข้อความแล้วกลับ */
+@keyframes hover-marquee {
+  0%,
+  12% {
+    transform: translateX(0);
+  }
+  88%,
+  100% {
+    transform: translateX(var(--marquee-dist, 0px));
+  }
+}

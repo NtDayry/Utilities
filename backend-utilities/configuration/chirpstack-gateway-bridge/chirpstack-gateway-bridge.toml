@@ -1,0 +1,27 @@
+# ChirpStack Gateway Bridge v4 — รับ Semtech UDP (packet forwarder) จาก Dragino gateway → MQTT (utilities-mqtt)
+# username/password/topic ของ MQTT มาจาก environment ใน docker-compose.yml (INTEGRATION__MQTT__...)
+
+[general]
+log_level=4
+
+[backend]
+type="semtech_udp"
+
+  [backend.semtech_udp]
+  udp_bind="0.0.0.0:1700"
+
+[integration]
+marshaler="protobuf"
+
+  [integration.mqtt]
+  # ต้องตรงกับ topic_prefix ใน region_as923.toml ของ ChirpStack ("as923")
+  event_topic_template="as923/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+  state_topic_template="as923/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
+  command_topic_template="as923/gateway/{{ .GatewayID }}/command/#"
+
+  [integration.mqtt.auth]
+  type="generic"
+
+    [integration.mqtt.auth.generic]
+    servers=["tcp://utilities-mqtt:1883"]
+    clean_session=true

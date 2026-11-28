@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import PageMeta from '@/components/common/page/PageMeta';
@@ -7,21 +8,143 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import Button from '@/components/ui/button/Button';
 import { DuoSettingsIcon } from '@/icons';
 import { URL } from '@/api';
-import { useAuthStore } from '@/store/auth';
-import { useFactorySensorSettings, isAdminRole } from '@/store/factorySensorSettings';
-import { useSharedSettingsStatus } from '@/lib/sharedSettings';
-import { SENSORS, SENSOR_GROUPS, sensorFields, sensorKeys, hiddenOf, type SensorGroup } from '@/lib/factorySensors';
+import { useFactorySensorSettings, useIsSuperAdmin, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
+import { builtinMetrics, useFactoryMetricCatalog } from '@/lib/factoryLive';
+import { Plus, X } from 'lucide-react';
+import { flushSharedSettings, retrySharedSettings, useSharedSettingsStatus } from '@/lib/sharedSettings';
+import {
+  SENSORS,
+  SENSOR_GROUPS,
+  sensorFields,
+  sensorKeys,
+  fieldsWithCustom,
+  extraFieldId,
+  hiddenOf,
+  type DetailField,
+  type SensorGroup,
+  type SensorInfo,
+} from '@/lib/factorySensors';
+import { BUILDINGS, N, type FactoryBuilding } from '@/lib/factoryBuildings';
+import { TR_KVA_DEFAULT } from '@/lib/electricalPoints';
+import { BuildingEditDialog, EditButton, FieldAddDialog, SensorEditDialog } from './FactoryLayoutSettingsDialogs';
+import HoverMarquee from '@/components/common/HoverMarquee';
+import { defaultDetailPath } from '@/lib/factoryDetailLinks';
+import { electricalDetailPath } from '@/lib/points/electrical';
+import { wwUnitPath } from '@/lib/points/wastewater';
+import { boilerUnitPath, solarUnitPath } from '@/lib/points/freeSystems';
+import { pointName } from '@/lib/points/model';
+import { usePoints } from '@/hooks/usePoints';
+import { waterSystemPath } from '@/lib/waterSystems/paths';
+import { useWaterSystems } from '@/store/waterSystems';
+import { usePwFactoryFields } from '@/store/pwFactoryFields';
+import { useHasPermission } from '@/hooks/usePermission';
+
+// ค่าพิเศษใน <select> ปลายทางปุ่ม "ดูรายละเอียด"
+const LINK_DEFAULT = '__default';
+const LINK_NONE = '__none';
+type LinkGroup = { label: string; options: { value: string; label: string }[] };
 
 // สีแถบหัวการ์ดของแต่ละกลุ่ม (โทนเดียวกับหน้า Sensor Calibration)
-const GROUP_COLOR: Record<SensorGroup, string> = { power: '#f59e0b', transformer: '#f97316', water: '#60a5fa', pw: '#818cf8', wastewater: '#7c9a2e' };
+const GROUP_COLOR: Record<SensorGroup, string> = { power: '#f59e0b', transformer: '#f97316', water: '#60a5fa', pw: '#818cf8', wastewater: '#7c9a2e', boiler: '#ef5a2f', solar: '#eab308' };
 
 // สวิตช์แบบเดียวกับหน้า Sensor Calibration (checkbox + peer) — tone: เขียว = แสดงผล, แดง = alarm
-function Toggle({ on, onChange, label, disabled, tone = 'emerald' }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; tone?: 'emerald' | 'red' }) {
+function Toggle({
+  on,
+  onChange,
+  label,
+  disabled,
+  tone = 'emerald',
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  tone?: 'emerald' | 'red';
+}) {
   return (
     <label className={`relative inline-flex items-center shrink-0 ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`} title={label}>
-      <input type="checkbox" className="sr-only peer" checked={on} disabled={disabled} aria-label={label} onChange={(e) => onChange(e.target.checked)} />
-      <div className={`w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 ${tone === 'red' ? 'peer-checked:bg-red-500 dark:peer-checked:bg-red-500' : 'peer-checked:bg-emerald-500 dark:peer-checked:bg-emerald-500'}`}></div>
+      <input
+        type="checkbox"
+        className="sr-only peer"
+        checked={on}
+        disabled={disabled}
+        aria-label={label}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <div
+        className={`w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 ${tone === 'red' ? 'peer-checked:bg-red-500 dark:peer-checked:bg-red-500' : 'peer-checked:bg-emerald-500 dark:peer-checked:bg-emerald-500'}`}
+      ></div>
     </label>
+  );
+}
+
+// เลือกปลายทางปุ่ม "ดูรายละเอียด": กล่องแคบ แสดงชื่อที่เลือกแบบตัดท้าย → hover แล้วตัวหนังสือวิ่งให้อ่านจนจบ
+// (ใช้ <select> จริงวางทับแบบโปร่งใส — คลิกแล้วได้รายการของเบราว์เซอร์ตามปกติ)
+function LinkSelect({
+  value,
+  display,
+  missing,
+  disabled,
+  groups,
+  onChange,
+  labels,
+}: {
+  value: string;
+  display: string;
+  missing?: string;
+  disabled?: boolean;
+  groups: LinkGroup[];
+  onChange: (v: string) => void;
+  labels: { aria: string; def: string; none: string; missing: string };
+}) {
+  const [hover, setHover] = useState(false);
+  const custom = value !== LINK_DEFAULT;
+  return (
+    <div
+      className={`relative h-8 w-[190px] rounded-lg border bg-white shadow-sm dark:bg-gray-900 ${disabled ? 'opacity-40' : 'hover:border-sky-400'} ${
+        missing ? 'border-red-400 dark:border-red-500/60' : 'border-gray-300 dark:border-gray-700'
+      }`}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      title={display}
+    >
+      <div className="pointer-events-none flex h-full items-center gap-1 pl-2 pr-6 text-xs">
+        <HoverMarquee
+          active={hover && !disabled}
+          className={missing ? 'text-red-500' : custom ? 'font-semibold text-sky-700 dark:text-sky-300' : 'text-gray-600 dark:text-gray-300'}
+        >
+          {display}
+        </HoverMarquee>
+      </div>
+      <svg
+        className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+      </svg>
+      <select
+        value={value}
+        disabled={disabled}
+        aria-label={labels.aria}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      >
+        <option value={LINK_DEFAULT}>{labels.def}</option>
+        <option value={LINK_NONE}>{labels.none}</option>
+        {missing && <option value={missing}>{labels.missing}</option>}
+        {groups.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -31,11 +154,139 @@ export default function FactoryLayoutSettingsPage() {
   // ชื่อกลุ่ม/เซ็นเซอร์/ฟิลด์ (ข้อความมาจาก locales ผ่าน lib/factorySensors) ตามภาษาปัจจุบัน
   const nameOf = (o: { th: string; en: string }) => (i18n.language?.startsWith('th') ? o.th : o.en);
   const navigate = useNavigate();
-  const role = useAuthStore((s) => s.role);
-  const { disabled, hiddenFields, alarms, alarmOff, setAlarms, setAlarm, setEnabled, setAllEnabled, setField, setAllFields, reset } = useFactorySensorSettings();
+  const canSettings = useHasPermission('factory_layout:settings');
+  const {
+    disabled,
+    hiddenFields,
+    alarms,
+    alarmOff,
+    detailLinks,
+    setDetailLink,
+    names,
+    fieldNames,
+    setNames,
+    trKva,
+    setTrKva,
+    buildings,
+    setBuilding,
+    setAlarms,
+    setAlarm,
+    setEnabled,
+    setAllEnabled,
+    setField,
+    setAllFields,
+    extraFields,
+    removedFields,
+    addFields,
+    removeField,
+    restoreField,
+    reset,
+  } = useFactorySensorSettings();
+  // เพิ่ม/ลบรายการช่องรายละเอียด = super admin เท่านั้น (backend ตรวจซ้ำ) ; admin ทั่วไปเปิด/ปิด/ตั้งชื่อได้
+  const isSuper = useIsSuperAdmin();
+  const catalog = useFactoryMetricCatalog();
+  const [adding, setAdding] = useState<SensorInfo | null>(null);
+  const rowFields = (s: SensorInfo) => fieldsWithCustom(sensorFields(s), extraFields[s.key], removedFields[s.key]);
+  const pwDefs = usePwFactoryFields((st) => st.defs);
+  /** metric ที่จุดนี้มีอยู่แล้ว (ค่าหลัก + ช่องตั้งต้น รวมที่ลบไว้ซึ่งคืนได้ + ที่เพิ่มเอง) → ไม่ให้เลือกซ้ำ */
+  const takenMetrics = (s: SensorInfo) => {
+    const set = new Set<string>();
+    for (const k of sensorKeys(s)) {
+      const b = builtinMetrics(k, pwDefs);
+      b.main.forEach((m) => set.add(m));
+      Object.values(b.fields).forEach((ms) => ms?.forEach((m) => set.add(m)));
+    }
+    (extraFields[s.key] ?? []).forEach((x) => set.add(x.metric));
+    return [...set];
+  };
+  const { synced, loadError, saving, savedAt } = useSharedSettingsStatus();
+  const [renaming, setRenaming] = useState<SensorInfo | null>(null);
+  const [editingBuilding, setEditingBuilding] = useState<FactoryBuilding | null>(null);
+  const buildingName = (b: FactoryBuilding) => locNameOf(buildings[b.id]?.name, i18n.language) ?? (i18n.language?.startsWith('th') ? b.name : b.en);
+  const buildingDetail = (b: FactoryBuilding) => locNameOf(buildings[b.id]?.detail, i18n.language);
+  const kvaOf = (k: SensorInfo['key']) => trKva[k] ?? TR_KVA_DEFAULT[k];
+  // ออกจากหน้า → บันทึกที่ค้างอยู่ลงฐานข้อมูลทันที
+  useEffect(() => () => flushSharedSettings(), []);
+  // ชื่อที่แสดง: ชื่อที่ admin ตั้งเอง (ถ้ามี) ไม่เช่นนั้นใช้ชื่อตั้งต้นตามภาษา
+  const sensorName = (s: SensorInfo) => locNameOf(names[s.key], i18n.language) ?? nameOf(s);
+  const fieldName = (s: SensorInfo, f: DetailField) => locNameOf(fieldNames[s.key]?.[f.id], i18n.language) ?? nameOf(f);
+  const waterSystems = useWaterSystems((st) => st.systems);
+  const isEn = i18n.language === 'en';
+  // จุดจริงในฐานข้อมูล (ตัวเลือกปลายทางของปุ่ม "ดูรายละเอียด")
+  const elPoints = usePoints('electrical').points;
+  const wwPoints = usePoints('wastewater').points;
+  const boPoints = usePoints('boiler').points;
+  const soPoints = usePoints('solar').points;
+  const loadWaterSystems = useWaterSystems((st) => st.load);
+  // ช่องรายละเอียดของ Purified Water = ค่าทุกตัวของระบบ (รายการเซนเซอร์จาก backend) — subscribe ให้ตารางวาดใหม่เมื่อโหลดเสร็จ
+  usePwFactoryFields((st) => st.fields);
+  const loadPwFields = usePwFactoryFields((st) => st.load);
+  useEffect(() => {
+    void loadPwFields(true);
+  }, [loadPwFields]);
+  useEffect(() => {
+    loadWaterSystems().catch(() => {
+      /* โหลดไม่ได้ → ตัวเลือกระบบน้ำว่าง (ยังเลือกหน้าอื่นได้) */
+    });
+  }, [loadWaterSystems]);
+
+  // ระบบ/หน้าที่ลิงก์ปุ่ม "ดูรายละเอียด" ได้ — ระบบน้ำมาจากรายการระบบที่เพิ่มจากหน้าเว็บ (เพิ่ม/ลบระบบแล้วตัวเลือกเปลี่ยนตาม)
+  const linkGroups: LinkGroup[] = [
+    {
+      label: t('navbar.water_supply'),
+      options: [
+        { value: URL.WATER_SUPPLY_DETAILS, label: t('navbar.water_supply_details') },
+        ...waterSystems.map((ws) => ({ value: waterSystemPath(ws.id), label: ws.location ? `${ws.name} · ${ws.location}` : ws.name })),
+        { value: URL.WATER_SUPPLY_DASHBOARD, label: t('navbar.water_supply_dashboard') },
+        { value: URL.WATER_SUPPLY_REPORTS, label: t('navbar.water_supply_reports') },
+      ],
+    },
+    {
+      label: t('navbar.purified_water'),
+      options: [
+        { value: URL.PURIFIED_WATER_DASHBOARD, label: t('navbar.pw_dashboard') },
+        { value: URL.PURIFIED_WATER_REPORTS, label: `${t('navbar.reports')} · ${t('navbar.purified_water')}` },
+      ],
+    },
+    {
+      label: t('navbar.electrical_system'),
+      options: [
+        ...elPoints.map((p) => ({ value: electricalDetailPath(p.id), label: pointName(p, isEn) })),
+        { value: URL.ELECTRICAL_DASHBOARD, label: t('navbar.electrical_dashboard') },
+        { value: URL.ELECTRICAL_REPORTS, label: t('navbar.electrical_reports') },
+      ],
+    },
+    {
+      label: t('navbar.wastewater'),
+      options: [
+        ...wwPoints.map((u) => ({ value: wwUnitPath(u.id), label: pointName(u, isEn) })),
+        { value: URL.WASTEWATER_DASHBOARD, label: t('navbar.wastewater_dashboard') },
+        { value: URL.WASTEWATER_REPORTS, label: t('navbar.wastewater_reports') },
+      ],
+    },
+    {
+      label: t('navbar.boiler'),
+      options: [
+        ...boPoints.map((u) => ({ value: boilerUnitPath(u.id), label: pointName(u, isEn) })),
+        { value: URL.BOILER_DASHBOARD, label: t('navbar.boiler_dashboard') },
+        { value: URL.BOILER_REPORTS, label: t('navbar.boiler_reports') },
+      ],
+    },
+    {
+      label: t('navbar.solar'),
+      options: [
+        ...soPoints.map((u) => ({ value: solarUnitPath(u.id), label: pointName(u, isEn) })),
+        { value: URL.SOLAR_DASHBOARD, label: t('navbar.solar_dashboard') },
+        { value: URL.SOLAR_REPORTS, label: t('navbar.solar_reports') },
+      ],
+    },
+  ];
+  const linkLabel = (path: string | undefined) =>
+    path ? (linkGroups.flatMap((g) => g.options).find((o) => o.value === path)?.label ?? path) : t('factory_layout3d.settings_page.link_none');
 
   const saveError = useSharedSettingsStatus((st) => st.saveError);
-  if (!isAdminRole(role)) return <Navigate to={URL.HOME} replace />;
+  const savedTime = savedAt ? new Date(savedAt).toLocaleTimeString(i18n.language?.startsWith('th') ? 'th-TH' : 'en-GB') : '';
+  if (!canSettings) return <Navigate to={URL.HOME} replace />;
 
   const enabledCount = SENSORS.filter((s) => !disabled.includes(s.key)).length;
   const allKeys = SENSORS.map((s) => s.key);
@@ -46,6 +297,7 @@ export default function FactoryLayoutSettingsPage() {
     { label: t('factory_layout3d.settings_page.show_alarm'), align: 'center' },
     { label: t('factory_layout3d.settings_page.details_on_click'), align: 'start' },
     { label: '', align: 'center' },
+    { label: t('factory_layout3d.settings_page.detail_link'), align: 'start' },
   ] as const;
 
   return (
@@ -66,6 +318,46 @@ export default function FactoryLayoutSettingsPage() {
         {/* แถบสถานะ + ปุ่มรวม */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-1">
           <div className="flex flex-wrap items-center gap-2">
+            {/* สถานะฐานข้อมูล */}
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full border ${
+                saveError || loadError
+                  ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
+                  : saving || !synced
+                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                    : 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30'
+              }`}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 7c0-1.657 3.582-3 8-3s8 1.343 8 3-3.582 3-8 3-8-1.343-8-3zm0 0v10c0 1.657 3.582 3 8 3s8-1.343 8-3V7M4 12c0 1.657 3.582 3 8 3s8-1.343 8-3"
+                />
+              </svg>
+              {loadError
+                ? t('factory_layout3d.settings_page.db_load_failed')
+                : !synced
+                  ? t('factory_layout3d.settings_page.db_loading')
+                  : saveError
+                    ? t('factory_layout3d.settings_page.db_save_failed')
+                    : saving
+                      ? t('factory_layout3d.settings_page.db_saving')
+                      : savedTime
+                        ? t('factory_layout3d.settings_page.db_saved_at', { time: savedTime })
+                        : t('factory_layout3d.settings_page.db_synced')}
+            </span>
+            {loadError && (
+              <Button
+                size="sm"
+                variant={{ light: 'error-soft', dark: 'error-soft-outline' }}
+                className="text-xs"
+                onClick={() => void retrySharedSettings()}
+              >
+                {t('factory_layout3d.settings_page.retry')}
+              </Button>
+            )}
             <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full border bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               {t('factory_layout3d.settings_page.enabled')} {enabledCount} / {SENSORS.length}
@@ -81,184 +373,426 @@ export default function FactoryLayoutSettingsPage() {
             <Button variant={{ light: 'neutral-soft', dark: 'neutral-soft-outline' }} className="text-xs" onClick={() => navigate(URL.HOME)}>
               {t('factory_layout3d.settings_page.back_to_layout')}
             </Button>
-            <Button variant={{ light: 'success-soft', dark: 'success-soft-outline' }} className="text-xs" onClick={() => setAllEnabled(allKeys, true)}>
+            <Button
+              variant={{ light: 'success-soft', dark: 'success-soft-outline' }}
+              className="text-xs"
+              disabled={!synced}
+              onClick={() => setAllEnabled(allKeys, true)}
+            >
               {t('factory_layout3d.settings_page.enable_all')}
             </Button>
-            <Button variant={{ light: 'error-soft', dark: 'error-soft-outline' }} className="text-xs" onClick={() => setAllEnabled(allKeys, false)}>
+            <Button
+              variant={{ light: 'error-soft', dark: 'error-soft-outline' }}
+              className="text-xs"
+              disabled={!synced}
+              onClick={() => setAllEnabled(allKeys, false)}
+            >
               {t('factory_layout3d.settings_page.disable_all')}
             </Button>
-            <Button variant={{ light: 'primary-soft', dark: 'primary-soft-outline' }} className="text-xs" onClick={reset}>
+            <Button variant={{ light: 'primary-soft', dark: 'primary-soft-outline' }} className="text-xs" disabled={!synced} onClick={reset}>
               {t('factory_layout3d.settings_page.reset_to_defaults')}
             </Button>
           </div>
         </div>
 
-        {/* สวิตช์รวม: แสดง alarm บนแผนผัง */}
-        <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden shadow-sm">
-          <div className="flex items-center justify-between gap-3 px-5 py-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-              </span>
-              <div>
-                <span className="text-sm font-bold text-gray-900 dark:text-white block leading-tight">{t('factory_layout3d.settings_page.show_alarms_on_layout')}</span>
-                <span className="text-[11px] text-gray-400">
-                  {t('factory_layout3d.settings_page.icon_and_value_label_blink_red')}
+        {/* ยังไม่ได้โหลดค่าจากฐานข้อมูล → ห้ามแก้ (กันค่าเก่าในเบราว์เซอร์ทับค่าในฐานข้อมูล) */}
+        <fieldset disabled={!synced} className={`space-y-6 min-w-0 ${synced ? '' : 'pointer-events-none opacity-50'}`}>
+          {/* สวิตช์รวม: แสดง alarm บนแผนผัง */}
+          <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden shadow-sm">
+            <div className="flex items-center justify-between gap-3 px-5 py-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                    />
+                  </svg>
                 </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={`text-xs font-bold ${alarms ? 'text-red-600 dark:text-red-400' : 'text-gray-500'}`}>{alarms ? t('factory_layout3d.settings_page.on') : t('factory_layout3d.settings_page.off')}</span>
-              <Toggle on={alarms} onChange={setAlarms} label={t('factory_layout3d.settings_page.show_alarms_on_layout')} tone="red" />
-            </div>
-          </div>
-        </div>
-
-        {SENSOR_GROUPS.map((g) => {
-          const list = SENSORS.filter((s) => s.group === g.id);
-          const keys = list.map((s) => s.key);
-          const groupOn = keys.every((k) => !disabled.includes(k));
-          const groupCount = keys.filter((k) => !disabled.includes(k)).length;
-          return (
-            <div
-              key={g.id}
-              className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden transition-all duration-200 shadow-sm hover:shadow-md"
-            >
-              {/* Card header */}
-              <div className="flex items-center justify-between px-5 pt-5 pb-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-white/[0.05]">
-                <SectionHeader
-                  title={nameOf(g)}
-                  subtitle={t('factory_layout3d.settings_page.groupcount_length_enabled', { groupCount, length: list.length })}
-                  accent={GROUP_COLOR[g.id]}
-                  className="!mb-0"
-                />
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-gray-400">{t('factory_layout3d.settings_page.whole_group')}</span>
-                  <Toggle on={groupOn} onChange={(v) => setAllEnabled(keys, v)} label={nameOf(g)} />
+                <div>
+                  <span className="text-sm font-bold text-gray-900 dark:text-white block leading-tight">
+                    {t('factory_layout3d.settings_page.show_alarms_on_layout')}
+                  </span>
+                  <span className="text-[11px] text-gray-400">{t('factory_layout3d.settings_page.icon_and_value_label_blink_red')}</span>
                 </div>
               </div>
-
-              {/* Table */}
-              <div className="max-w-full overflow-x-auto custom-scrollbar">
-                <Table className="min-w-[980px]">
-                  <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
-                    <TableRow>
-                      {HEADERS.map((h, i) => (
-                        <TableCell
-                          key={i}
-                          isHeader
-                          className={`px-4 py-3 bg-gray-500/10 dark:bg-gray-800/80 font-medium text-gray-500 text-theme-sm dark:text-white/70 text-${h.align}`}
-                        >
-                          {h.label}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
-                    {list.map((s) => {
-                      const on = !disabled.includes(s.key);
-                      const fields = sensorFields(s);
-                      const hidden = hiddenOf(hiddenFields, s.key);
-                      return (
-                        <TableRow key={s.key} className="hover:bg-primary/5 dark:hover:bg-gray-800/60 transition-colors">
-                          {/* ชื่อเซ็นเซอร์ */}
-                          <TableCell className="px-4 py-2 text-start w-[260px]">
-                            <span className={`text-sm font-medium ${on ? 'text-gray-700 dark:text-gray-200' : 'text-gray-400 dark:text-gray-500'}`}>
-                              {nameOf(s)}
-                            </span>
-                            <br />
-                            <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">{sensorKeys(s).join(' + ')}</span>
-                          </TableCell>
-
-                          {/* หน่วยค่าหลัก */}
-                          <TableCell className="px-4 py-2 text-center w-[110px]">
-                            <span className="text-xs font-mono px-2 py-1 rounded bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/20 inline-block min-w-[60px]">
-                              {s.unit}
-                            </span>
-                          </TableCell>
-
-                          {/* แสดงไอคอนบนแผนผัง */}
-                          <TableCell className="px-4 py-2 text-center w-[140px]">
-                            <div className="flex justify-center">
-                              <Toggle on={on} onChange={(v) => setEnabled(s.key, v)} label={nameOf(s)} />
-                            </div>
-                          </TableCell>
-
-                          {/* แสดง alarm ของจุดนี้ */}
-                          <TableCell className="px-4 py-2 text-center w-[120px]">
-                            <div className="flex justify-center">
-                              <Toggle
-                                on={!alarmOff.includes(s.key)}
-                                onChange={(v) => setAlarm(s.key, v)}
-                                label={t('factory_layout3d.settings_page.show_alarm')}
-                                disabled={!on || !alarms}
-                                tone="red"
-                              />
-                            </div>
-                          </TableCell>
-
-                          {/* ช่องรายละเอียด */}
-                          <TableCell className="px-4 py-2 text-start">
-                            {fields.length === 0 ? (
-                              <span className="text-xs text-gray-400 font-mono">-</span>
-                            ) : (
-                              <div className={`flex flex-wrap gap-1.5 ${on ? '' : 'opacity-40 pointer-events-none'}`}>
-                                {fields.map((fd) => {
-                                  const show = !hidden.includes(fd.id);
-                                  return (
-                                    <button
-                                      key={fd.id}
-                                      type="button"
-                                      aria-pressed={show}
-                                      disabled={!on}
-                                      onClick={() => setField(s.key, fd.id, !show)}
-                                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] border transition-all hover:shadow-sm ${
-                                        show
-                                          ? 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-semibold'
-                                          : 'bg-gray-50 dark:bg-gray-900 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-gray-700'
-                                      }`}
-                                    >
-                                      {nameOf(fd)}
-                                      {fd.u && <span className="font-mono opacity-70">{fd.u}</span>}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </TableCell>
-
-                          {/* เลือก/ไม่เลือกทั้งหมด */}
-                          <TableCell className="px-4 py-2 text-center w-[120px]">
-                            {fields.length > 1 ? (
-                              <Button
-                                size="sm"
-                                variant={{ light: 'primary-soft', dark: 'primary-soft-outline' }}
-                                disabled={!on}
-                                onClick={() => setAllFields(s.key, fields.map((x) => x.id), hidden.length > 0)}
-                                className="min-w-[90px] text-xs"
-                              >
-                                {hidden.length > 0 ? t('factory_layout3d.settings_page.select_all') : t('factory_layout3d.settings_page.clear')}
-                              </Button>
-                            ) : (
-                              <span className="text-xs text-gray-400 font-mono">-</span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+              <div className="flex items-center gap-2">
+                <span className={`text-xs font-bold ${alarms ? 'text-red-600 dark:text-red-400' : 'text-gray-500'}`}>
+                  {alarms ? t('factory_layout3d.settings_page.on') : t('factory_layout3d.settings_page.off')}
+                </span>
+                <Toggle on={alarms} onChange={setAlarms} label={t('factory_layout3d.settings_page.show_alarms_on_layout')} tone="red" />
               </div>
             </div>
-          );
-        })}
+          </div>
 
-        <p className="px-1 text-[11px] text-gray-400">
-          {t('factory_layout3d.settings_page.settings_are_saved_automatically_in_this')}
-        </p>
+          {SENSOR_GROUPS.map((g) => {
+            const list = SENSORS.filter((s) => s.group === g.id);
+            const keys = list.map((s) => s.key);
+            const groupOn = keys.every((k) => !disabled.includes(k));
+            const groupCount = keys.filter((k) => !disabled.includes(k)).length;
+            return (
+              <div
+                key={g.id}
+                className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden transition-all duration-200 shadow-sm hover:shadow-md"
+              >
+                {/* Card header */}
+                <div className="flex items-center justify-between px-5 pt-5 pb-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700">
+                  <SectionHeader
+                    title={nameOf(g)}
+                    subtitle={t('factory_layout3d.settings_page.groupcount_length_enabled', { groupCount, length: list.length })}
+                    accent={GROUP_COLOR[g.id]}
+                    className="!mb-0"
+                  />
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-gray-400">{t('factory_layout3d.settings_page.whole_group')}</span>
+                    <Toggle on={groupOn} onChange={(v) => setAllEnabled(keys, v)} label={nameOf(g)} />
+                  </div>
+                </div>
+
+                {/* Table */}
+                <div className="max-w-full overflow-x-auto custom-scrollbar">
+                  <Table className="min-w-[1180px]">
+                    <TableHeader className="border-b border-gray-100 dark:border-gray-700">
+                      <TableRow>
+                        {HEADERS.map((h, i) => (
+                          <TableCell
+                            key={i}
+                            isHeader
+                            className={`px-4 py-3 bg-gray-500/10 dark:bg-gray-800/80 font-medium text-gray-500 text-theme-sm dark:text-white/70 text-${h.align}`}
+                          >
+                            {h.label}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {list.map((s) => {
+                        const on = !disabled.includes(s.key);
+                        const fields = rowFields(s);
+                        const hidden = hiddenOf(hiddenFields, s.key);
+                        return (
+                          <TableRow key={s.key} className="hover:bg-primary/5 dark:hover:bg-gray-800/60 transition-colors">
+                            {/* ชื่อเซ็นเซอร์ */}
+                            <TableCell className="px-4 py-2 align-top text-start w-[300px]">
+                              <div className="flex items-center gap-3">
+                                <EditButton onClick={() => setRenaming(s)} label={t('factory_layout3d.settings_page.edit')} />
+                                <div className="min-w-0">
+                                  <span
+                                    className={`text-sm font-medium ${on ? 'text-gray-700 dark:text-gray-200' : 'text-gray-400 dark:text-gray-500'}`}
+                                    title={
+                                      locNameOf(names[s.key], i18n.language)
+                                        ? `${t('factory_layout3d.settings_page.default_name')}: ${nameOf(s)}`
+                                        : undefined
+                                    }
+                                  >
+                                    {sensorName(s)}
+                                  </span>
+                                  {(names[s.key] || fieldNames[s.key] || trKva[s.key] !== undefined) && (
+                                    <span className="ml-1.5 align-middle rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                                      {t('factory_layout3d.settings_page.renamed')}
+                                    </span>
+                                  )}
+                                  <br />
+                                  <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">{sensorKeys(s).join(' + ')}</span>
+                                  {TR_KVA_DEFAULT[s.key] !== undefined && (
+                                    <span
+                                      className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                        trKva[s.key] !== undefined
+                                          ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                                          : 'bg-gray-500/10 text-gray-500 dark:text-gray-400'
+                                      }`}
+                                    >
+                                      {kvaOf(s.key)?.toLocaleString('en-US')} kVA
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+
+                            {/* หน่วยค่าหลัก */}
+                            <TableCell className="px-4 py-2 align-top text-center w-[110px]">
+                              <span className="text-xs font-mono px-2 py-1 rounded bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/20 inline-block min-w-[60px]">
+                                {s.unit}
+                              </span>
+                            </TableCell>
+
+                            {/* แสดงไอคอนบนแผนผัง */}
+                            <TableCell className="px-4 py-2 align-top text-center w-[140px]">
+                              <div className="flex justify-center">
+                                <Toggle on={on} onChange={(v) => setEnabled(s.key, v)} label={sensorName(s)} />
+                              </div>
+                            </TableCell>
+
+                            {/* แสดง alarm ของจุดนี้ */}
+                            <TableCell className="px-4 py-2 align-top text-center w-[120px]">
+                              <div className="flex justify-center">
+                                <Toggle
+                                  on={!alarmOff.includes(s.key)}
+                                  onChange={(v) => setAlarm(s.key, v)}
+                                  label={t('factory_layout3d.settings_page.show_alarm')}
+                                  disabled={!on || !alarms}
+                                  tone="red"
+                                />
+                              </div>
+                            </TableCell>
+
+                            {/* ช่องรายละเอียด */}
+                            <TableCell className="px-4 py-2 align-top text-start">
+                              {fields.length === 0 && !isSuper ? (
+                                <span className="text-xs text-gray-400 font-mono">-</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {fields.map((fd) => {
+                                    const show = !hidden.includes(fd.id);
+                                    const added = fd.id.startsWith('x:');
+                                    return (
+                                      <span
+                                        key={fd.id}
+                                        className={`inline-flex items-stretch rounded-lg border text-[11px] transition-all hover:shadow-sm ${on ? '' : 'opacity-40'} ${
+                                          show
+                                            ? 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-semibold'
+                                            : 'bg-gray-50 dark:bg-gray-900 text-gray-400 dark:text-gray-500 border-gray-200 dark:border-gray-700'
+                                        }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          aria-pressed={show}
+                                          disabled={!on}
+                                          onClick={() => setField(s.key, fd.id, !show)}
+                                          title={added ? `${t('factory_layout3d.settings_page.added_item')} · ${fd.id.slice(2)}` : undefined}
+                                          className={`inline-flex items-center gap-1.5 py-1.5 disabled:cursor-not-allowed ${isSuper ? 'pl-3 pr-1.5' : 'px-3'}`}
+                                        >
+                                          {added && <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />}
+                                          {fieldName(s, fd)}
+                                          {fd.u && <span className="font-mono opacity-70">{fd.u}</span>}
+                                        </button>
+                                        {isSuper && (
+                                          <button
+                                            type="button"
+                                            onClick={() => removeField(s.key, fd.id)}
+                                            title={t('factory_layout3d.settings_page.remove_item')}
+                                            aria-label={`${t('factory_layout3d.settings_page.remove_item')} · ${fieldName(s, fd)}`}
+                                            className="inline-flex items-center rounded-r-lg border-l border-black/10 px-1.5 dark:border-white/10 opacity-60 transition hover:bg-red-500/10 hover:text-red-600 hover:opacity-100"
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
+                                        )}
+                                      </span>
+                                    );
+                                  })}
+                                  {isSuper && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setAdding(s)}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-dashed border-sky-400/70 px-2.5 py-1.5 text-[11px] font-semibold text-sky-600 transition hover:bg-sky-500/10 dark:text-sky-400"
+                                    >
+                                      <Plus className="h-3 w-3" />
+                                      {t('factory_layout3d.settings_page.add_item')}
+                                      {(removedFields[s.key]?.length ?? 0) > 0 && (
+                                        <span className="rounded bg-gray-500/10 px-1 text-[10px] font-normal text-gray-500">
+                                          {t('factory_layout3d.settings_page.removed_count', { count: removedFields[s.key]!.length })}
+                                        </span>
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </TableCell>
+
+                            {/* เลือก/ไม่เลือกทั้งหมด */}
+                            <TableCell className="px-4 py-2 align-top text-center w-[120px]">
+                              {fields.length > 1 ? (
+                                <Button
+                                  size="sm"
+                                  variant={{ light: 'primary-soft', dark: 'primary-soft-outline' }}
+                                  disabled={!on}
+                                  onClick={() =>
+                                    setAllFields(
+                                      s.key,
+                                      fields.map((x) => x.id),
+                                      hidden.length > 0
+                                    )
+                                  }
+                                  className="min-w-[90px] text-xs"
+                                >
+                                  {hidden.length > 0 ? t('factory_layout3d.settings_page.select_all') : t('factory_layout3d.settings_page.clear')}
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-gray-400 font-mono">-</span>
+                              )}
+                            </TableCell>
+
+                            {/* ปลายทางปุ่ม "ดูรายละเอียด" */}
+                            <TableCell className="px-4 py-2 align-top text-start w-[210px]">
+                              {(() => {
+                                const custom = detailLinks[s.key];
+                                const value = custom === undefined ? LINK_DEFAULT : custom === '' ? LINK_NONE : custom;
+                                const known =
+                                  custom === undefined || custom === '' || linkGroups.some((g) => g.options.some((o) => o.value === custom));
+                                const defLabel = t('factory_layout3d.settings_page.link_default', { target: linkLabel(defaultDetailPath(s.key)) });
+                                const display =
+                                  custom === undefined
+                                    ? defLabel
+                                    : !known
+                                      ? t('factory_layout3d.settings_page.link_missing', { path: custom })
+                                      : linkLabel(custom);
+                                return (
+                                  <LinkSelect
+                                    value={value}
+                                    display={display}
+                                    missing={known ? undefined : custom}
+                                    disabled={!on}
+                                    groups={linkGroups}
+                                    onChange={(v) => setDetailLink(s.key, v === LINK_DEFAULT ? undefined : v === LINK_NONE ? '' : v)}
+                                    labels={{
+                                      aria: t('factory_layout3d.settings_page.detail_link'),
+                                      def: defLabel,
+                                      none: t('factory_layout3d.settings_page.link_none'),
+                                      missing: t('factory_layout3d.settings_page.link_missing', { path: custom ?? '' }),
+                                    }}
+                                  />
+                                );
+                              })()}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* อาคาร: แก้เฉพาะชื่อ/รายละเอียดที่แสดง (โมเดล 3 มิติคงเดิม) */}
+          <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden shadow-sm hover:shadow-md transition-all duration-200">
+            <div className="flex items-center justify-between px-5 pt-5 pb-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700">
+              <SectionHeader
+                title={t('factory_layout3d.settings_page.buildings')}
+                subtitle={t('factory_layout3d.settings_page.buildings_subtitle')}
+                accent="#64748b"
+                className="!mb-0"
+              />
+            </div>
+            <div className="max-w-full overflow-x-auto custom-scrollbar">
+              <Table className="min-w-[860px]">
+                <TableHeader className="border-b border-gray-100 dark:border-gray-700">
+                  <TableRow>
+                    {[
+                      t('factory_layout3d.settings_page.building_name'),
+                      t('factory_layout3d.settings_page.building_size'),
+                      t('factory_layout3d.settings_page.building_detail'),
+                    ].map((h, i) => (
+                      <TableCell
+                        key={i}
+                        isHeader
+                        className="px-4 py-3 bg-gray-500/10 dark:bg-gray-800/80 font-medium text-gray-500 text-theme-sm dark:text-white/70 text-start"
+                      >
+                        {h}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {BUILDINGS.map((b) => {
+                    const custom = buildings[b.id];
+                    const detail = buildingDetail(b);
+                    return (
+                      <TableRow key={b.id} className="hover:bg-primary/5 dark:hover:bg-gray-800/60 transition-colors">
+                        <TableCell className="px-4 py-2.5 align-top text-start w-[300px]">
+                          <div className="flex items-center gap-3">
+                            <EditButton onClick={() => setEditingBuilding(b)} label={t('factory_layout3d.settings_page.edit')} />
+                            <div className="min-w-0">
+                              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{buildingName(b)}</span>
+                              {(custom?.name || custom?.size) && (
+                                <span className="ml-1.5 align-middle rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                                  {t('factory_layout3d.settings_page.renamed')}
+                                </span>
+                              )}
+                              <br />
+                              <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">{b.id}</span>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-4 py-2.5 align-top text-start w-[250px]">
+                          {(() => {
+                            const d = buildingDims(b, custom);
+                            return (
+                              <>
+                                <span
+                                  className={`text-xs tabular-nums ${d.custom ? 'font-semibold text-sky-700 dark:text-sky-300' : 'text-gray-600 dark:text-gray-300'}`}
+                                >
+                                  {d.w} × {d.l} {t('factory_layout3d.unit_m')} · {t('factory_layout3d.kpi_height_short')} {d.h}{' '}
+                                  {t('factory_layout3d.unit_m')}
+                                </span>
+                                <br />
+                                <span className="text-[11px] tabular-nums text-gray-400">
+                                  {d.fl} {t('factory_layout3d.settings_page.floors')} · {N(d.gfa)} {t('factory_layout3d.unit_sqm')}
+                                </span>
+                              </>
+                            );
+                          })()}
+                        </TableCell>
+                        <TableCell className="px-4 py-2.5 align-top text-start">
+                          {detail ? (
+                            <HoverMarquee className="max-w-[420px] text-xs text-gray-600 dark:text-gray-300">{detail}</HoverMarquee>
+                          ) : (
+                            <span className="text-xs italic text-gray-400">{t('factory_layout3d.settings_page.no_detail')}</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </fieldset>
+
+        <p className="px-1 text-[11px] text-gray-400">{t('factory_layout3d.settings_page.settings_are_saved_automatically_in_this')}</p>
       </div>
+
+      {renaming && (
+        <SensorEditDialog
+          key={renaming.key}
+          sensor={renaming}
+          fields={rowFields(renaming)}
+          name={cleanLocName(names[renaming.key]) ?? {}}
+          fieldNames={fieldNames[renaming.key] ?? {}}
+          kva={trKva[renaming.key]}
+          defaultKva={TR_KVA_DEFAULT[renaming.key]}
+          onSave={(n, f, kva) => {
+            setNames(renaming.key, n, f);
+            if (TR_KVA_DEFAULT[renaming.key] !== undefined) setTrKva(renaming.key, kva);
+          }}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+      {adding && (
+        <FieldAddDialog
+          key={adding.key}
+          title={sensorName(adding)}
+          options={catalog[adding.key] ?? []}
+          existing={takenMetrics(adding)}
+          removed={sensorFields(adding)
+            .filter((f) => removedFields[adding.key]?.includes(f.id))
+            .map((f) => ({ ...f, th: fieldName(adding, f), en: fieldName(adding, f) }))}
+          onAdd={(list) => addFields(adding.key, list.map((o) => ({ id: extraFieldId(o.metric), metric: o.metric, th: o.th, en: o.en, u: o.u, dp: o.dp })))}
+          onRestore={(id) => restoreField(adding.key, id)}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {editingBuilding && (
+        <BuildingEditDialog
+          key={editingBuilding.id}
+          building={editingBuilding}
+          text={buildings[editingBuilding.id] ?? {}}
+          onSave={(txt) => setBuilding(editingBuilding.id, txt)}
+          onClose={() => setEditingBuilding(null)}
+        />
+      )}
     </>
   );
 }

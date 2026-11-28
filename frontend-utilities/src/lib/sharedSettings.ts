@@ -9,22 +9,33 @@
  */
 import { create } from 'zustand';
 import { getSharedSettings, putSharedSetting } from '@/api/utilities/utilitiesApi';
-import { FACTORY_SETTINGS_STORAGE_KEY, isAdminRole, pickFactorySettings, useFactorySensorSettings } from '@/store/factorySensorSettings';
+import { FACTORY_SETTINGS_STORAGE_KEY, pickFactorySettings, useFactorySensorSettings } from '@/store/factorySensorSettings';
+import { canNow } from '@/hooks/usePermission';
 import { applyTankConfig, hasLocalTankConfig, loadTankConfig, parseTankConfig } from '@/lib/tankCalculations';
 import { useAuthStore } from '@/store/auth';
+import { applyTransformerSizes } from '@/lib/electricalPoints';
 
 interface SharedSettingsStatus {
   /** บันทึกการตั้งค่าแผนผังโรงงานขึ้น backend ไม่สำเร็จ (null = ปกติ) */
   saveError: string | null;
+  /** โหลดค่าจากฐานข้อมูลแล้ว — ก่อนหน้านี้หน้าตั้งค่าห้ามแก้ (กันค่าเก่าในเบราว์เซอร์ทับค่าในฐานข้อมูล) */
   synced: boolean;
+  /** โหลดจากฐานข้อมูลไม่สำเร็จ */
+  loadError: boolean;
+  /** มีการแก้ไขที่ยังไม่ได้บันทึกลงฐานข้อมูล / กำลังบันทึก */
+  saving: boolean;
+  /** เวลาที่บันทึกลงฐานข้อมูลสำเร็จล่าสุด (ms) */
+  savedAt: number | null;
 }
-export const useSharedSettingsStatus = create<SharedSettingsStatus>()(() => ({ saveError: null, synced: false }));
+export const useSharedSettingsStatus = create<SharedSettingsStatus>()(() => ({ saveError: null, synced: false, loadError: false, saving: false, savedAt: null }));
 
 let syncedFor: string | null = null;
 let applyingRemote = false;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
-const isAdmin = () => isAdminRole(useAuthStore.getState().role);
+// สิทธิ์บันทึกลงฐานข้อมูล (ตรงกับ backend settings.py EDIT_PERMS)
+const canFactory = () => canNow('factory_layout:settings');
+const canTank = () => canNow('water:settings');
 
 /** โหลดการตั้งค่าส่วนกลางจาก backend (เรียกหลัง login — ซ้ำได้ ทำจริงครั้งเดียวต่อผู้ใช้) */
 export async function syncSharedSettings(): Promise<void> {
@@ -36,6 +47,7 @@ export async function syncSharedSettings(): Promise<void> {
     remote = await getSharedSettings();
   } catch (err) {
     syncedFor = null; // ลองใหม่ครั้งหน้า
+    useSharedSettingsStatus.setState({ loadError: true });
     console.warn('[shared-settings] load failed — using values cached in this browser:', err);
     return;
   }
@@ -46,7 +58,7 @@ export async function syncSharedSettings(): Promise<void> {
     applyingRemote = true;
     useFactorySensorSettings.setState(pickFactorySettings(factory));
     applyingRemote = false;
-  } else if (isAdmin() && localStorage.getItem(FACTORY_SETTINGS_STORAGE_KEY)) {
+  } else if (canFactory() && localStorage.getItem(FACTORY_SETTINGS_STORAGE_KEY)) {
     await putSharedSetting('factory-sensors', pickFactorySettings(useFactorySensorSettings.getState())).catch((e) =>
       console.warn('[shared-settings] migrate factory-sensors failed:', e),
     );
@@ -55,33 +67,62 @@ export async function syncSharedSettings(): Promise<void> {
   // ---- ขนาดบ่อประปาหลัก ----
   const tank = remote['pump-station-tank'];
   if (tank && typeof tank === 'object') applyTankConfig(parseTankConfig(tank));
-  else if (isAdmin() && hasLocalTankConfig()) {
+  else if (canTank() && hasLocalTankConfig()) {
     await putSharedSetting('pump-station-tank', loadTankConfig()).catch((e) => console.warn('[shared-settings] migrate pump-station-tank failed:', e));
   }
-  useSharedSettingsStatus.setState({ synced: true });
+  useSharedSettingsStatus.setState({ synced: true, loadError: false });
 }
 
-// admin เปลี่ยนการตั้งค่าแผนผังโรงงาน → ส่งขึ้น backend
+/** โหลดจากฐานข้อมูลใหม่ (ปุ่ม "ลองใหม่" เมื่อโหลดไม่สำเร็จ) */
+export function retrySharedSettings(): Promise<void> {
+  syncedFor = null;
+  useSharedSettingsStatus.setState({ loadError: false });
+  return syncSharedSettings();
+}
+
+async function pushFactorySettings(): Promise<void> {
+  try {
+    await putSharedSetting('factory-sensors', pickFactorySettings(useFactorySensorSettings.getState()));
+    useSharedSettingsStatus.setState({ saveError: null, saving: false, savedAt: Date.now() });
+  } catch (e) {
+    const err = e as { response?: { status?: number } };
+    console.error('[shared-settings] save factory-sensors failed:', e);
+    useSharedSettingsStatus.setState({ saving: false, saveError: err?.response?.status === 403 ? 'forbidden' : 'failed' });
+  }
+}
+
+/** บันทึกที่ค้างอยู่ทันที (ออกจากหน้าตั้งค่า) */
+export function flushSharedSettings(): void {
+  if (!pushTimer) return;
+  clearTimeout(pushTimer);
+  pushTimer = null;
+  void pushFactorySettings();
+}
+
+// admin เปลี่ยนการตั้งค่าแผนผังโรงงาน → บันทึกลงฐานข้อมูล (ผ่าน backend)
+// ยังไม่ได้โหลดค่าจากฐานข้อมูล → ไม่ส่ง (กันค่าเก่าที่ค้างในเบราว์เซอร์ทับค่าในฐานข้อมูล)
 useFactorySensorSettings.subscribe((state, prev) => {
-  if (applyingRemote || !isAdmin()) return;
+  if (applyingRemote || !canFactory() || !useSharedSettingsStatus.getState().synced) return;
   const next = pickFactorySettings(state);
   if (JSON.stringify(next) === JSON.stringify(pickFactorySettings(prev))) return;
+  useSharedSettingsStatus.setState({ saving: true });
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = setTimeout(() => {
     pushTimer = null;
-    putSharedSetting('factory-sensors', pickFactorySettings(useFactorySensorSettings.getState()))
-      .then(() => useSharedSettingsStatus.setState({ saveError: null }))
-      .catch((e) => {
-        console.error('[shared-settings] save factory-sensors failed:', e);
-        useSharedSettingsStatus.setState({ saveError: e?.response?.status === 403 ? 'forbidden' : 'failed' });
-      });
-  }, 600);
+    void pushFactorySettings();
+  }, 500);
+});
+
+// ขนาดหม้อแปลงที่กำหนดเอง → ใช้กับข้อมูลจุดวัดไฟฟ้าทันที (ทั้งค่าที่โหลดจากฐานข้อมูล และที่ admin แก้)
+applyTransformerSizes(useFactorySensorSettings.getState().trKva);
+useFactorySensorSettings.subscribe((s, prev) => {
+  if (s.trKva !== prev.trKva) applyTransformerSizes(s.trKva);
 });
 
 // เปลี่ยนผู้ใช้ → โหลดใหม่ตามสิทธิ์ของผู้ใช้คนใหม่
 useAuthStore.subscribe((s, prev) => {
   if (s.username !== prev.username) {
     syncedFor = null;
-    useSharedSettingsStatus.setState({ synced: false, saveError: null });
+    useSharedSettingsStatus.setState({ synced: false, saveError: null, loadError: false, saving: false, savedAt: null });
   }
 });

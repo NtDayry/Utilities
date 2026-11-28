@@ -49,7 +49,7 @@ export default function WaterTankDetail() {
             {group && <span>· {isEn ? group.en : group.th}</span>}
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-gray-100 pt-4 dark:border-gray-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-gray-100 pt-4 dark:border-gray-700">
           <BackNav
             to={URL.WATER_SUPPLY_DASHBOARD}
             label={t('water_supply.overview.back_to_overview')}
@@ -76,7 +76,7 @@ export default function WaterTankDetail() {
 
         <div className="space-y-6 lg:col-span-2">
           {/* Sensor pending notice */}
-          <div className="flex items-start gap-3 rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-5 dark:border-gray-700 dark:bg-white/[0.03]">
+          <div className="flex items-start gap-3 rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-5 dark:border-gray-800 dark:bg-white/[0.03]">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
               <PlugZap className="h-5 w-5" />
             </div>

@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import RouteFallback from '@/components/common/loading/RouteFallback';
 import { SidebarProvider, useSidebar } from '../context/SidebarContext';
 import { Outlet, useLocation } from 'react-router';
 import AppHeader from './AppHeader';
 import Backdrop from './Backdrop';
 import AppSidebar from './AppSidebar';
 import { useLoading } from '@/context/LoadingContext';
-import Loading from '@/components/common/loading/MatrixLoading';
+import Loading from '@/components/common/loading/TruckLoading';
 import { useInspectionTableStore } from '@/store/useInspectionTable';
 import { useLotDetailStore } from '@/store/useLotDetailStore';
 import { useAuditLogsTableStore } from '@/store/useAuditLogsTable';
 import { FullscreenToggleButton } from '@/components/common/toggles/FullscreenToggleButton';
 import { CloseIcon, MenuIcon, VideosIcon } from '@/icons';
 import { URL } from '@/api';
+import ConnectionWatchdog from '@/components/common/ConnectionWatchdog';
+import { disposeFactoryScene, preloadFactoryScene } from '@/lib/factorySceneLoader';
 
 const COPYRIGHT = import.meta.env.VITE_COPYRIGHT;
 
@@ -126,8 +129,10 @@ const LayoutContent: React.FC = () => {
           </div>
         )}
 
-        <main className={`min-h-0 w-screen flex-1 p-2 md:p-3 ${isHmiFitPage ? 'overflow-hidden' : 'overflow-y-auto overflow-x-hidden pt-16 md:pt-16'}`}>
-          <Outlet context={{ isHmiMode }} />
+        <main className={`min-h-0 w-screen flex-1 p-2 md:p-3 ${isHmiFitPage ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar overflow-x-hidden pt-16 md:pt-16'}`}>
+          <Suspense fallback={<RouteFallback />}>
+            <Outlet context={{ isHmiMode }} />
+          </Suspense>
         </main>
         <footer className="shrink-0 px-3 pb-2 text-center text-xs font-medium text-gray-500 dark:text-green-500">
           {COPYRIGHT}
@@ -143,23 +148,25 @@ const LayoutContent: React.FC = () => {
         <Backdrop />
       </div>
       <div
-        className={`flex-1 transition-all duration-300 ease-in-out ${
+        className={`min-w-0 flex-1 transition-all duration-300 ease-in-out ${
           isExpanded || isHovered ? 'lg:ml-[320px]' : 'lg:ml-[90px]'
         } ${isMobileOpen ? 'ml-0' : ''}`}
       >
         <AppHeader showHmiButton onEnterHmi={handleEnterHmi} />
-        <div className="min-h-[calc(100vh-5rem)] flex flex-col p-4 pb-0 mx-auto max-w-(--breakpoint-2xl) md:p-6 md:pb-0">
-          <div className="flex-grow">
+        <div className="min-h-[calc(100vh-5rem)] flex flex-col p-4 pb-0 mx-auto w-full max-w-(--breakpoint-3xl) md:p-6 md:pb-0">
+          <div className="min-w-0 flex-grow">
             {loading && (
               <div
                 className={`fixed top-0 bottom-0 left-0 top-19 right-0 z-[99999] flex items-center justify-center bg-white/30 dark:bg-black/80 backdrop-blur-[5px]  
                    transition-all duration-300 ease-in-out
-                  ${isExpanded || isHovered ? 'lg:ml-[290px]' : 'lg:ml-[90px]'} ${isMobileOpen ? 'ml-0' : ''}`}
+                  ${isExpanded || isHovered ? 'lg:ml-[320px]' : 'lg:ml-[90px]'} ${isMobileOpen ? 'ml-0' : ''}`}
               >
                 <Loading />
               </div>
             )}
+            <Suspense fallback={<RouteFallback />}>
             <Outlet context={{ isHmiMode: false }} />
+          </Suspense>
           </div>
           <footer className="footer text-center sm:footer-horizontal footer-center text-base-content text-gray-500 p-4 mt-5 dark:text-white-500 dark:text-green-500">
             <aside>
@@ -173,8 +180,17 @@ const LayoutContent: React.FC = () => {
 };
 
 const AppLayout: React.FC = () => {
+  // หลัง login: โหลดโค้ดฉาก 3 มิติผังโรงงานล่วงหน้าตอนเบราว์เซอร์ว่าง ; ออกจาก layout (logout) → ทำลายฉากที่เก็บไว้
+  useEffect(() => {
+    const cancel = preloadFactoryScene();
+    return () => {
+      cancel();
+      disposeFactoryScene();
+    };
+  }, []);
   return (
     <SidebarProvider>
+      <ConnectionWatchdog />
       <LayoutContent />
     </SidebarProvider>
   );

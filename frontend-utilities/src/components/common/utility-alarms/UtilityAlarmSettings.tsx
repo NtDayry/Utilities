@@ -1,17 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNow } from '@/hooks/useNow';
+import { useAlarmCatalog } from '@/hooks/useAlarmCatalog';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { BellRing, ChevronDown, Info, Lock, Mail, MessageCircle, Monitor, RotateCcw, Save, Search, SlidersHorizontal, FileText, Moon } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import useSwalAlert from '@/hooks/useSwalAlert';
-import { useAuthStore } from '@/store/auth';
-import { isAdminRole } from '@/store/factorySensorSettings';
 import {
   DEFAULT_TARGETS,
   defaultRules,
   evaluate,
-  getCatalog,
   invalidLimits,
   loadRules,
   loadTargets,
@@ -27,6 +24,7 @@ import {
 } from '@/lib/utilityAlarms';
 import { LevelBadge, SeverityPill, Toggle } from '@/components/common/utility-alarms/shared';
 import { SYSTEM_META, card, fmtNum, groupIcon, inputCls } from '@/components/common/utility-alarms/meta';
+import { useHasPermission } from '@/hooks/usePermission';
 
 type LimitKey = 'll' | 'l' | 'h' | 'hh';
 const LIMIT_KEYS: LimitKey[] = ['ll', 'l', 'h', 'hh'];
@@ -71,13 +69,15 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const swal = useSwalAlert();
-  const role = useAuthStore((s) => s.role);
-  const canEdit = isAdminRole(role);
-  const catalog = useMemo(() => getCatalog(system), [system]);
+  const canEdit = useHasPermission(`${system}:alarm_settings`);
+  const canViewAlarms = useHasPermission(`${system}:alarms`);
+  // รายการเซนเซอร์จาก backend + ค่าปัจจุบัน (โหลดใหม่ทุก 5 วินาที)
+  const { catalog, loaded: catalogLoaded, error: catalogError } = useAlarmCatalog(system, 5000);
+  const sensorsKey = catalog.sensors.map((s) => s.key).join('|');
   const meta = SYSTEM_META[system];
 
-  const [rules, setRules] = useState<RuleMap>(() => defaultRules(system));
-  const [saved, setSaved] = useState(() => JSON.stringify(defaultRules(system)));
+  const [rules, setRules] = useState<RuleMap>({});
+  const [saved, setSaved] = useState('{}');
   const [targets, setTargets] = useState<NotifyTargets>(DEFAULT_TARGETS);
   const [savedTargets, setSavedTargets] = useState(() => JSON.stringify(DEFAULT_TARGETS));
   // โหลดจาก backend — ยังไม่สำเร็จ = ห้ามบันทึก (กันการเขียนค่าตั้งต้นทับค่าจริงบนเซิร์ฟเวอร์)
@@ -86,9 +86,17 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
   const [reloadTick, setReloadTick] = useState(0);
   const editable = canEdit && loadState === 'ready';
   useEffect(() => {
+    if (catalogError) {
+      setLoadState('error');
+      return;
+    }
+    if (!catalogLoaded) {
+      setLoadState('loading');
+      return;
+    }
     let alive = true;
     setLoadState('loading');
-    Promise.all([loadRules(system, canEdit), loadTargets(system, canEdit)])
+    Promise.all([loadRules(system, catalog.sensors, canEdit), loadTargets(system, canEdit)])
       .then(([r, tg]) => {
         if (!alive) return;
         setRules(r);
@@ -104,12 +112,18 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
     return () => {
       alive = false;
     };
-  }, [system, canEdit, reloadTick]);
+    // โหลดกฎใหม่เมื่อรายการเซนเซอร์เปลี่ยน (เพิ่ม/ลบระบบ) — ไม่ใช่ทุกครั้งที่ค่าปัจจุบันอัปเดต
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [system, canEdit, reloadTick, catalogLoaded, catalogError, sensorsKey]);
   const [open, setOpen] = useState<Set<string>>(() => new Set(catalog.groups.slice(0, 1).map((g) => g.id)));
+  // โหลดรายการเสร็จครั้งแรก → เปิดกลุ่มแรกไว้
+  const firstGroup = catalog.groups[0]?.id;
+  useEffect(() => {
+    if (firstGroup) setOpen((o) => (o.size ? o : new Set([firstGroup])));
+  }, [firstGroup]);
   const [q, setQ] = useState('');
   const [onlyAlarm, setOnlyAlarm] = useState(false);
   const [advKey, setAdvKey] = useState<string | null>(null);
-  const now = useNow(5000);
 
 
   const dirty = JSON.stringify(rules) !== saved || JSON.stringify(targets) !== savedTargets;
@@ -123,17 +137,17 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
   const live = useMemo(() => {
     const m = new Map<string, { v: number | null; state: ReturnType<typeof evaluate> }>();
     for (const s of catalog.sensors) {
-      const v = s.read ? s.read(now) : null;
-      m.set(s.key, { v, state: evaluate(s, rules[s.key], v) });
+      const v = catalog.values[s.key] ?? null;
+      m.set(s.key, { v, state: rules[s.key] ? evaluate(s, rules[s.key], v) : { level: null, severity: null } });
     }
     return m;
-  }, [catalog, rules, now]);
+  }, [catalog, rules]);
 
   const errors = useMemo(() => {
     const m = new Map<string, LimitKey[]>();
     for (const s of catalog.sensors) {
       const r = rules[s.key];
-      if (s.kind !== 'analog' || !r.enabled) continue;
+      if (s.kind !== 'analog' || !r?.enabled) continue;
       const bad = invalidLimits(r);
       if (bad.length) m.set(s.key, bad);
     }
@@ -155,7 +169,7 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
     (!onlyAlarm || !!live.get(s.key)?.state.level);
 
   const stats = useMemo(() => {
-    const enabled = catalog.sensors.filter((s) => rules[s.key].enabled).length;
+    const enabled = catalog.sensors.filter((s) => rules[s.key]?.enabled).length;
     const alarming = [...live.values()].filter((x) => x.state.level).length;
     return { groups: catalog.groups.length, sensors: catalog.sensors.length, enabled, alarming };
   }, [catalog, rules, live]);
@@ -187,7 +201,7 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
   };
   const onResetDefaults = async () => {
     const r = await swal.confirm({ title: t('utility_alarms.settings.reset_title'), message: t('utility_alarms.settings.reset_text') });
-    if (r.isConfirmed) setRules(defaultRules(system));
+    if (r.isConfirmed) setRules(defaultRules(catalog.sensors));
   };
 
   const advSensor = advKey ? catalog.sensors.find((s) => s.key === advKey) : undefined;
@@ -282,9 +296,11 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
         <button type="button" onClick={() => setOpen(open.size === catalog.groups.length ? new Set() : new Set(catalog.groups.map((g) => g.id)))} className="h-9 rounded-lg border border-gray-300 px-3 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
           {open.size === catalog.groups.length ? t('utility_alarms.settings.collapse_all') : t('utility_alarms.settings.expand_all')}
         </button>
-        <Link to={meta.alarmsPath} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
-          <FileText className="size-4" /> {t('utility_alarms.settings.go_report')}
-        </Link>
+        {canViewAlarms && (
+          <Link to={meta.alarmsPath} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
+            <FileText className="size-4" /> {t('utility_alarms.settings.go_report')}
+          </Link>
+        )}
         {editable && (
           <button type="button" onClick={onResetDefaults} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 px-3 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5">
             <RotateCcw className="size-4" /> {t('utility_alarms.settings.reset_defaults')}
@@ -293,7 +309,10 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
       </div>
 
       {/* ---------- กลุ่มเซนเซอร์ ---------- */}
-      {catalog.groups.map((g) => {
+      {loadState === 'ready' && catalog.groups.length === 0 && (
+        <div className={`${card} p-6 text-center text-sm text-gray-500 dark:text-gray-400`}>{t('utility_alarms.settings.no_sensors')}</div>
+      )}
+      {loadState === 'ready' && catalog.groups.map((g) => {
         const sensors = catalog.sensors.filter((s) => s.groupId === g.id);
         const shown = sensors.filter(visible);
         if ((kw || onlyAlarm) && !shown.length) return null;
@@ -324,7 +343,7 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
 
       {/* ---------- แถบบันทึก ---------- */}
       {editable && dirty && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 lg:left-auto lg:right-6 lg:bottom-6 lg:rounded-2xl lg:border lg:shadow-theme-lg">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 lg:left-auto lg:right-6 lg:bottom-6 lg:rounded-2xl lg:border lg:shadow-theme-lg">
           <div className="flex items-center justify-end gap-3">
             <span className="mr-auto text-sm text-gray-600 dark:text-gray-300 lg:mr-4">
               {errors.size ? <span className="text-error-600 dark:text-error-400">{t('utility_alarms.settings.has_errors', { n: errors.size })}</span> : t('utility_alarms.settings.unsaved')}
@@ -422,7 +441,7 @@ function GroupCard({ group, sensors, shown, rules, live, errors, isOpen, canEdit
       </div>
 
       {isOpen && (
-        <div className="custom-scrollbar overflow-x-auto border-t border-gray-100 dark:border-gray-800">
+        <div className="custom-scrollbar overflow-x-auto border-t border-gray-100 dark:border-gray-700">
           <table className="w-full min-w-[980px] text-sm">
             <thead className="bg-gray-50 text-xs font-semibold text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
               <tr>
@@ -438,7 +457,7 @@ function GroupCard({ group, sensors, shown, rules, live, errors, isOpen, canEdit
                 <th className="w-12 px-2 py-2.5" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
               {shown.map((s) => {
                 const r = rules[s.key];
                 const lv = live.get(s.key);

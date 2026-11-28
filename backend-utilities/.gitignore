@@ -6,3 +6,5 @@ logs/
 # private key ห้าม commit (repo เดิมเผลอ commit server.key ขึ้น GitHub สาธารณะ)
 nginx/ssl/*.key
 nginx/ssl/*.pem
+# CA ของ ChirpStack (private key ห้าม commit)
+configuration/chirpstack/certs/*-key.pem

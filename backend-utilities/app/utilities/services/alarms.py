@@ -1,11 +1,14 @@
-"""แจ้งเตือนของถังน้ำ / บ่อเก็บน้ำที่เพิ่มจากหน้าเว็บ (ประเมินฝั่ง server ทุกข้อความ MQTT)
+"""แจ้งเตือนของระบบประปา / ไฟฟ้า / บำบัดน้ำเสีย — ประเมินฝั่ง server ทุกข้อความ MQTT ตามกฎที่ตั้งในหน้าเว็บ
 
-- ระดับน้ำ (% ความจุรวม) ต่ำกว่า lowPct → L, สูงกว่า highPct → H (มี deadband กันกระพริบ)
-- ปั๊มขัดข้อง (alarm / fault / overload / trip / faultPath) → STATE critical
-- ไม่มีข้อความเกิน COMM_TIMEOUT_SEC → COMM
+- รายการเซนเซอร์ (catalog) สร้างจากระบบ/จุดในฐานข้อมูล: services/alarm_catalog.py
+- กฎ = ค่าตั้งต้นของเซนเซอร์ ทับด้วยค่าที่บันทึก (alarm_settings: system, 'rules')
+- analog: HH / H / L / LL แยกกัน (deadband กันกระพริบ, delaySec = ต้องค้างเกินเวลานี้ก่อนแจ้ง)
+- digital: ค่า = triggerOn → STATE (ความรุนแรงตามกฎ) ; ขาดการสื่อสาร (ไม่มีข้อความเกิน recording.commTimeoutSec ของระบบ/จุด,
+  ไม่ตั้ง = COMM_TIMEOUT_SEC) → COMM — 1 เหตุการณ์ต่อการขาดการสื่อสาร 1 ครั้ง ปิดเมื่อมีข้อความเข้า
 
 เขียนลงตาราง alarm_events ตามโครงสร้าง UtilityAlarmEvent ของ frontend และแจ้งผู้ฟัง (WebSocket) ทันที
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -18,10 +21,10 @@ from typing import Any
 
 from app.utilities.config import settings
 from app.utilities.db import pool
+from app.utilities.services.alarm_catalog import merge_rules
 
 log = logging.getLogger("utilities.alarms")
 
-GROUP_PREFIX = "water-system:"
 
 
 def _ts(epoch: float) -> datetime:
@@ -57,22 +60,33 @@ def event_row_to_dict(r: Any) -> dict:
     }
 
 
-class WaterAlarmEngine:
+HI_LEVELS = (("HH", "hh", "critical"), ("H", "h", "warning"))
+LO_LEVELS = (("LL", "ll", "critical"), ("L", "l", "warning"))
+SYSTEMS = ("water", "electrical", "wastewater", "boiler", "solar")
+ActiveKey = tuple[str, str, str]  # (system, sensorKey, level)
+
+
+class AlarmEngine:
     def __init__(self) -> None:
-        # (system_id, metric, level) → event id ที่ยังไม่จบ
-        self.active: dict[tuple[str, str, str], str] = {}
+        # (system, sensorKey, level) → event id ที่ยังไม่จบ
+        self.active: dict[ActiveKey, str] = {}
+        self.pending: dict[ActiveKey, float] = {}
         self.listeners: set[Callable[[dict], None]] = set()
+        self.groups: dict[str, list[dict]] = {}
+        self.sensors: dict[str, list[dict]] = {}
+        self.by_ref: dict[str, dict[str, list[dict]]] = {}
+        self.saved: dict[str, dict] = {}
+        self.rules: dict[str, dict[str, dict]] = {}
         self._queue: asyncio.Queue = asyncio.Queue()
         self._worker: asyncio.Task | None = None
         self._started = time.time()
 
     async def start(self) -> None:
-        rows = await pool().fetch(
-            "SELECT id, device_name, metric_name, level FROM alarm_events WHERE ended_at IS NULL AND group_id LIKE $1",
-            GROUP_PREFIX + "%",
-        )
+        rows = await pool().fetch("SELECT id, system, sensor_key, level FROM alarm_events WHERE ended_at IS NULL")
         for r in rows:
-            self.active[(r["device_name"], r["metric_name"], r["level"])] = r["id"]
+            self.active[(r["system"], r["sensor_key"], r["level"])] = r["id"]
+        for system in SYSTEMS:
+            await self.load_saved(system)
         self._started = time.time()
         self._worker = asyncio.create_task(self._write_loop(), name="alarm-writer")
         log.info("alarm engine started, %d active alarm(s) restored", len(self.active))
@@ -82,75 +96,147 @@ class WaterAlarmEngine:
             self._worker.cancel()
             await asyncio.gather(self._worker, return_exceptions=True)
 
+    # ------------------------------------------------------------ catalog / rules
+    async def load_saved(self, system: str) -> None:
+        data = await pool().fetchval("SELECT data FROM alarm_settings WHERE system = $1 AND kind = 'rules'", system)
+        self.set_saved(system, data if isinstance(data, dict) else {})
+
+    def set_saved(self, system: str, saved: dict) -> None:
+        self.saved[system] = saved
+        self._merge(system)
+
+    def set_catalog(self, system: str, groups: list[dict], sensors: list[dict], at: float | None = None) -> None:
+        """รายการเซนเซอร์ใหม่ (หลังเพิ่ม/แก้/ลบระบบ) — ปิด alarm ของเซนเซอร์ที่ไม่มีแล้ว"""
+        self.groups[system] = groups
+        self.sensors[system] = sensors
+        by_ref: dict[str, list[dict]] = {}
+        for s in sensors:
+            by_ref.setdefault(s["ref"], []).append(s)
+        self.by_ref[system] = by_ref
+        self._merge(system, at)
+
+    def _merge(self, system: str, at: float | None = None) -> None:
+        if system not in self.sensors:
+            return
+        self.rules[system] = merge_rules(self.sensors[system], self.saved.get(system, {}))
+        rules = self.rules[system]
+        now = at or time.time()
+        for key in [k for k in self.active if k[0] == system]:
+            r = rules.get(key[1])
+            if r is None or not r["enabled"] or not r["saveAlarm"]:
+                self._clear(key, now, None)
+        for key in [k for k in self.pending if k[0] == system and k[1] not in rules]:
+            self.pending.pop(key, None)
+
+    def catalog(self, system: str) -> dict:
+        return {"system": system, "groups": self.groups.get(system, []), "sensors": self.sensors.get(system, [])}
+
     # ------------------------------------------------------------ evaluate
-    def evaluate(self, cfg: dict, metrics: dict[str, float], at: float) -> None:
-        sid = cfg["id"]
-        # มีข้อความเข้า = สื่อสารได้
-        self._clear(sid, "comm", "COMM", at, None)
-
-        pct = metrics.get("level_pct")
-        if pct is not None:
-            db = settings.ALARM_LEVEL_DEADBAND_PCT
-            low, high = float(cfg["lowPct"]), float(cfg["highPct"])
-            if pct < low:
-                self._raise(cfg, "level_pct", "L", "warning", pct, low, at, "ระดับน้ำต่ำ", "Low water level", "%", 1)
-            elif pct >= low + db:
-                self._clear(sid, "level_pct", "L", at, pct)
-            if pct > high:
-                self._raise(cfg, "level_pct", "H", "warning", pct, high, at, "ระดับน้ำสูง", "High water level", "%", 1)
-            elif pct <= high - db:
-                self._clear(sid, "level_pct", "H", at, pct)
-
-        for i, pump in enumerate(cfg["pumps"], start=1):
-            fault = metrics.get(f"pump{i}_fault")
-            if fault is None:
+    def evaluate(self, system: str, ref: str, metrics: dict[str, float], at: float) -> None:
+        sensors = self.by_ref.get(system, {}).get(ref)
+        if not sensors:
+            return
+        rules = self.rules.get(system, {})
+        for s in sensors:
+            r = rules.get(s["key"])
+            if r is None:
                 continue
-            metric = f"pump{i}_fault"
-            if fault >= 1:
-                self._raise(cfg, metric, "STATE", "critical", 1, None, at, f"{pump['name']} ขัดข้อง", f"{pump['name']} fault", "", 0)
+            if s.get("comm"):
+                self._digital(system, s, r, 0.0, at)  # มีข้อความเข้า = สื่อสารได้
+                continue
+            v = metrics.get(s["metricName"])
+            if v is None:
+                continue
+            if s["kind"] == "digital":
+                self._digital(system, s, r, v, at)
             else:
-                self._clear(sid, metric, "STATE", at, 0)
+                self._analog(system, s, r, v, at)
 
-    def check_comm(self, systems: dict[str, dict], last_msg: dict[str, float], now: float) -> None:
-        timeout = settings.COMM_TIMEOUT_SEC
-        if now - self._started < timeout:
-            return  # เพิ่งเริ่ม — ให้เวลาเชื่อมต่อก่อน
-        for sid, cfg in systems.items():
-            if not cfg.get("topic"):
+    def check_comm(self, system: str, last_msg: dict[str, float], now: float, timeouts: dict[str, float] | None = None) -> None:
+        """timeouts: ref → วินาที (ไม่มี = COMM_TIMEOUT_SEC)"""
+        rules = self.rules.get(system, {})
+        for ref, sensors in self.by_ref.get(system, {}).items():
+            timeout = (timeouts or {}).get(ref) or settings.COMM_TIMEOUT_SEC
+            if now - self._started < timeout:
+                continue  # เพิ่งเริ่ม — ให้เวลาเชื่อมต่อก่อน
+            for s in sensors:
+                if not s.get("comm") or (r := rules.get(s["key"])) is None:
+                    continue
+                last = last_msg.get(ref, self._started)
+                if now - last > timeout:
+                    self._digital(system, s, r, 1.0, now, value=round(now - last), limit=timeout, started=last)
+
+    def _ok(self, r: dict) -> bool:
+        return bool(r["enabled"]) and bool(r["saveAlarm"])
+
+    def _analog(self, system: str, s: dict, r: dict, v: float, at: float) -> None:
+        on = self._ok(r)
+        db = max(0.0, float(r.get("deadband") or 0))
+        for level, field, sev in HI_LEVELS + LO_LEVELS:
+            key = (system, s["key"], level)
+            lim = r.get(field)
+            if not on or lim is None:
+                self.pending.pop(key, None)
+                self._clear(key, at, v)
                 continue
-            last = last_msg.get(sid, self._started)
-            if now - last > timeout:
-                self._raise(cfg, "comm", "COMM", "warning", None, timeout, now, "ขาดการสื่อสาร", "Communication lost", "s", 0, started=last)
+            hi = level in ("HH", "H")
+            alarm = v >= lim if hi else v <= lim
+            normal = v < lim - db if hi else v > lim + db
+            if alarm:
+                self._raise_after(system, s, r, key, sev, v, float(lim), at)
+            else:
+                self.pending.pop(key, None)
+                if normal:
+                    self._clear(key, at, v)
 
-    def close_system(self, system_id: str, at: float) -> None:
-        """ระบบถูกลบ → ปิด alarm ที่ค้างอยู่ทั้งหมดของระบบนั้น"""
-        for key in [k for k in self.active if k[0] == system_id]:
-            self._clear(*key, at, None)
+    def _digital(self, system: str, s: dict, r: dict, v: float, at: float, value: float | None = None,
+                 limit: float | None = None, started: float | None = None) -> None:
+        level = "COMM" if s.get("comm") else "STATE"
+        key = (system, s["key"], level)
+        trig = 1 if s.get("comm") else (1 if r.get("triggerOn", 1) else 0)
+        if self._ok(r) and (v >= 0.5) == bool(trig):
+            sev = "warning" if s.get("comm") else (r.get("stateSeverity") or "critical")
+            self._raise_after(system, s, r, key, sev, value if value is not None else v, limit, at, started)
+        else:
+            self.pending.pop(key, None)
+            self._clear(key, at, v)
 
-    # ------------------------------------------------------------ state changes
-    def _raise(self, cfg: dict, metric: str, level: str, severity: str, value: float | None, limit: float | None,
-               at: float, th: str, en: str, unit: str, dp: int, started: float | None = None) -> None:
-        key = (cfg["id"], metric, level)
+    def _raise_after(self, system: str, s: dict, r: dict, key: ActiveKey, sev: str, v: float | None, limit: float | None,
+                     at: float, started: float | None = None) -> None:
         if key in self.active:
             return
+        first = self.pending.setdefault(key, started or at)
+        if at - first < max(0.0, float(r.get("delaySec") or 0)):
+            return
+        self.pending.pop(key, None)
+        self._raise(system, s, key, sev, v, limit, first)
+
+    def close_ref(self, system: str, ref: str, at: float) -> None:
+        """ระบบ/จุดถูกลบ → ปิด alarm ที่ค้างอยู่ทั้งหมดของมัน"""
+        prefix = f"{ref}."
+        for key in [k for k in self.active if k[0] == system and k[1].startswith(prefix)]:
+            self._clear(key, at, None)
+
+    # ------------------------------------------------------------ state changes
+    def _raise(self, system: str, s: dict, key: ActiveKey, severity: str, value: float | None, limit: float | None, started: float) -> None:
         ev = {
             "id": uuid.uuid4().hex,
-            "system": "water",
-            "groupId": GROUP_PREFIX + cfg["id"],
-            "sensorKey": f"{cfg['id']}.{metric}",
-            "deviceName": cfg["id"],
-            "metricName": metric,
-            "deviceTh": cfg["name"],
-            "deviceEn": cfg["name"],
-            "th": th,
-            "en": en,
-            "unit": unit,
-            "dp": dp,
-            "level": level,
+            "system": system,
+            "groupId": s["groupId"],
+            "sensorKey": s["key"],
+            "deviceName": s["deviceName"],
+            "metricName": s["metricName"],
+            "deviceTh": s["deviceTh"],
+            "deviceEn": s["deviceEn"],
+            "th": s["th"],
+            "en": s["en"],
+            "unit": "s" if s.get("comm") else s["unit"],
+            "dp": s["dp"],
+            "level": key[2],
             "severity": severity,
             "value": value,
             "limit": limit,
-            "startedAt": _ts(started or at).isoformat(),
+            "startedAt": _ts(started).isoformat(),
             "endedAt": None,
             "durationSec": None,
             "acknowledged": False,
@@ -158,14 +244,14 @@ class WaterAlarmEngine:
             "ackAt": None,
         }
         self.active[key] = ev["id"]
-        log.info("ALARM %s %s %s value=%s limit=%s", cfg["id"], metric, level, value, limit)
+        log.info("ALARM %s %s %s value=%s limit=%s", system, s["key"], key[2], value, limit)
         self._queue.put_nowait(("raise", ev))
 
-    def _clear(self, sid: str, metric: str, level: str, at: float, value: float | None) -> None:
-        ev_id = self.active.pop((sid, metric, level), None)
+    def _clear(self, key: ActiveKey, at: float, value: float | None) -> None:
+        ev_id = self.active.pop(key, None)
         if ev_id is None:
             return
-        log.info("CLEAR %s %s %s", sid, metric, level)
+        log.info("CLEAR %s %s %s", *key)
         self._queue.put_nowait(("clear", {"id": ev_id, "endedAt": _ts(at)}))
 
     # ------------------------------------------------------------ persistence
@@ -200,4 +286,4 @@ class WaterAlarmEngine:
                 log.exception("alarm listener failed")
 
 
-engine = WaterAlarmEngine()
+engine = AlarmEngine()

@@ -25,7 +25,6 @@ import IoStatusCards from '@/components/water-supply/control/IoStatusCards';
 import { WaterSupplyMqttCard } from '@/components/water-supply/WaterSupplyMqttCard';
 import { URL } from '@/api';
 import { useAuthStore } from '@/store/auth';
-import { isAdminRole } from '@/store/factorySensorSettings';
 import useSwalAlert from '@/hooks/useSwalAlert';
 import { createAuditLog } from '@/api/audit-logs/createAuditLog';
 import { useWaterControl, type SendResult } from '@/hooks/useWaterControl';
@@ -42,6 +41,7 @@ import {
   type SettingKey,
 } from '@/lib/waterControlFields';
 import { useWaterSupplySource } from '@/lib/waterSupply/source';
+import { useHasPermission } from '@/hooks/usePermission';
 
 const card = 'rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]';
 const btnBase = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50';
@@ -57,12 +57,11 @@ const inputCls =
 const AUDIT_ENTITY = 'water_supply_controller';
 
 /**
- * หน้าควบคุมและตั้งค่าระบบปั๊มน้ำประปาผ่าน MQTT (เฉพาะ admin / super admin)
+ * หน้าควบคุมและตั้งค่าระบบปั๊มน้ำประปาผ่าน MQTT — การเชื่อมต่อ = water:settings, ควบคุมปั๊ม = water:control
  * ส่งคำสั่งไป <topic>/set ตาม firmware แล้วรอยืนยันจาก <topic>/settings · ทุกคำสั่งบันทึก audit log
  */
 export default function WaterSupplyControl() {
-  const role = useAuthStore((s) => s.role);
-  const isAdmin = isAdminRole(role);
+  const isAdmin = useHasPermission(['water:control', 'water:settings']);
   const { t } = useTranslation();
 
   if (!isAdmin) {
@@ -92,6 +91,8 @@ function ControlPanel() {
   const username = useAuthStore((s) => s.username);
   const src = useWaterSupplySource();
   const WATER_MQTT_TOPIC = src.topic;
+  const canControl = useHasPermission('water:control');
+  const canSettings = useHasPermission('water:settings');
   const { status, data, settings, configs, lastSettings, send } = useWaterControl(src.topic, { enabled: true, systemId: src.systemId });
   const [busy, setBusy] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<Record<SettingKey, string | boolean>>>({});
@@ -246,7 +247,7 @@ function ControlPanel() {
             <span className="font-medium text-gray-700 dark:text-gray-200">{lastSettings ? new Date(lastSettings).toLocaleTimeString() : '-'}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-gray-100 pt-4 dark:border-gray-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-gray-100 pt-4 dark:border-gray-700">
           <BackNav
             to={URL.WATER_SUPPLY_DETAILS}
             label={t('water_supply.control.back_to_system_details')}
@@ -272,8 +273,11 @@ function ControlPanel() {
       </div>
 
       {/* การเชื่อมต่อ MQTT ของระบบควบคุมปั๊มน้ำ (topic / broker) — ถัง / บ่อเก็บน้ำอื่นตั้งในหน้าของแต่ละระบบ */}
-      <WaterSupplyMqttCard connected={status === 'connected'} />
+      {canSettings && <WaterSupplyMqttCard connected={status === 'connected'} />}
 
+      {/* ส่วนควบคุมปั๊ม — ต้องมีสิทธิ์ water:control */}
+      {canControl && (
+      <>
       {!ready && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
           <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
@@ -443,7 +447,7 @@ function ControlPanel() {
             </div>
           )}
           {busy === 'valve' && <Sending />}
-          <div className="border-gray-100 pt-4 dark:border-gray-800">
+          <div className="border-gray-100 pt-4 dark:border-gray-700">
             <button
               type="button"
               className={`${btn.ghost} h-[42px] w-full text-error-600 dark:text-error-400`}
@@ -484,7 +488,7 @@ function ControlPanel() {
 
         <div className="grid gap-6 xl:grid-cols-2">
           {SETTING_SECTIONS.map((sec) => (
-            <div key={sec.id} className="rounded-xl border border-gray-100 p-4 dark:border-gray-800">
+            <div key={sec.id} className="rounded-xl border border-gray-100 p-4 dark:border-gray-700">
               <h3 className="text-sm font-bold text-gray-800 dark:text-white/90">{t(sectionTitleKey(sec.id))}</h3>
               <p className="mb-4 mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t(sectionDescKey(sec.id))}</p>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -553,6 +557,8 @@ function ControlPanel() {
 
       {/* สถานะ I/O ของ controller (ย้ายมาจากหน้ารายละเอียดระบบประปา) */}
       <IoStatusCards data={data} />
+      </>
+      )}
     </div>
   );
 }

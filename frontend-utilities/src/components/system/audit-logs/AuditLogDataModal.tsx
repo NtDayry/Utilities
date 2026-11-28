@@ -37,7 +37,7 @@ export default function AuditLogDataModal({ log, isOpen, onClose }: AuditLogData
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} animation="slideUp" size="3xl">
-      <div className="flex max-h-[calc(100vh-3rem)] w-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
+      <div className="flex max-h-[calc(100vh-3rem)] w-full flex-col overflow-hidden bg-white p-5 dark:bg-white/[0.03] lg:p-6">
         <div className="mb-5 flex items-start gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-500/10 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
             <Database className="size-6" />
@@ -52,7 +52,7 @@ export default function AuditLogDataModal({ log, isOpen, onClose }: AuditLogData
           </div>
         </div>
 
-        <div className="mb-5 grid gap-3 rounded-2xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-300 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-5 grid gap-3 rounded-2xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900/60 dark:text-gray-300 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{t('page.audit_logs.modal.user')}</p>
             <p className="mt-1 font-medium text-gray-800 dark:text-white/90">{formatLabel(log.username)}</p>
@@ -71,10 +71,10 @@ export default function AuditLogDataModal({ log, isOpen, onClose }: AuditLogData
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar pr-1">
           <div className="grid gap-4 lg:grid-cols-2">
-            <section className="flex min-h-[22rem] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/60">
-              <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+            <section className="flex min-h-[22rem] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/60">
+              <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
                 <Rows3 className="size-4 text-gray-500 dark:text-gray-400" />
                 <div>
                   <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{t('page.audit_logs.modal.old_data_title')}</h5>
@@ -86,8 +86,8 @@ export default function AuditLogDataModal({ log, isOpen, onClose }: AuditLogData
               </pre>
             </section>
 
-            <section className="flex min-h-[22rem] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900/60">
-              <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+            <section className="flex min-h-[22rem] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/60">
+              <div className="flex items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
                 <FileJson2 className="size-4 text-gray-500 dark:text-gray-400" />
                 <div>
                   <h5 className="text-sm font-semibold text-gray-800 dark:text-white/90">{t('page.audit_logs.modal.new_data_title')}</h5>

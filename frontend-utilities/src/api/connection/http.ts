@@ -2,6 +2,7 @@ import axios from 'axios';
 import { API_URL } from './apiURL';
 import { URL } from './webURL';
 import { useAuthStore } from '@/store/auth';
+import { isServerUnavailable, recordApiFailure, recordApiOk } from '@/lib/connectionHealth';
 export { axios, API_URL, URL };
 
 // ----------------------------------------------------------------------
@@ -29,58 +30,78 @@ api.interceptors.request.use((config) => {
 });
 
 // ----------------------------------------------------------------------
+// Refresh session แบบ single-flight: หลายคำขอได้ 401 พร้อมกัน → เรียก /auth/refresh ครั้งเดียว ใช้ผลร่วมกัน
+let refreshInFlight: Promise<void> | null = null;
+
+export function refreshSession(): Promise<void> {
+  if (!refreshInFlight) {
+    const base = API_URL.BASE_URL || '';
+    // เรียกด้วย axios ตรงๆ เพื่อไม่ให้ผ่าน interceptor นี้ซ้ำ
+    refreshInFlight = axios
+      .post(`${base}${API_URL.REFRESH}`, {}, { withCredentials: true, timeout: 10_000 })
+      .then((refreshRes) => {
+        const { id, fullname, profile_image, username, role, permissions } = refreshRes.data || {};
+        if (username && role) {
+          useAuthStore.getState().setAuth(id, fullname, profile_image, username, role, permissions || []);
+        }
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+// ----------------------------------------------------------------------
 // Response Interceptor
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    recordApiOk();
+    return response;
+  },
 
   async (error) => {
+    // ตัวเฝ้าการเชื่อมต่อ (จอมอนิเตอร์): ติดต่อไม่ได้ / 5xx = มีปัญหา ; 4xx = เซิร์ฟเวอร์ยังตอบได้
+    if (isServerUnavailable(error)) recordApiFailure();
+    else recordApiOk();
     const status = error.response?.status;
     const url = error.config?.url || '';
 
-    // If 401 and not the login endpoint, try refresh once and retry
+    // 401 (access token หมดอายุ ทุก ACCESS_TOKEN_EXPIRE_MINUTES) → refresh ครั้งเดียวแล้วลองคำขอเดิมใหม่
+    // _skipAuthRedirect = ไม่พาไปหน้า login แบบ full-page เท่านั้น — ยังต้อง refresh ก่อนตัดสินว่า session หมดอายุ
+    // (เดิมคำขอแบบนี้ logout ทันทีโดยไม่ refresh: polling ค่าล่าสุด / โหลดการตั้งค่าหลัง reload ตอนตี 3
+    //  ได้ 401 เพราะ access token หมดอายุ → หลุดไปหน้า login ทั้งที่ refresh token ยังใช้ได้)
     if (status === 401 && !url.includes(API_URL.LOGIN)) {
-      // If this request explicitly opted out of auth-redirect (e.g. initial silent refresh on app mount),
-      // perform a silent logout and do not force a full-page redirect. This prevents a reload/redirect loop
-      // when cookies are missing (cleared) and the app's mount triggers a refresh request.
-      if (error.config?._skipAuthRedirect) {
+      const silent = !!error.config?._skipAuthRedirect;
+      const endSession = () => {
         useAuthStore.getState().logout();
-        return Promise.reject(error);
-      }
+        if (!silent) window.location.href = URL.LOGIN;
+      };
 
-      // If the request was the refresh endpoint itself, don't loop — perform redirect to login
+      // คำขอ refresh เองได้ 401 → refresh token หมดอายุ / ถูกยกเลิกจริง ไม่ต้องวนซ้ำ
       if (url.includes(API_URL.REFRESH)) {
-        useAuthStore.getState().logout();
-        window.location.href = URL.LOGIN;
+        endSession();
         return Promise.reject(error);
       }
 
       // Only retry once per request
-      if (!error.config._retry) {
+      if (error.config && !error.config._retry) {
         error.config._retry = true;
 
         try {
-          // Call refresh endpoint directly with axios to avoid re-triggering this interceptor
-          const base = API_URL.BASE_URL || '';
-          const refreshRes = await axios.post(`${base}${API_URL.REFRESH}`, {}, { withCredentials: true });
-
-          // Update local auth store from refresh response
-          const { id, fullname, profile_image, username, role, permissions } = refreshRes.data || {};
-          if (username && role) {
-            useAuthStore.getState().setAuth(id, fullname, profile_image, username, role, permissions || []);
-          }
-
-          // Retry original request
+          await refreshSession();
           return api.request(error.config);
         } catch (refreshErr) {
-          useAuthStore.getState().logout();
-          window.location.href = URL.LOGIN;
+          // refresh ไม่ผ่านเพราะเซิร์ฟเวอร์ล่ม / ยังไม่พร้อม (ไม่ใช่ session หมดอายุ) → ไม่ logout
+          // จอมอนิเตอร์ 24/7 จะได้ไม่ค้างที่หน้า login หลังเซิร์ฟเวอร์ restart — คำขอถัดไปลองใหม่เอง
+          if (isServerUnavailable(refreshErr)) return Promise.reject(refreshErr);
+          endSession();
           return Promise.reject(refreshErr);
         }
       }
 
-      // If we've already retried, perform logout
-      useAuthStore.getState().logout();
-      window.location.href = URL.LOGIN;
+      // refresh แล้วยังได้ 401 → session ใช้ไม่ได้จริง
+      endSession();
     }
 
     return Promise.reject(error);

@@ -10,14 +10,29 @@ import type {
   WaterSystemPump,
   WaterSystemTank,
 } from '@/types/waterSystem.types';
+import { parseModbusUrl } from '@/lib/modbus/spec';
+import { defaultRecording, normalizeRecording } from '@/lib/recording';
 
 // ตรรกะของถังน้ำ/บ่อเก็บน้ำที่เพิ่มจากหน้าเว็บ — pure ทั้งไฟล์ (ไม่มี React / ไม่แตะ storage / ไม่ต่อ MQTT)
 
 export const MAX_TANKS = 4;
 export const MAX_PUMPS = 4;
 export const STALE_MS = 15_000;
-export const KINDS: WaterSystemKind[] = ['tank', 'pond'];
-export const SENSOR_KEYS: SensorKey[] = ['level', 'meterTotal', 'flowRate', 'inletValve'];
+export const KINDS: WaterSystemKind[] = ['tank', 'pond', 'meter'];
+/** ชนิดที่มีถัง/บ่อ (ระดับน้ำ ภาพ 3 มิติ ปั๊ม) */
+export const TANK_KINDS: WaterSystemKind[] = ['tank', 'pond'];
+export const SENSOR_KEYS: SensorKey[] = ['level', 'meterTotal', 'flowRate', 'inletValve', 'meterToday', 'meterMonth'];
+/** เซ็นเซอร์ที่ใช้ได้ในระบบชนิดมิเตอร์น้ำ (kind = meter) */
+export const METER_SENSOR_KEYS: SensorKey[] = ['meterTotal', 'flowRate', 'meterToday', 'meterMonth'];
+/** เซ็นเซอร์ที่ตั้งได้ในถัง/บ่อ (คงเดิม) */
+export const TANK_SENSOR_KEYS: SensorKey[] = ['level', 'meterTotal', 'flowRate', 'inletValve'];
+export const isMeterKind = (kind: WaterSystemKind) => kind === 'meter';
+/** id ของ "มิเตอร์น้ำ หน้าโรงงาน" (มิเตอร์น้ำประปาหลัก — key 'water' บนแผนผังโรงงาน, ระบบตั้งต้นใน builtins.ts) */
+export const MAIN_METER_ID = 'water';
+/** มิเตอร์น้ำประปาหลัก = ระบบชนิดมิเตอร์ id MAIN_METER_ID หรือระบบมิเตอร์แรก */
+export const findMainMeter = <T extends { id: string; kind: WaterSystemKind }>(systems: T[]): T | undefined =>
+  systems.find((s) => s.id === MAIN_METER_ID && isMeterKind(s.kind)) ?? systems.find((s) => isMeterKind(s.kind));
+export const sensorKeysFor = (kind: WaterSystemKind) => (isMeterKind(kind) ? METER_SENSOR_KEYS : TANK_SENSOR_KEYS);
 export const LEVEL_UNITS: LevelUnit[] = ['cm', 'm', 'mm', 'percent'];
 export const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 /** สีน้ำเริ่มต้น (น้ำเงิน) — ต้องตรงกับ DEFAULT_WATER_COLOR ใน lib/tankScene3d.ts */
@@ -30,7 +45,12 @@ export const SENSOR_DEFAULTS: Record<SensorKey, { path: string; unit: string }> 
   meterTotal: { path: 'flow_meter.volumn', unit: 'm³' },
   flowRate: { path: 'flow_meter.flow_rate', unit: 'm³/h' },
   inletValve: { path: 'controls.valve_on', unit: '' },
+  meterToday: { path: 'flow_meter.today_total', unit: 'm³' },
+  meterMonth: { path: 'flow_meter.month_total', unit: 'm³' },
 };
+
+/** ค่าตั้งต้นของเซ็นเซอร์: ถัง/บ่อ = เปิดเฉพาะระดับน้ำ ; มิเตอร์ = เปิดยอดสะสม + อัตราการไหล */
+export const defaultSensorEnabled = (kind: WaterSystemKind, key: SensorKey) => (isMeterKind(kind) ? key === 'meterTotal' || key === 'flowRate' : key === 'level');
 
 /** รูปทรงกำหนดจากชนิดระบบ: ถังน้ำ = ทรงกระบอกมีฝาปิด, บ่อเก็บน้ำ = ทรงสี่เหลี่ยม (ไม่ให้เลือกเอง) */
 export const shapeForKind = (kind: WaterSystemKind): TankShape => (kind === 'tank' ? 'cylinder' : 'rect');
@@ -47,10 +67,10 @@ export const defaultPump = (index: number, drive: PumpDrive = 'inverter'): Water
   faultPath: '',
 });
 
-/** ค่าตั้งต้น: 1 ใบ (ถัง = ทรงกระบอก, บ่อ = บ่อปูนสี่เหลี่ยม), เปิดเฉพาะเซ็นเซอร์ระดับน้ำ, ไม่มีปั๊ม */
+/** ค่าตั้งต้น: 1 ใบ (ถัง = ทรงกระบอก, บ่อ = บ่อปูนสี่เหลี่ยม), เปิดเฉพาะเซ็นเซอร์ระดับน้ำ, ไม่มีปั๊ม ; มิเตอร์ = เปิดยอดสะสม + อัตราการไหล */
 export function newSystem(kind: WaterSystemKind): WaterSystemConfig {
   const now = new Date().toISOString();
-  const off = (key: SensorKey): SensorRef => ({ enabled: false, ...SENSOR_DEFAULTS[key] });
+  const def = (key: SensorKey): SensorRef => ({ enabled: defaultSensorEnabled(kind, key), ...SENSOR_DEFAULTS[key] });
   return {
     id: '',
     name: '',
@@ -60,12 +80,13 @@ export function newSystem(kind: WaterSystemKind): WaterSystemConfig {
     topic: '',
     tanks: [defaultTank(kind, 0)],
     sensorTank: 0,
-    sensors: { level: { ...off('level'), enabled: true }, meterTotal: off('meterTotal'), flowRate: off('flowRate'), inletValve: off('inletValve') },
+    sensors: Object.fromEntries(SENSOR_KEYS.map((k) => [k, def(k)])) as Record<SensorKey, SensorRef>,
     levelUnit: 'cm',
     waterColor: DEFAULT_WATER_COLOR,
     pumps: [],
     lowPct: 20,
     highPct: 95,
+    recording: defaultRecording(),
     createdAt: now,
     updatedAt: now,
   };
@@ -145,6 +166,24 @@ export function guessLevelPath(points: ScannedPoint[]): string {
   return pick(/level_cm$/i) ?? pick(/level/i) ?? '';
 }
 
+/** เดาตำแหน่งค่าของมิเตอร์น้ำจากผลสแกน — ไม่พบคืน '' (ผู้ใช้เลือกเอง / ปล่อยว่าง = ไม่ใช้) */
+export function guessMeterPaths(points: ScannedPoint[]): Record<'meterTotal' | 'flowRate' | 'meterToday' | 'meterMonth', string> {
+  const nums = points.filter((p) => p.type === 'number');
+  const pick = (...res: RegExp[]) => {
+    for (const re of res) {
+      const hit = nums.find((p) => re.test(p.path));
+      if (hit) return hit.path;
+    }
+    return '';
+  };
+  return {
+    meterTotal: pick(/volum[e]?$/i, /totali[sz]er/i, /(^|[._])total$/i, /cumulative/i),
+    flowRate: pick(/flow_?rate$/i, /flow_?rate/i, /(^|[._])flow$/i),
+    meterToday: pick(/today/i, /daily/i),
+    meterMonth: pick(/month/i),
+  };
+}
+
 export interface PumpReading {
   /** พบข้อมูลของปั๊มที่ตำแหน่งที่ตั้งไว้หรือไม่ */
   found: boolean;
@@ -162,6 +201,8 @@ export interface SystemReading {
   meterTotal: number | null;
   flowRate: number | null;
   valveOn: boolean | null;
+  meterToday: number | null;
+  meterMonth: number | null;
   pumps: PumpReading[];
 }
 
@@ -190,6 +231,8 @@ export function readSystem(cfg: WaterSystemConfig, raw: unknown): SystemReading 
     meterTotal: s.meterTotal.enabled ? toNum(readPath(raw, s.meterTotal.path)) : null,
     flowRate: s.flowRate.enabled ? toNum(readPath(raw, s.flowRate.path)) : null,
     valveOn: s.inletValve.enabled ? toBool(readPath(raw, s.inletValve.path)) : null,
+    meterToday: s.meterToday.enabled ? toNum(readPath(raw, s.meterToday.path)) : null,
+    meterMonth: s.meterMonth.enabled ? toNum(readPath(raw, s.meterMonth.path)) : null,
     pumps: cfg.pumps.map((p) => readPump(p, raw)),
   };
 }
@@ -239,7 +282,7 @@ export function calcSystem(cfg: WaterSystemConfig, sensorCm: number): SystemCalc
   return { tanks, total: { volume_l, capacity_l, percent: capacity_l > 0 ? Math.min(100, (volume_l / capacity_l) * 100) : 0 } };
 }
 
-export const capacityM3 = (cfg: WaterSystemConfig) => cfg.tanks.reduce((a, t) => a + tankArea(t) * t.height_m, 0);
+export const capacityM3 = (cfg: WaterSystemConfig) => (isMeterKind(cfg.kind) ? 0 : cfg.tanks.reduce((a, t) => a + tankArea(t) * t.height_m, 0));
 
 /* ====================================================================== */
 /* สถานะรวม                                                                */
@@ -248,7 +291,7 @@ export type SystemStatus = 'normal' | 'low' | 'high' | 'alarm' | 'offline' | 'co
 
 export interface SystemState {
   status: SystemStatus;
-  /** ข้อมูลยังสดอยู่ (มีข้อความใหม่ภายใน STALE_MS) */
+  /** ข้อมูลยังสดอยู่ (มีข้อความใหม่ภายใน STALE_MS หรือ recording.commTimeoutSec) */
   live: boolean;
   reading: SystemReading | null;
   /** null = ปิดเซ็นเซอร์ระดับ หรือยังไม่มีค่า */
@@ -267,7 +310,9 @@ export function evaluateSystem(cfg: WaterSystemConfig, snap: { status: 'connecti
   const levelCm = reading.levelRaw !== null ? levelToCm(cfg, reading.levelRaw) : null;
   const calc = levelCm !== null ? calcSystem(cfg, levelCm) : null;
   const faultPumps = reading.pumps.filter((p) => p.fault).length;
-  const live = now - snap.at <= STALE_MS;
+  // ระบบที่ตั้ง timeout ขาดการสื่อสารเอง (เช่น อุปกรณ์ LoRa ที่ส่งทุกหลายนาที) ใช้ค่านั้นแทน STALE_MS
+  const staleMs = cfg.recording?.commTimeoutSec ? cfg.recording.commTimeoutSec * 1000 : STALE_MS;
+  const live = now - snap.at <= staleMs;
 
   let status: SystemStatus = 'normal';
   if (!live) status = 'offline';
@@ -300,7 +345,9 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
 /** topic ที่ใช้ subscribe ได้: ไม่ว่าง ไม่มีช่องว่าง ไม่มี wildcard (# +) */
 export const isValidTopic = (topic: string) => topic.length > 0 && topic.length <= 200 && !/[\s#+]/.test(topic) && !topic.startsWith('/') && !topic.endsWith('/');
 /** เบราว์เซอร์ต่อ MQTT ได้ผ่าน WebSocket เท่านั้น */
-export const isValidBrokerUrl = (url: string) => /^wss?:\/\/[^\s/]+/i.test(url);
+/** broker ที่กำหนดเองของถัง / บ่อ: MQTT แบบ TCP เท่านั้น (mqtt:// หรือ mqtts://) — backend เป็นผู้ต่อ */
+/** broker ที่กำหนดเอง: MQTT แบบ TCP (mqtt:// mqtts://) หรืออุปกรณ์ Modbus TCP (modbus://host:port) — ตรงกับ is_valid_broker_url ของ backend */
+export const isValidBrokerUrl = (url: string) => /^mqtts?:\/\/[^\s/]+/i.test(url) || parseModbusUrl(url) !== null;
 
 const posNum = (v: unknown, fallback: number) => {
   const n = Number(v);
@@ -318,7 +365,8 @@ export function normalizeSystem(input: unknown): WaterSystemConfig | null {
   const id = text(input.id).toLowerCase();
   const name = text(input.name);
   if (!ID_PATTERN.test(id) || !name) return null;
-  const kind: WaterSystemKind = input.kind === 'pond' ? 'pond' : 'tank';
+  const kind: WaterSystemKind = KINDS.includes(input.kind as WaterSystemKind) ? (input.kind as WaterSystemKind) : 'tank';
+  const meter = isMeterKind(kind);
   const base = newSystem(kind);
 
   const tanks = (Array.isArray(input.tanks) ? input.tanks : []).filter(isObj).slice(0, MAX_TANKS).map((t, i): WaterSystemTank => {
@@ -335,7 +383,7 @@ export function normalizeSystem(input: unknown): WaterSystemConfig | null {
   });
   if (tanks.length === 0) tanks.push(...base.tanks);
 
-  const pumps = (Array.isArray(input.pumps) ? input.pumps : []).filter(isObj).slice(0, MAX_PUMPS).map((p, i): WaterSystemPump => {
+  const pumps = (Array.isArray(input.pumps) && !meter ? input.pumps : []).filter(isObj).slice(0, MAX_PUMPS).map((p, i): WaterSystemPump => {
     const drive: PumpDrive = p.drive === 'magnetic' ? 'magnetic' : 'inverter';
     const d = defaultPump(i, drive);
     return { name: text(p.name) || d.name, drive, path: text(p.path) || d.path, faultPath: text(p.faultPath) };
@@ -344,7 +392,9 @@ export function normalizeSystem(input: unknown): WaterSystemConfig | null {
   const rawSensors = isObj(input.sensors) ? input.sensors : {};
   const sensor = (key: SensorKey): SensorRef => {
     const s = isObj(rawSensors[key]) ? (rawSensors[key] as Obj) : {};
-    return { enabled: typeof s.enabled === 'boolean' ? s.enabled : base.sensors[key].enabled, path: text(s.path) || SENSOR_DEFAULTS[key].path, unit: typeof s.unit === 'string' ? s.unit.trim() : SENSOR_DEFAULTS[key].unit };
+    // มิเตอร์น้ำไม่มีระดับน้ำ / วาล์ว → ปิดเสมอ
+    const lockedOff = meter && !METER_SENSOR_KEYS.includes(key);
+    return { enabled: lockedOff ? false : typeof s.enabled === 'boolean' ? s.enabled : base.sensors[key].enabled, path: text(s.path) || SENSOR_DEFAULTS[key].path, unit: typeof s.unit === 'string' ? s.unit.trim() : SENSOR_DEFAULTS[key].unit };
   };
 
   const b = isObj(input.broker) ? input.broker : null;
@@ -362,12 +412,13 @@ export function normalizeSystem(input: unknown): WaterSystemConfig | null {
     topic: text(input.topic),
     tanks,
     sensorTank: sensorTank >= 0 && sensorTank < tanks.length ? sensorTank : 0,
-    sensors: { level: sensor('level'), meterTotal: sensor('meterTotal'), flowRate: sensor('flowRate'), inletValve: sensor('inletValve') },
+    sensors: Object.fromEntries(SENSOR_KEYS.map((k) => [k, sensor(k)])) as Record<SensorKey, SensorRef>,
     levelUnit: LEVEL_UNITS.includes(input.levelUnit as LevelUnit) ? (input.levelUnit as LevelUnit) : 'cm',
     waterColor: isValidColor(input.waterColor) ? input.waterColor.toLowerCase() : DEFAULT_WATER_COLOR,
     pumps,
     lowPct: lowPct < highPct ? lowPct : base.lowPct,
     highPct: lowPct < highPct ? highPct : base.highPct,
+    recording: normalizeRecording(input.recording),
     createdAt: text(input.createdAt) || base.createdAt,
     updatedAt: text(input.updatedAt) || base.updatedAt,
   };
@@ -383,10 +434,14 @@ export function validateSystem(cfg: WaterSystemConfig): SystemErrors {
   if (cfg.broker && !isValidBrokerUrl(cfg.broker.url)) errors.broker = 'broker_invalid';
   if (!cfg.topic) errors.topic = 'topic_required';
   else if (!isValidTopic(cfg.topic)) errors.topic = 'topic_invalid';
-  if (cfg.tanks.length < 1 || cfg.tanks.length > MAX_TANKS) errors.tanks = 'tanks_count';
+  // มิเตอร์น้ำไม่มีถัง/บ่อ (ข้อมูลถังที่ติดมาไม่ใช้ จึงไม่ตรวจ)
+  if (isMeterKind(cfg.kind)) {
+    /* ไม่ตรวจ */
+  } else if (cfg.tanks.length < 1 || cfg.tanks.length > MAX_TANKS) errors.tanks = 'tanks_count';
   else if (cfg.tanks.some((t) => !(t.height_m > 0) || !(tankArea(t) > 0) || !Number.isFinite(t.offset_cm) || !t.name.trim())) errors.tanks = 'tanks_invalid';
   // เซ็นเซอร์ที่เปิดใช้ต้องระบุตำแหน่งของข้อมูล
   if (SENSOR_KEYS.some((k) => cfg.sensors[k].enabled && !isValidPath(cfg.sensors[k].path))) errors.sensors = 'sensor_path_required';
+  else if (isMeterKind(cfg.kind) && !METER_SENSOR_KEYS.some((k) => cfg.sensors[k].enabled)) errors.sensors = 'meter_sensor_required';
   if (cfg.pumps.length > MAX_PUMPS || cfg.pumps.some((p) => !p.name.trim())) errors.pumps = 'pump_name_required';
   else if (cfg.pumps.some((p) => !isValidPath(p.path) || (p.faultPath !== '' && !isValidPath(p.faultPath)))) errors.pumps = 'pump_path_required';
   if (!(cfg.lowPct >= 0 && cfg.highPct <= 100 && cfg.lowPct < cfg.highPct)) errors.limits = 'limits_invalid';

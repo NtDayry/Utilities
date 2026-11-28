@@ -1,37 +1,10 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { api, API_URL } from '@/api';
 import Login from '@/pages/auth/LoginPage';
 import Register from '@/pages/auth/RegisterPage';
-import Logout from '@/pages/auth/LogoutPage';
 import NotFound from '@/pages/other/NotFoundPage';
-import UserProfiles from '@/pages/account/UserProfilePage';
-import AuditLogsPage from '@/pages/system/AuditLogsPage';
-import Home from '@/pages/purified-water/PurifiedWaterDashboardPage';
-import SystemMonitorPage from '@/pages/system/SystemMonitorPage';
-import SettingsPage from '@/pages/system/SettingsPage';
-import SettingsDevicesPage from '@/pages/purified-water/PurifiedWaterSettingsPage';
-import UsersManagementPage from '@/pages/system/UsersManagementPage';
-import Support from '@/pages/other/SupportPage';
-import AppLayout from './layout/AppLayout';
-import Reports from '@/pages/purified-water/PurifiedWaterReportsPage';
-import AlarmReportsPage from '@/pages/purified-water/PurifiedWaterAlarmsPage';
-import BackupRestorePage from '@/pages/system/BackupRestorePage';
-import WaterSupplyDashboard from '@/pages/water-supply/WaterSupplyDashboardPage';
-import WaterSupplyReports from '@/pages/water-supply/WaterSupplyReportsPage';
-import WaterSupplyDetails from '@/pages/water-supply/PumpStationPage';
-import WaterTankDetail from '@/pages/water-supply/WaterTankDetailPage';
-import WaterSupplyControl from '@/pages/water-supply/WaterSupplyControlPage';
-import ElectricalPointDetail from '@/pages/electrical/ElectricalPointDetailPage';
-import ElectricalDashboard from '@/pages/electrical/ElectricalDashboardPage';
-import ElectricalReports from '@/pages/electrical/ElectricalReportsPage';
-import WastewaterDashboard from '@/pages/wastewater/WastewaterDashboardPage';
-import WastewaterUnitDetail from '@/pages/wastewater/WastewaterUnitDetailPage';
-import WastewaterReports from '@/pages/wastewater/WastewaterReportsPage';
-import FactoryLayoutPage from '@/pages/factory-layout/FactoryLayoutPage';
-import FactoryLayoutSettingsPage from '@/pages/factory-layout/FactoryLayoutSettingsPage';
-import WaterSystemPage from '@/pages/water-supply/WaterSystemPage';
-import { UtilityAlarmReportPage, UtilityAlarmSettingsPage } from '@/pages/utility-alarms/UtilityAlarmPages';
+import RouteFallback from '@/components/common/loading/RouteFallback';
 
 import { ScrollToTop } from '@/components/common/navigation/ScrollToTop';
 import { URL } from './api';
@@ -39,7 +12,54 @@ import { useAuthStore } from '@/store/auth';
 
 import { PermissionConfig, setServerPermissions } from './config/permission.config';
 import { PermissionGuard } from '@/hooks/usePermission';
-import { syncSharedSettings } from '@/lib/sharedSettings';
+import { isServerUnavailable } from '@/lib/connectionHealth';
+// โหลดเมื่อ login แล้วเท่านั้น (ไม่ต้องอยู่ในไฟล์หลักของหน้า Login)
+const syncSharedSettings = () => import('@/lib/sharedSettings').then((m) => m.syncSharedSettings());
+
+// หน้าอื่นทั้งหมดโหลดแบบ lazy (แยกไฟล์) → หน้า Login/Register ไม่ต้องโหลดโค้ดทั้งระบบ (three.js, charts ฯลฯ)
+const Logout = lazy(() => import('@/pages/auth/LogoutPage'));
+const UserProfiles = lazy(() => import('@/pages/account/UserProfilePage'));
+const AuditLogsPage = lazy(() => import('@/pages/system/AuditLogsPage'));
+const Home = lazy(() => import('@/pages/purified-water/PurifiedWaterDashboardPage'));
+const SystemMonitorPage = lazy(() => import('@/pages/system/SystemMonitorPage'));
+const SettingsPage = lazy(() => import('@/pages/system/SettingsPage'));
+const SettingsDevicesPage = lazy(() => import('@/pages/purified-water/PurifiedWaterSettingsPage'));
+const UsersManagementPage = lazy(() => import('@/pages/system/UsersManagementPage'));
+const Support = lazy(() => import('@/pages/other/SupportPage'));
+const AppLayout = lazy(() => import('./layout/AppLayout'));
+const Reports = lazy(() => import('@/pages/purified-water/PurifiedWaterReportsPage'));
+const AlarmReportsPage = lazy(() => import('@/pages/purified-water/PurifiedWaterAlarmsPage'));
+const BackupRestorePage = lazy(() => import('@/pages/system/BackupRestorePage'));
+const WaterSupplyDashboard = lazy(() => import('@/pages/water-supply/WaterSupplyDashboardPage'));
+const WaterSupplyReports = lazy(() => import('@/pages/water-supply/WaterSupplyReportsPage'));
+const WaterSupplyDetails = lazy(() => import('@/pages/water-supply/PumpStationPage'));
+const WaterTankDetail = lazy(() => import('@/pages/water-supply/WaterTankDetailPage'));
+const WaterSupplyControl = lazy(() => import('@/pages/water-supply/WaterSupplyControlPage'));
+const ElectricalPointDetail = lazy(() => import('@/pages/electrical/ElectricalPointDetailPage'));
+const ElectricalDashboard = lazy(() => import('@/pages/electrical/ElectricalDashboardPage'));
+const ElectricalReports = lazy(() => import('@/pages/electrical/ElectricalReportsPage'));
+const WastewaterDashboard = lazy(() => import('@/pages/wastewater/WastewaterDashboardPage'));
+const WastewaterUnitDetail = lazy(() => import('@/pages/wastewater/WastewaterUnitDetailPage'));
+const WastewaterReports = lazy(() => import('@/pages/wastewater/WastewaterReportsPage'));
+const ElectricalMqttPage = lazy(() => import('@/pages/electrical/ElectricalMqttPage'));
+const WaterSupplyMqttPage = lazy(() => import('@/pages/water-supply/WaterSupplyMqttPage'));
+const WastewaterMqttPage = lazy(() => import('@/pages/wastewater/WastewaterMqttPage'));
+const FactoryLayoutPage = lazy(() => import('@/pages/factory-layout/FactoryLayoutPage'));
+const FactoryLayoutSettingsPage = lazy(() => import('@/pages/factory-layout/FactoryLayoutSettingsPage'));
+const WaterSystemPage = lazy(() => import('@/pages/water-supply/WaterSystemPage'));
+const WaterSystemSettingsPage = lazy(() => import('@/pages/water-supply/WaterSystemSettingsPage'));
+const UtilityAlarmReportPage = lazy(() => import('@/pages/utility-alarms/UtilityAlarmPages').then((m) => ({ default: m.UtilityAlarmReportPage })));
+const UtilityAlarmSettingsPage = lazy(() => import('@/pages/utility-alarms/UtilityAlarmPages').then((m) => ({ default: m.UtilityAlarmSettingsPage })));
+const BoilerDashboardPage = lazy(() => import('@/pages/boiler/BoilerDashboardPage'));
+const BoilerUnitDetailPage = lazy(() => import('@/pages/boiler/BoilerUnitDetailPage'));
+const BoilerReportsPage = lazy(() => import('@/pages/boiler/BoilerReportsPage'));
+const BoilerMqttPage = lazy(() => import('@/pages/boiler/BoilerMqttPage'));
+const SolarDashboardPage = lazy(() => import('@/pages/solar/SolarDashboardPage'));
+const SolarUnitDetailPage = lazy(() => import('@/pages/solar/SolarUnitDetailPage'));
+const SolarMonitoringPage = lazy(() => import('@/pages/solar/SolarMonitoringPage'));
+const SolarReportsPage = lazy(() => import('@/pages/solar/SolarReportsPage'));
+const SolarMqttPage = lazy(() => import('@/pages/solar/SolarMqttPage'));
+
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -83,8 +103,10 @@ export default function App() {
           // session ยืนยันแล้ว → โหลดการตั้งค่าส่วนกลางจาก backend
           void syncSharedSettings();
         }
-      } catch {
-        useAuthStore.getState().logout();
+      } catch (err) {
+        // เซิร์ฟเวอร์ยังไม่พร้อม (ไม่ใช่ session หมดอายุ) → คง session ไว้ คำขอถัดไปลองใหม่เอง
+        // (401 ถูก logout ใน interceptor แล้ว)
+        if (!isServerUnavailable(err)) useAuthStore.getState().logout();
       }
 
       // After refresh attempt, load server permission registry once (do not race with refresh)
@@ -111,6 +133,7 @@ export default function App() {
     <>
       <Router>
         <ScrollToTop />
+        <Suspense fallback={<RouteFallback fullScreen />}>
         <Routes>
           {/* Dashboard Layout */}
           <Route
@@ -131,7 +154,7 @@ export default function App() {
             <Route
               path={URL.PURIFIED_WATER_DASHBOARD}
               element={
-                <PermissionGuard permissionKeys={PermissionConfig.Routes.dashboard}>
+                <PermissionGuard permissionKeys={PermissionConfig.Routes.pw_dashboard}>
                   <Home />
                 </PermissionGuard>
               }
@@ -167,41 +190,63 @@ export default function App() {
 
             {/* ลิงก์เก่าของแผนผังโรงงาน -> หน้า Home */}
             <Route path={URL.FACTORY_LAYOUT} element={<Navigate to={URL.HOME} replace />} />
-            {/* ตั้งค่าเซ็นเซอร์บนแผนผัง (เฉพาะ admin — ตรวจสิทธิ์ในหน้า) */}
-            <Route path={URL.FACTORY_LAYOUT_SETTINGS} element={<FactoryLayoutSettingsPage />} />
+            {/* ตั้งค่าเซ็นเซอร์บนแผนผัง (สิทธิ์ factory_layout:settings) */}
+            <Route path={URL.FACTORY_LAYOUT_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.factory_layout_settings}><FactoryLayoutSettingsPage /></PermissionGuard>} />
 
             {/* Water Supply System */}
             <Route path={URL.WATER_SUPPLY} element={<Navigate to={URL.WATER_SUPPLY_DASHBOARD} replace />} />
-            <Route path={URL.WATER_SUPPLY_DASHBOARD} element={<WaterSupplyDashboard />} />
+            <Route path={URL.WATER_SUPPLY_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_view}><WaterSupplyDashboard /></PermissionGuard>} />
             {/* บ่อประปา + ปั๊ม (MQTT): path คงที่ /water-supply/tanks/pump มีลำดับก่อน :tankKey */}
-            <Route path={URL.WATER_SUPPLY_DETAILS} element={<WaterSupplyDetails />} />
+            <Route path={URL.WATER_SUPPLY_DETAILS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_view}><WaterSupplyDetails /></PermissionGuard>} />
             <Route path={URL.WATER_SUPPLY_DETAILS_LEGACY} element={<Navigate to={URL.WATER_SUPPLY_DETAILS} replace />} />
-            <Route path={URL.WATER_TANK_DETAIL_ROUTE} element={<WaterTankDetail />} />
+            <Route path={URL.WATER_TANK_DETAIL_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_view}><WaterTankDetail /></PermissionGuard>} />
             {/* ระบบน้ำที่เพิ่มจากหน้าภาพรวมระบบน้ำ — แสดงผลตามที่ตั้งค่า */}
-            <Route path={URL.WATER_SYSTEM_ROUTE} element={<WaterSystemPage />} />
-            {/* ควบคุม/ตั้งค่าปั๊มผ่าน MQTT — ตรวจสิทธิ์ admin ในหน้า */}
-            <Route path={URL.WATER_SUPPLY_SETTINGS} element={<WaterSupplyControl />} />
-            <Route path={URL.WATER_SUPPLY_MQTT} element={<Navigate to={URL.WATER_SUPPLY_SETTINGS} replace />} />
-            {/* การแจ้งเตือนระบบประปา: รายงาน + ตั้งค่าเกณฑ์แจ้งเตือนเซนเซอร์ (MOCKUP) */}
-            <Route path={URL.WATER_SUPPLY_ALARMS} element={<UtilityAlarmReportPage system="water" />} />
-            <Route path={URL.WATER_SUPPLY_ALARM_SETTINGS} element={<UtilityAlarmSettingsPage system="water" />} />
+            <Route path={URL.WATER_SYSTEM_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_view}><WaterSystemPage /></PermissionGuard>} />
+            <Route path={URL.WATER_SYSTEM_SETTINGS_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_settings}><WaterSystemSettingsPage /></PermissionGuard>} />
+            {/* ควบคุม/ตั้งค่าปั๊มผ่าน MQTT (สิทธิ์ water:control) */}
+            <Route path={URL.WATER_SUPPLY_SETTINGS} element={<PermissionGuard permissionKeys={[...PermissionConfig.Routes.water_control, ...PermissionConfig.Routes.water_settings]}><WaterSupplyControl /></PermissionGuard>} />
+            <Route path={URL.WATER_SUPPLY_MQTT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_settings}><WaterSupplyMqttPage /></PermissionGuard>} />
+            {/* การแจ้งเตือนระบบประปา: รายงาน + ตั้งค่าเกณฑ์แจ้งเตือนเซนเซอร์ */}
+            <Route path={URL.WATER_SUPPLY_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_alarms}><UtilityAlarmReportPage system="water" /></PermissionGuard>} />
+            <Route path={URL.WATER_SUPPLY_ALARM_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_alarm_settings}><UtilityAlarmSettingsPage system="water" /></PermissionGuard>} />
 
             {/* Electrical: รายละเอียดจุดวัดไฟฟ้า (เข้าจากปุ่มบนแผนผังโรงงาน) */}
-            <Route path={URL.ELECTRICAL_POINT_ROUTE} element={<ElectricalPointDetail />} />
-            <Route path={URL.ELECTRICAL_DASHBOARD} element={<ElectricalDashboard />} />
-            <Route path={URL.ELECTRICAL_REPORTS} element={<ElectricalReports />} />
-            <Route path={URL.ELECTRICAL_ALARMS} element={<UtilityAlarmReportPage system="electrical" />} />
-            <Route path={URL.ELECTRICAL_SETTINGS} element={<UtilityAlarmSettingsPage system="electrical" />} />
+            <Route path={URL.ELECTRICAL_POINT_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_view}><ElectricalPointDetail /></PermissionGuard>} />
+            <Route path={URL.ELECTRICAL_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_view}><ElectricalDashboard /></PermissionGuard>} />
+            <Route path={URL.ELECTRICAL_REPORTS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_reports}><ElectricalReports /></PermissionGuard>} />
+            <Route path={URL.ELECTRICAL_MQTT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_settings}><ElectricalMqttPage /></PermissionGuard>} />
+            <Route path={URL.ELECTRICAL_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_alarms}><UtilityAlarmReportPage system="electrical" /></PermissionGuard>} />
+            <Route path={URL.ELECTRICAL_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_alarm_settings}><UtilityAlarmSettingsPage system="electrical" /></PermissionGuard>} />
             <Route path="/electricity" element={<Navigate to={URL.ELECTRICAL_DASHBOARD} replace />} />
 
-            {/* Wastewater (MOCKUP) */}
-            <Route path={URL.WASTEWATER_DASHBOARD} element={<WastewaterDashboard />} />
-            <Route path={URL.WASTEWATER_UNIT_ROUTE} element={<WastewaterUnitDetail />} />
-            <Route path={URL.WASTEWATER_REPORTS} element={<WastewaterReports />} />
-            <Route path={URL.WASTEWATER_ALARMS} element={<UtilityAlarmReportPage system="wastewater" />} />
-            <Route path={URL.WASTEWATER_SETTINGS} element={<UtilityAlarmSettingsPage system="wastewater" />} />
+            {/* Wastewater */}
+            <Route path={URL.WASTEWATER_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_view}><WastewaterDashboard /></PermissionGuard>} />
+            <Route path={URL.WASTEWATER_UNIT_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_view}><WastewaterUnitDetail /></PermissionGuard>} />
+            <Route path={URL.WASTEWATER_REPORTS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_reports}><WastewaterReports /></PermissionGuard>} />
+            <Route path={URL.WASTEWATER_MQTT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_settings}><WastewaterMqttPage /></PermissionGuard>} />
+            <Route path={URL.WASTEWATER_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_alarms}><UtilityAlarmReportPage system="wastewater" /></PermissionGuard>} />
+            <Route path={URL.WASTEWATER_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_alarm_settings}><UtilityAlarmSettingsPage system="wastewater" /></PermissionGuard>} />
             <Route path="/wastewater" element={<Navigate to={URL.WASTEWATER_DASHBOARD} replace />} />
-            <Route path={URL.WATER_SUPPLY_REPORTS} element={<WaterSupplyReports />} />
+
+            {/* Boiler / น้ำมันดีเซล */}
+            <Route path={URL.BOILER_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.boiler_view}><BoilerDashboardPage /></PermissionGuard>} />
+            <Route path={URL.BOILER_UNIT_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.boiler_view}><BoilerUnitDetailPage /></PermissionGuard>} />
+            <Route path={URL.BOILER_REPORTS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.boiler_reports}><BoilerReportsPage /></PermissionGuard>} />
+            <Route path={URL.BOILER_MQTT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.boiler_settings}><BoilerMqttPage /></PermissionGuard>} />
+            <Route path={URL.BOILER_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.boiler_alarms}><UtilityAlarmReportPage system="boiler" /></PermissionGuard>} />
+            <Route path={URL.BOILER_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.boiler_alarm_settings}><UtilityAlarmSettingsPage system="boiler" /></PermissionGuard>} />
+            <Route path="/boiler" element={<Navigate to={URL.BOILER_DASHBOARD} replace />} />
+
+            {/* โซลาร์เซลล์ */}
+            <Route path={URL.SOLAR_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_view}><SolarDashboardPage /></PermissionGuard>} />
+            <Route path={URL.SOLAR_UNIT_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_view}><SolarUnitDetailPage /></PermissionGuard>} />
+            <Route path={URL.SOLAR_UNIT_MONITORING_ROUTE} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_view}><SolarMonitoringPage /></PermissionGuard>} />
+            <Route path={URL.SOLAR_REPORTS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_reports}><SolarReportsPage /></PermissionGuard>} />
+            <Route path={URL.SOLAR_MQTT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_settings}><SolarMqttPage /></PermissionGuard>} />
+            <Route path={URL.SOLAR_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_alarms}><UtilityAlarmReportPage system="solar" /></PermissionGuard>} />
+            <Route path={URL.SOLAR_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.solar_alarm_settings}><UtilityAlarmSettingsPage system="solar" /></PermissionGuard>} />
+            <Route path="/solar" element={<Navigate to={URL.SOLAR_DASHBOARD} replace />} />
+            <Route path={URL.WATER_SUPPLY_REPORTS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.water_reports}><WaterSupplyReports /></PermissionGuard>} />
 
             <Route path={URL.SYSTEM_MONITOR} element={
               <PermissionGuard permissionKeys={PermissionConfig.Routes.system_monitor}>
@@ -254,6 +299,7 @@ export default function App() {
           <Route path={URL.SUPPORT} element={<Support />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </Router>
     </>
   );

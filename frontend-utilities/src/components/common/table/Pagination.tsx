@@ -33,7 +33,7 @@ export default function Pagination<T>({
         <button
           onClick={() => setCurrentPage(Math.max(currentPage - 1, 1))}
           disabled={currentPage === 1}
-          className="px-2 py-1 border dark:border-gray-800 dark:text-white/[0.3] rounded-md text-sm disabled:opacity-50"
+          className="px-2 py-1 border dark:border-gray-700 dark:text-white/[0.3] rounded-md text-sm disabled:opacity-50"
         >
           &lt;
         </button>
@@ -47,7 +47,7 @@ export default function Pagination<T>({
             <button
               key={page}
               onClick={() => setCurrentPage(page as number)}
-              className={`px-3 py-1 border dark:border-gray-800 dark:text-white/[0.8] rounded-md text-sm ${page === currentPage ? 'bg-blue-500 text-white' : 'text-gray-700'}`}
+              className={`px-3 py-1 border dark:border-gray-700 dark:text-white/[0.8] rounded-md text-sm ${page === currentPage ? 'bg-blue-500 text-white' : 'text-gray-700'}`}
             >
               {page}
             </button>
@@ -57,7 +57,7 @@ export default function Pagination<T>({
         <button
           onClick={() => setCurrentPage(Math.min(currentPage + 1, totalPages))}
           disabled={currentPage === totalPages}
-          className="px-2 py-1 border dark:border-gray-800 dark:text-white/[0.3] rounded-md text-sm disabled:opacity-50"
+          className="px-2 py-1 border dark:border-gray-700 dark:text-white/[0.3] rounded-md text-sm disabled:opacity-50"
         >
           &gt;
         </button>

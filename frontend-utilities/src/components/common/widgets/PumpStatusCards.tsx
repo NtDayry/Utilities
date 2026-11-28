@@ -50,7 +50,7 @@ export function Shell({ tone, icon, title, sub, badge, children, darkSurface }: 
         </div>
         {badge}
       </div>
-      <div className="mt-3.5 space-y-1.5 border-t border-gray-100 pt-3 dark:border-gray-800/80">{children}</div>
+      <div className="mt-3.5 space-y-1.5 border-t border-gray-100 pt-3 dark:border-gray-700/80">{children}</div>
     </div>
   );
 }

@@ -43,6 +43,67 @@ CREATE TABLE IF NOT EXISTS water_supply.readings (
     value      DOUBLE PRECISION NOT NULL
 );
 
+-- จุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสีย (config = PointConfig ของ frontend, app/utilities/points/model.py)
+CREATE TABLE IF NOT EXISTS electrical.el_points (
+    id          TEXT PRIMARY KEY,
+    config      JSONB NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by  TEXT
+);
+CREATE TABLE IF NOT EXISTS wastewater.ww_points (
+    id          TEXT PRIMARY KEY,
+    config      JSONB NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by  TEXT
+);
+-- ค่าที่อ่านตาม path ของแต่ละจุด (system_id = id ของจุด) → hypertable
+CREATE TABLE IF NOT EXISTS electrical.el_readings (
+    time       TIMESTAMPTZ NOT NULL,
+    system_id  TEXT NOT NULL,
+    metric     TEXT NOT NULL,
+    value      DOUBLE PRECISION NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wastewater.ww_readings (
+    time       TIMESTAMPTZ NOT NULL,
+    system_id  TEXT NOT NULL,
+    metric     TEXT NOT NULL,
+    value      DOUBLE PRECISION NOT NULL
+);
+
+-- ระบบ Boiler / น้ำมันดีเซล และโซลาร์เซลล์ (โครงสร้างเดียวกับหน่วยบำบัดน้ำเสีย)
+CREATE TABLE IF NOT EXISTS boiler.bo_points (
+    id          TEXT PRIMARY KEY,
+    config      JSONB NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by  TEXT
+);
+CREATE TABLE IF NOT EXISTS boiler.bo_readings (
+    time       TIMESTAMPTZ NOT NULL,
+    system_id  TEXT NOT NULL,
+    metric     TEXT NOT NULL,
+    value      DOUBLE PRECISION NOT NULL
+);
+CREATE TABLE IF NOT EXISTS solar.so_points (
+    id          TEXT PRIMARY KEY,
+    config      JSONB NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by  TEXT
+);
+CREATE TABLE IF NOT EXISTS solar.so_readings (
+    time       TIMESTAMPTZ NOT NULL,
+    system_id  TEXT NOT NULL,
+    metric     TEXT NOT NULL,
+    value      DOUBLE PRECISION NOT NULL
+);
+
 -- ข้อความ MQTT ทั้งก้อน (สุ่มเก็บ) → hypertable
 CREATE TABLE IF NOT EXISTS core.mqtt_messages (
     time     TIMESTAMPTZ NOT NULL,
@@ -52,7 +113,7 @@ CREATE TABLE IF NOT EXISTS core.mqtt_messages (
 );
 CREATE INDEX IF NOT EXISTS mqtt_messages_topic_time_idx ON core.mqtt_messages (topic, time DESC);
 
--- ตั้งค่าการแจ้งเตือนของแต่ละกลุ่มระบบ (water / electrical / wastewater): rules, targets
+-- ตั้งค่าการแจ้งเตือนของแต่ละกลุ่มระบบ (water / electrical / wastewater / boiler / solar): rules, targets
 CREATE TABLE IF NOT EXISTS core.alarm_settings (
     system      TEXT NOT NULL,
     kind        TEXT NOT NULL,
@@ -99,43 +160,60 @@ CREATE INDEX IF NOT EXISTS alarm_events_active_idx ON core.alarm_events (system)
 """
 
 
-def _timescale_sql() -> list[str]:
+# ตารางค่าที่อ่าน (schema, ตาราง) — continuous aggregate ชื่อ <ตาราง>_1m / <ตาราง>_1h อยู่ใน schema เดียวกัน
+READINGS_TABLES: list[tuple[str, str]] = [
+    ("water_supply", "readings"),
+    ("electrical", "el_readings"),
+    ("wastewater", "ww_readings"),
+    ("boiler", "bo_readings"),
+    ("solar", "so_readings"),
+]
+
+
+def _readings_sql(schema: str, table: str) -> list[str]:
     s = settings
-    sql = [
-        "SELECT create_hypertable('water_supply.readings', 'time', chunk_time_interval => INTERVAL '1 day', if_not_exists => TRUE, migrate_data => TRUE)",
-        "SELECT create_hypertable('core.mqtt_messages', 'time', chunk_time_interval => INTERVAL '1 day', if_not_exists => TRUE, migrate_data => TRUE)",
-        """ALTER TABLE water_supply.readings SET (timescaledb.compress,
+    rel = f"{schema}.{table}"
+    return [
+        f"SELECT create_hypertable('{rel}', 'time', chunk_time_interval => INTERVAL '1 day', if_not_exists => TRUE, migrate_data => TRUE)",
+        f"""ALTER TABLE {rel} SET (timescaledb.compress,
             timescaledb.compress_segmentby = 'system_id, metric', timescaledb.compress_orderby = 'time DESC')""",
-        """ALTER TABLE core.mqtt_messages SET (timescaledb.compress,
-            timescaledb.compress_segmentby = 'topic', timescaledb.compress_orderby = 'time DESC')""",
-        f"SELECT add_compression_policy('water_supply.readings', INTERVAL '{int(s.COMPRESS_AFTER_DAYS)} days', if_not_exists => TRUE)",
-        f"SELECT add_compression_policy('core.mqtt_messages', INTERVAL '{int(s.COMPRESS_AFTER_DAYS)} days', if_not_exists => TRUE)",
+        f"SELECT add_compression_policy('{rel}', INTERVAL '{int(s.COMPRESS_AFTER_DAYS)} days', if_not_exists => TRUE)",
         # ข้อมูลรวมรายนาที (min/avg/max/count) — materialized_only = false: รวมข้อมูลล่าสุดที่ยังไม่ได้ refresh ด้วย
-        """CREATE MATERIALIZED VIEW IF NOT EXISTS water_supply.readings_1m
+        f"""CREATE MATERIALIZED VIEW IF NOT EXISTS {rel}_1m
             WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
             SELECT time_bucket(INTERVAL '1 minute', time) AS bucket, system_id, metric,
                    avg(value) AS avg, min(value) AS min, max(value) AS max, count(*) AS cnt
-            FROM water_supply.readings GROUP BY bucket, system_id, metric WITH NO DATA""",
-        """SELECT add_continuous_aggregate_policy('water_supply.readings_1m',
+            FROM {rel} GROUP BY bucket, system_id, metric WITH NO DATA""",
+        f"""SELECT add_continuous_aggregate_policy('{rel}_1m',
             start_offset => INTERVAL '2 hours', end_offset => INTERVAL '1 minute',
             schedule_interval => INTERVAL '1 minute', if_not_exists => TRUE)""",
         # รายชั่วโมง สร้างต่อจากรายนาที (hierarchical continuous aggregate)
-        """CREATE MATERIALIZED VIEW IF NOT EXISTS water_supply.readings_1h
+        f"""CREATE MATERIALIZED VIEW IF NOT EXISTS {rel}_1h
             WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
             SELECT time_bucket(INTERVAL '1 hour', bucket) AS bucket, system_id, metric,
                    sum(avg * cnt) / NULLIF(sum(cnt), 0) AS avg, min(min) AS min, max(max) AS max, sum(cnt) AS cnt
-            FROM water_supply.readings_1m GROUP BY 1, system_id, metric WITH NO DATA""",
-        """SELECT add_continuous_aggregate_policy('water_supply.readings_1h',
+            FROM {rel}_1m GROUP BY 1, system_id, metric WITH NO DATA""",
+        f"""SELECT add_continuous_aggregate_policy('{rel}_1h',
             start_offset => INTERVAL '3 days', end_offset => INTERVAL '1 hour',
             schedule_interval => INTERVAL '30 minutes', if_not_exists => TRUE)""",
     ]
+
+
+def _timescale_sql() -> list[str]:
+    s = settings
+    sql = [
+        "SELECT create_hypertable('core.mqtt_messages', 'time', chunk_time_interval => INTERVAL '1 day', if_not_exists => TRUE, migrate_data => TRUE)",
+        """ALTER TABLE core.mqtt_messages SET (timescaledb.compress,
+            timescaledb.compress_segmentby = 'topic', timescaledb.compress_orderby = 'time DESC')""",
+        f"SELECT add_compression_policy('core.mqtt_messages', INTERVAL '{int(s.COMPRESS_AFTER_DAYS)} days', if_not_exists => TRUE)",
+    ]
+    retention: list[tuple[str, int]] = [("core.mqtt_messages", s.MESSAGE_RETENTION_DAYS)]
+    for schema, table in READINGS_TABLES:
+        sql += _readings_sql(schema, table)
+        rel = f"{schema}.{table}"
+        retention += [(rel, s.RAW_RETENTION_DAYS), (f"{rel}_1m", s.AGG_1M_RETENTION_DAYS), (f"{rel}_1h", s.AGG_1H_RETENTION_DAYS)]
     # นโยบายการลบข้อมูลเก่า: ลบของเดิมแล้วตั้งใหม่ทุกครั้ง เพื่อให้ค่าใน .env ที่เปลี่ยนมีผล
-    for rel, days in (
-        ("water_supply.readings", s.RAW_RETENTION_DAYS),
-        ("core.mqtt_messages", s.MESSAGE_RETENTION_DAYS),
-        ("water_supply.readings_1m", s.AGG_1M_RETENTION_DAYS),
-        ("water_supply.readings_1h", s.AGG_1H_RETENTION_DAYS),
-    ):
+    for rel, days in retention:
         sql.append(f"SELECT remove_retention_policy('{rel}', if_exists => TRUE)")
         if int(days) > 0:
             sql.append(f"SELECT add_retention_policy('{rel}', INTERVAL '{int(days)} days', if_not_exists => TRUE)")
@@ -159,11 +237,14 @@ async def init_db() -> None:
         # unique index ของ readings (กันข้อมูลซ้ำตอน restore) — ต้องสร้างก่อนเปิด compression
         # ฐานข้อมูลที่เปิด compression ไปแล้วจะเพิ่ม index ไม่ได้: แจ้งเตือนแล้วทำงานต่อ
         # (เช็คก่อน: TimescaleDB ปฏิเสธ CREATE INDEX บนตารางที่บีบอัดแล้วแม้จะมี IF NOT EXISTS)
-        if not await conn.fetchval("SELECT to_regclass('water_supply.readings_sys_metric_time_uidx') IS NOT NULL"):
+        for schema, table in READINGS_TABLES:
+            idx = f"{table}_sys_metric_time_uidx"
+            if await conn.fetchval(f"SELECT to_regclass('{schema}.{idx}') IS NOT NULL"):
+                continue
             try:
-                await conn.execute("CREATE UNIQUE INDEX readings_sys_metric_time_uidx ON water_supply.readings (system_id, metric, time DESC)")
+                await conn.execute(f"CREATE UNIQUE INDEX {idx} ON {schema}.{table} (system_id, metric, time DESC)")
             except asyncpg.PostgresError as exc:
-                log.warning("cannot create unique index on readings (%s) — restore may duplicate readings rows", exc)
+                log.warning("cannot create unique index on %s (%s) — restore may duplicate rows", table, exc)
         timescale_enabled = bool(await conn.fetchval("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'timescaledb')"))
         if timescale_enabled:
             for stmt in _timescale_sql():

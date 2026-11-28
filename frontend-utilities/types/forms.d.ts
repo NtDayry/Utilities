@@ -6,6 +6,8 @@ import { UserRole, UserStatus } from './user';
 export interface LoginForm {
   username: string;
   password: string;
+  /** checkbox "จดจำการเข้าสู่ระบบ" (keep_logged_in) */
+  remember_me?: boolean;
 }
 
 // =========================

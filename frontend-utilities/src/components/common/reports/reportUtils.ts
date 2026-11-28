@@ -18,33 +18,14 @@ export const sensorStore = {
 };
 
 // ==========================
-// Default Sensor Colors
+// Sensor Color
 // ==========================
-export const DEFAULT_SENSOR_COLORS: Record<string, string> = {
-  water_meter: '#2b4aff',
-  flow_rate: '#6366f1',
-  ro1_conduct: '#f59e0b',
-  ro2_conduct: '#f59e0b',
-  edi_conduct: '#f59e0b',
-  ro1_temp: '#ef4444',
-  ro2_temp: '#ef4444',
-  edi_temp: '#ef4444',
-  toc: '#8b5cf6',
-  dis_loop_conduct: '#f59e0b',
-  water_level: '#2b4aff',
-  uv3: '#8b5cf6',
-  instant_flow_rate: '#2b4aff',
-  fluid_velocity: '#6366f1',
-  // ระบบน้ำประปา
-  ws_level_cm: '#0284c7',
-  ws_flow_rate: '#06b6d4',
-  ws_meter: '#2b4aff',
-  ws_usage: '#10b981',
-  ws_tank_volume: '#6366f1',
-};
-
-export const getSensorColor = (sensorKey: string, customColors: Record<string, string>, sensorColorFromApi?: string) => {
-  return customColors[sensorKey] || DEFAULT_SENSOR_COLORS[sensorKey] || sensorColorFromApi || '#2b4aff';
+/**
+ * สีของ sensor: `colors` = สีที่ resolve แล้ว (สีที่ผู้ใช้กำหนด > สีเริ่มต้นตามกลุ่มจาก lib/reports/chartColors)
+ * ไม่มีใน map → สีจาก API → สีสำรอง
+ */
+export const getSensorColor = (sensorKey: string, colors: Record<string, string>, sensorColorFromApi?: string | null) => {
+  return colors[sensorKey] || sensorColorFromApi || '#3b82f6';
 };
 
 // ==========================

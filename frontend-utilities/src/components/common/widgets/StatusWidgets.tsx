@@ -29,12 +29,15 @@ export const toneBadgeCls: Record<Tone, string> = {
 export function Panel({
   title,
   icon,
+  iconCls = 'text-gray-400 dark:text-gray-500',
   action,
   children,
   className = '',
 }: {
   title: string;
   icon?: ReactNode;
+  /** สีไอคอนหัว Panel (หน้า dashboard ใช้สีประจำระบบจาก SYSTEM_ACCENT) */
+  iconCls?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -45,7 +48,7 @@ export function Panel({
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
-          {icon && <span className="text-gray-400 dark:text-gray-500">{icon}</span>}
+          {icon && <span className={iconCls}>{icon}</span>}
           {title}
         </h2>
         {action}
@@ -101,7 +104,7 @@ export function KpiCard({
       </div>
       {sub && <div className="mt-0.5 text-xs text-gray-400 dark:text-gray-500">{sub}</div>}
       {progress !== undefined && (
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
           <div
             className={`h-full rounded-full bg-gradient-to-r ${progressCls} transition-all duration-700`}
             style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
@@ -150,7 +153,7 @@ export function StatusCard({
   frameCls,
   className = '',
   footer,
-  footerCls = 'mt-auto flex items-center justify-between gap-2 border-t border-gray-100 pt-3.5 dark:border-gray-800',
+  footerCls = 'mt-auto flex items-center justify-between gap-2 border-t border-gray-100 pt-3.5 dark:border-gray-700',
   children,
 }: {
   icon: ReactNode;

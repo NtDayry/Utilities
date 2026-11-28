@@ -171,7 +171,7 @@ export default function UsersManagement() {
   const detail = t('page.users_management.table.detail');
 
   return (
-    <div className="bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-white/[0.05]">
+    <div className="bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-gray-800">
       {/* แสดง search bar และจำนวนรายการ */}
       <div className="flex justify-between items-center px-4 py-5">
         <p className="text-lg font-bold text-gray-600 dark:text-white/[0.8]">
@@ -192,7 +192,7 @@ export default function UsersManagement() {
         </div>
       </div>
 
-      <div className="border border-1 dark:border-gray-800"></div>
+      <div className="border border-1 dark:border-gray-700"></div>
 
       {/* ตารางข้อมูล */}
       <div
@@ -204,7 +204,7 @@ export default function UsersManagement() {
       >
         <Table className="min-w-220">
           {/* Header ของตาราง */}
-          <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+          <TableHeader className="border-b border-gray-100 dark:border-gray-700">
             <TableRow>
               {tableHeader.map((header) => (
                 <TableCell
@@ -228,7 +228,7 @@ export default function UsersManagement() {
           </TableHeader>
 
           {/* Body ของตาราง */}
-          <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+          <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
             {dataTable.map((row) => (
               <TableRow key={row.registered_date} className="hover:bg-primary/10 dark:hover:bg-gray-800/60 animate-slideDown">
                 <TableCell className="px-5 py-4 sm:px-6 text-start">
@@ -363,7 +363,7 @@ export default function UsersManagement() {
             {!loading && dataTable.length === 0 && (
               <TableRow className="animate-fadeIn">
                 <TableCell colSpan={12} className="px-5 py-4 sm:px-6 text-start">
-                  <div className="border dark:border-gray-800 bg-gray-400/[0.1] dark:bg-gray-800 rounded-lg">
+                  <div className="border dark:border-gray-700 bg-gray-400/[0.1] dark:bg-gray-800 rounded-lg">
                     <div className="text-center py-12">
                       <Package className="w-12 h-12 text-muted-foreground dark:text-white/[0.5] mx-auto mb-4" />
 
@@ -382,7 +382,7 @@ export default function UsersManagement() {
       </div>
 
       {/* แสดง pagination */}
-      <div className="border border-1 dark:border-gray-800"></div>
+      <div className="border border-1 dark:border-gray-700"></div>
 
       <Pagination
         filteredData={Array(total)}

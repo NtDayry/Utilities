@@ -338,7 +338,7 @@ export default function AuditLogsTable() {
   return (
     <div className="space-y-6">
       {/* Filter Bar */}
-      <div className="p-5 rounded-xl bg-white border border-gray-250 dark:border-white/[0.05] dark:bg-gray-800/30 shadow-md">
+      <div className="p-5 rounded-xl bg-white border border-gray-250 dark:border-gray-700 dark:bg-gray-800/30 shadow-md">
         <div className="flex gap-4 flex-col lg:flex-row items-end justify-between">
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-4">
             <DatePicker
@@ -404,7 +404,7 @@ export default function AuditLogsTable() {
 
       {/* KPI Stats Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03] shadow-xs">
+        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
               <Activity className="w-5 h-5" />
@@ -416,7 +416,7 @@ export default function AuditLogsTable() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03] shadow-xs">
+        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
               <PlusCircle className="w-5 h-5" />
@@ -428,7 +428,7 @@ export default function AuditLogsTable() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03] shadow-xs">
+        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400">
               <Edit3 className="w-5 h-5" />
@@ -440,7 +440,7 @@ export default function AuditLogsTable() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03] shadow-xs">
+        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400">
               <Trash2 className="w-5 h-5" />
@@ -452,7 +452,7 @@ export default function AuditLogsTable() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-white/[0.05] dark:bg-white/[0.03] shadow-xs">
+        <div className="rounded-xl border border-gray-250 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03] shadow-xs">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400">
               <Lock className="w-5 h-5" />
@@ -466,7 +466,7 @@ export default function AuditLogsTable() {
       </div>
 
       {/* Main Table Card */}
-      <div className="bg-white shadow-xl rounded-xl border border-gray-250 dark:bg-white/[0.03] dark:border-white/[0.05] overflow-hidden">
+      <div className="bg-white shadow-xl rounded-xl border border-gray-250 dark:bg-white/[0.03] dark:border-gray-800 overflow-hidden">
         <div className="flex flex-col gap-4 px-4 py-5 lg:flex-row lg:items-center lg:justify-between">
           <p className="text-lg font-bold text-gray-600 dark:text-white/[0.8]">
             {detail.replace('[ci]', dataTable.length.toLocaleString()).replace('[ti]', total.toLocaleString())}
@@ -483,7 +483,7 @@ export default function AuditLogsTable() {
           </div>
         </div>
 
-        <div className="border-t border-gray-200 dark:border-gray-800" />
+        <div className="border-t border-gray-200 dark:border-gray-700" />
 
         <div
           ref={scrollRef}
@@ -493,7 +493,7 @@ export default function AuditLogsTable() {
           className="max-w-full overflow-x-auto select-none custom-scrollbar"
         >
           <Table className="min-w-[1200px]">
-            <TableHeader className="border-b border-gray-100 dark:border-white/[0.05]">
+            <TableHeader className="border-b border-gray-100 dark:border-gray-700">
               <TableRow>
                 <TableCell className="p-0 bg-gray-500/10 dark:bg-gray-800 font-medium text-gray-500 text-start text-theme-lg dark:text-white/[0.8]">
                   {null}
@@ -518,7 +518,7 @@ export default function AuditLogsTable() {
               </TableRow>
             </TableHeader>
 
-            <TableBody className="divide-y divide-gray-100 dark:divide-white/[0.05]">
+            <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
               {dataTable.map((row) => (
                 <TableRow key={row.id} className="hover:bg-primary/10 dark:hover:bg-gray-800/60 animate-slideDown">
                   <TableCell className="ps-3 pe-1 py-3 text-gray-500 text-start text-theme-sm dark:text-gray-400">
@@ -527,7 +527,7 @@ export default function AuditLogsTable() {
                         <button
                           type="button"
                           onClick={() => openDataModal(row)}
-                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-400 bg-white text-gray-500 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gray-400 bg-white text-gray-500 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-300"
                         >
                           <InfoIcon className="size-7" />
                         </button>
@@ -563,7 +563,7 @@ export default function AuditLogsTable() {
               {!loading && dataTable.length === 0 && (
                 <TableRow className="animate-fadeIn">
                   <TableCell colSpan={12} className="px-5 py-4 sm:px-6 text-start">
-                    <div className="border dark:border-gray-800 bg-gray-400/[0.1] dark:bg-gray-800 rounded-lg">
+                    <div className="border dark:border-gray-700 bg-gray-400/[0.1] dark:bg-gray-800 rounded-lg">
                       <div className="text-center py-12">
                         <FileClock className="w-12 h-12 text-muted-foreground dark:text-white/[0.5] mx-auto mb-4" />
                         <h3 className="text-lg font-medium text-muted-foreground dark:text-white/[0.5] mb-2">
@@ -579,7 +579,7 @@ export default function AuditLogsTable() {
           </Table>
         </div>
 
-        <div className="border-t border-gray-200 dark:border-gray-800" />
+        <div className="border-t border-gray-200 dark:border-gray-700" />
 
         {/* Backend Pagination Component */}
         <Pagination

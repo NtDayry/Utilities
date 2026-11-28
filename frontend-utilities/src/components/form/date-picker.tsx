@@ -1,40 +1,39 @@
-// https://flatpickr.js.org/
-// https://flatpickr.js.org/options/
-import Flatpickr, { OptionsType } from 'react-flatpickr';
-import 'flatpickr/dist/flatpickr.css';
-// import flatpickr from "flatpickr"
-// import { Thai } from "flatpickr/dist/l10n/th.js"
-import Label from './Label';
-import { CalenderLineIcon } from '@/icons';
+import { useMemo } from 'react';
+import DateField from './DateField';
 
+/**
+ * ช่องเลือกวันที่ของหน้ารายงาน (รายงานทุกระบบ, รายงานการแจ้งเตือน Purified Water, Audit Log)
+ * ใช้ปฏิทิน DateField (react-day-picker) — ภาษาไทย/อังกฤษตามภาษาของระบบ ปี ค.ศ.
+ * props เหมือนเดิม: value / onChange เป็นข้อความ "DD/MM/YYYY" ; options.minDate / maxDate เป็น Date หรือข้อความ ISO
+ */
 type PropsType = {
   id: string;
   label?: string;
   placeholder?: string;
-  options?: OptionsType;
+  options?: { minDate?: string | Date; maxDate?: string | Date };
   value?: string;
   onChange: (id: string, label: string) => void;
 };
 
-export default function DatePicker({ id, label, placeholder, options, value, onChange }: PropsType) {
-  return (
-    <div>
-      {label && <Label htmlFor={id}>{label}</Label>}
+const pad = (n: number) => String(n).padStart(2, '0');
 
-      <div className="relative">
-        <Flatpickr
-          id={id}
-          options={{ enableTime: false, dateFormat: 'd/m/Y', monthSelectorType: "static", inline: false, ...options }}
-          className="h-11 w-full rounded-lg border appearance-none px-4 py-2.5 text-sm shadow-theme-xs placeholder:text-gray-400 focus:outline-hidden focus:ring-3  dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30  bg-transparent text-gray-800 border-gray-300 focus:border-brand-300 focus:ring-brand-500/20 dark:border-gray-700  dark:focus:border-brand-800"
-          value={value}
-          placeholder={placeholder}
-          onChange={onChange ? (_selectedDates, dateStr, _instance) => onChange(id, dateStr) : undefined}
-          data-enable-time
-        />
-        <span className="absolute text-gray-500 -translate-y-1/2 pointer-events-none right-3 top-1/2 dark:text-gray-400">
-          <CalenderLineIcon className="size-6" />
-        </span>
-      </div>
-    </div>
-  );
+/** "DD/MM/YYYY" → Date (00:00 เวลาท้องถิ่น) */
+function parseDmy(s?: string): Date | null {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((s ?? '').trim());
+  if (!m) return null;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? d : null;
+}
+const toDmy = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+const toDate = (x?: string | Date) => {
+  if (!x) return null;
+  const d = x instanceof Date ? x : new Date(x);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+export default function DatePicker({ id, label, placeholder, options, value, onChange }: PropsType) {
+  const selected = useMemo(() => parseDmy(value), [value]);
+  const min = useMemo(() => toDate(options?.minDate), [options?.minDate]);
+  const max = useMemo(() => toDate(options?.maxDate), [options?.maxDate]);
+  return <DateField id={id} label={label} placeholder={placeholder} value={selected} min={min} max={max} onChange={(d) => onChange(id, toDmy(d))} />;
 }

@@ -145,6 +145,7 @@ export const SensorGroupCard = memo(
     customColors,
     onColorChange,
     onColorReset,
+    accent = '#818cf8',
     defaultOpen = false,
   }: {
     group: any;
@@ -154,6 +155,8 @@ export const SensorGroupCard = memo(
     customColors: Record<string, string>;
     onColorChange: (sensorKey: string, color: string) => void;
     onColorReset: (sensorKey: string) => void;
+    /** สีหลักของกลุ่ม (หัวกลุ่ม) */
+    accent?: string;
     defaultOpen?: boolean;
   }) => {
     const { t } = useTranslation();
@@ -176,7 +179,7 @@ export const SensorGroupCard = memo(
                 const warningMax = sensor.alert_max ?? alertRule?.threshold_max ?? sensorConfig?.alert_max;
 
                 return (
-                  <div key={sensor.key} className="rounded-2xl border border-gray-200 bg-white px-3 ps-0 dark:border-gray-800 dark:bg-gray-800">
+                  <div key={sensor.key} className="rounded-2xl border border-gray-200 bg-white px-3 ps-0 dark:border-gray-800 dark:bg-white/[0.03]">
                     <AreaChart
                       key={`${group.group_key}-${sensor.key}-${JSON.stringify(sensor.values)}-${activeColor}`}
                       id={sensor.key}
@@ -231,9 +234,9 @@ export const SensorGroupCard = memo(
     };
 
     return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-800/[0.3] md:p-6">
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
         <div className="flex justify-between items-center">
-          <SectionHeader title={group.group_name} subtitle={group.sub_group_name} accent="#818cf8" className="!mb-0" />
+          <SectionHeader title={group.group_name} subtitle={group.sub_group_name} accent={accent} className="!mb-0" />
           <Button variant="link" size="sm" className="!text-gray-500" onClick={() => setIsOpen(!isOpen)}>
             {isOpen ? t('page.reports.charts.hide_details') : t('page.reports.charts.show_details')}
             <ChevronDownIcon className={`ml-auto w-5 h-5 transition-transform duration-200 ${isOpen ? 'rotate-180 text-brand-500' : ''}`} />
@@ -254,12 +257,15 @@ interface ReportChartsProps {
   sensorData: SensorReportResponse;
   sensorConfigs?: SensorConfig[];
   alertRules?: AlertRule[];
+  /** sensor key → สีที่ resolve แล้ว (สีที่ผู้ใช้กำหนด > สีเริ่มต้นตามกลุ่ม) */
   customColors: Record<string, string>;
+  /** group_key → สีหลักของกลุ่ม */
+  groupColors?: Record<string, string>;
   onColorChange: (sensorKey: string, color: string) => void;
   onColorReset: (sensorKey: string) => void;
 }
 
-export const ReportCharts = memo(({ sensorData, sensorConfigs = [], alertRules = [], customColors, onColorChange, onColorReset }: ReportChartsProps) => {
+export const ReportCharts = memo(({ sensorData, sensorConfigs = [], alertRules = [], customColors, groupColors = {}, onColorChange, onColorReset }: ReportChartsProps) => {
   const sensorConfigsMap = sensorConfigs.reduce<Record<string, SensorConfig>>((acc, config) => {
     acc[config.metric_name] = config;
     return acc;
@@ -285,6 +291,7 @@ export const ReportCharts = memo(({ sensorData, sensorConfigs = [], alertRules =
             customColors={customColors}
             onColorChange={onColorChange}
             onColorReset={onColorReset}
+            accent={groupColors[group.group_key]}
             defaultOpen={index === 0}
           />
         ))}

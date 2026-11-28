@@ -1,0 +1,415 @@
+/* ===== Auth pages (login / register) — ฉาก UtilityScene ===== */
+.auth-scene {
+  --sc-sky1: #8ec5f2;
+  --sc-sky2: #cfe6fa;
+  --sc-sky3: #eaf3f8;
+  --sc-haze: #eef5fa;
+  --sc-star-op: 0;
+  --sc-sun: #ffd76a;
+  --sc-cloud: #ffffff;
+  --sc-cloud-b: #dde9f4;
+  --sc-mtn1: #a9c4dc;
+  --sc-mtn2: #9ec7a4;
+  --sc-mtn2b: #b9d8b5;
+  --sc-building: #a7bdd4;
+  --sc-building-b: #c3d3e2;
+  --sc-building-side: #8fa7c0;
+  --sc-window: #e9f3fc;
+  --sc-grass1: #b5d99a;
+  --sc-grass2: #79b25e;
+  --sc-pad1: #dfe5ea;
+  --sc-pad2: #c3ccd5;
+  --sc-pad-edge: #b2bcc6;
+  --sc-shoulder: #b9b2a2;
+  --sc-road1: #6b7380;
+  --sc-road2: #3f4652;
+  --sc-hi: #ffffff;
+  --sc-metal: #e3e9ef;
+  --sc-metal-d: #c6d0da;
+  --sc-metal-dd: #98a7b8;
+  --sc-stroke: #7d8da1;
+  --sc-water: #2f9fd6;
+  --sc-water-hi: #a6e1fb;
+  --sc-waste: #4f8f63;
+  --sc-waste-hi: #9cc9a2;
+  --sc-tower: #6f7f93;
+  --sc-panel-a: #17306b;
+  --sc-panel-b: #3567c4;
+  --sc-panel-edge: #d5dde6;
+  --sc-panel-line: #9bb8ef;
+  --sc-gen: #e08a12;
+  --sc-gen-hi: #fbbf4a;
+  --sc-gen-edge: #a3600c;
+  --sc-screen: #233a5e;
+  --sc-steam: #ffffff;
+  --sc-leaf1: #8fcf6c;
+  --sc-leaf2: #3f8a3a;
+  --sc-trunk: #7a5a3c;
+  --sc-shadow: #1b2a3a;
+  --sc-con-t: #e7e9ec;
+  --sc-con-l: #c9ced5;
+  --sc-con-r: #b3bac3;
+  --sc-met-t: #f4f7fa;
+  --sc-met-l: #d5dde6;
+  --sc-met-r: #b9c5d2;
+  --sc-roof-t: #6b7a8c;
+  --sc-roof-l: #556374;
+  --sc-roof-r: #485566;
+  --sc-dark-l: #3b4656;
+  --sc-glass: #bfe3f7;
+  --sc-tube: #dfe6ee;
+  --sc-membrane: #f2f5f8;
+  --sc-frp-d: #1d4f9c;
+  --sc-frp-hi: #6fa4ec;
+  --sc-pump-d: #1e40af;
+  --sc-pump-hi: #60a5fa;
+  --sc-pump-t: #93c5fd;
+  --sc-clar: #4fa3a5;
+  --sc-clar-hi: #a9dcd6;
+  --sc-lamp-op: 0;
+  --sc-pole: #7b8796;
+  --sc-led: #cbd5e1;
+  --sc-label-bg: rgba(255, 255, 255, 0.72);
+  --sc-label-text: #334155;
+  --sc-label-border: rgba(148, 163, 184, 0.35);
+  --sc-sun-op: 1;
+  --sc-moon-op: 0;
+  --sc-moon: #e6ebf3;
+  --sc-moon-crater: #b9c3d2;
+  --sc-moon-mare: #9aa6b8;
+  --sc-moon-shade: #1e293b;
+  --sc-plane: #f8fafc;
+  --sc-plane-d: #a7b4c6;
+  --sc-plane-tail: #2563eb;
+  --sc-plane-window: #3b82c4;
+  --sc-contrail: #ffffff;
+}
+.dark .auth-scene {
+  --sc-sky1: #050a1c;
+  --sc-sky2: #12203f;
+  --sc-sky3: #1c2d4d;
+  --sc-haze: #1c2d4d;
+  --sc-star-op: 1;
+  --sc-sun: #e2e8f0;
+  --sc-cloud: #2d3c5c;
+  --sc-cloud-b: #1f2b45;
+  --sc-mtn1: #1a2b4a;
+  --sc-mtn2: #15322f;
+  --sc-mtn2b: #10261f;
+  --sc-building: #1b2a45;
+  --sc-building-b: #15213a;
+  --sc-building-side: #101a2e;
+  --sc-window: #fcd34d;
+  --sc-grass1: #12291f;
+  --sc-grass2: #0b1c15;
+  --sc-pad1: #1a2436;
+  --sc-pad2: #121a29;
+  --sc-pad-edge: #26324a;
+  --sc-shoulder: #2a2a2e;
+  --sc-road1: #1e232c;
+  --sc-road2: #111419;
+  --sc-hi: #4a5d7e;
+  --sc-metal: #2b3a55;
+  --sc-metal-d: #22304a;
+  --sc-metal-dd: #141e31;
+  --sc-stroke: #42536f;
+  --sc-water: #0b4f6c;
+  --sc-water-hi: #1d8fb8;
+  --sc-waste: #143f2d;
+  --sc-waste-hi: #2a6b4c;
+  --sc-tower: #52637f;
+  --sc-panel-a: #0b1a3d;
+  --sc-panel-b: #1f3f85;
+  --sc-panel-edge: #3a4a66;
+  --sc-panel-line: #4f72c4;
+  --sc-gen: #9a5a10;
+  --sc-gen-hi: #c4801f;
+  --sc-gen-edge: #5e3608;
+  --sc-screen: #0b1a33;
+  --sc-steam: #8090a8;
+  --sc-leaf1: #2c5a33;
+  --sc-leaf2: #13301b;
+  --sc-trunk: #3b2c1f;
+  --sc-shadow: #000000;
+  --sc-con-t: #2a3446;
+  --sc-con-l: #1e2636;
+  --sc-con-r: #171e2b;
+  --sc-met-t: #33425e;
+  --sc-met-l: #25314a;
+  --sc-met-r: #1c263a;
+  --sc-roof-t: #2b3547;
+  --sc-roof-l: #1f2735;
+  --sc-roof-r: #181f2b;
+  --sc-dark-l: #0d121b;
+  --sc-glass: #fcd34d;
+  --sc-tube: #3a4a66;
+  --sc-membrane: #43536f;
+  --sc-frp-d: #0f2a57;
+  --sc-frp-hi: #2f5fa8;
+  --sc-pump-d: #172f7a;
+  --sc-pump-hi: #3b6bd6;
+  --sc-pump-t: #4b74c9;
+  --sc-clar: #0f4a4c;
+  --sc-clar-hi: #1f7a76;
+  --sc-lamp-op: 1;
+  --sc-pole: #4a5568;
+  --sc-led: #ffffff;
+  --sc-label-bg: rgba(15, 23, 42, 0.6);
+  --sc-label-text: #cbd5e1;
+  --sc-label-border: rgba(148, 163, 184, 0.2);
+  --sc-sun-op: 0;
+  --sc-moon-op: 1;
+  --sc-plane: #7c8ba6;
+  --sc-plane-d: #4b5875;
+  --sc-plane-tail: #3b5bb5;
+  --sc-plane-window: #fcd34d;
+  --sc-contrail: #93a4c4;
+}
+
+.auth-scene .sc-cloud {
+  animation: sc-cloud 100s linear infinite;
+}
+@keyframes sc-cloud {
+  from {
+    transform: translateX(-250px);
+  }
+  to {
+    transform: translateX(1850px);
+  }
+}
+.auth-scene .sc-plane {
+  animation: sc-plane 55s linear infinite;
+}
+@keyframes sc-plane {
+  from {
+    transform: translateX(-380px);
+  }
+  to {
+    transform: translateX(1980px);
+  }
+}
+.auth-scene .sc-plane-rev {
+  animation: sc-plane-rev 90s linear infinite;
+}
+@keyframes sc-plane-rev {
+  from {
+    transform: translateX(1980px);
+  }
+  to {
+    transform: translateX(-380px);
+  }
+}
+.auth-scene .sc-strobe {
+  animation: sc-strobe 1.4s steps(1, end) infinite;
+}
+@keyframes sc-strobe {
+  0%,
+  88% {
+    opacity: 0;
+  }
+  89%,
+  100% {
+    opacity: 1;
+  }
+}
+.auth-scene .sc-flow {
+  stroke-dasharray: 6 16;
+  animation: sc-flow 2.4s linear infinite;
+}
+@keyframes sc-flow {
+  to {
+    stroke-dashoffset: -44;
+  }
+}
+.auth-scene .sc-spark {
+  stroke-dasharray: 2 60;
+  animation: sc-flow 1.6s linear infinite;
+  filter: drop-shadow(0 0 3px #fbbf24);
+}
+.auth-scene .sc-road-line {
+  stroke-dasharray: 22 26;
+  animation: sc-road 1.4s linear infinite;
+}
+@keyframes sc-road {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+.auth-scene .sc-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-ripple 3.9s ease-out infinite;
+}
+@keyframes sc-ripple {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.auth-scene .sc-spin {
+  animation: sc-spin 14s linear infinite;
+}
+@keyframes sc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.auth-scene .sc-bubble {
+  animation: sc-bubble 2.2s ease-in infinite;
+}
+@keyframes sc-bubble {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-34px);
+    opacity: 0;
+  }
+}
+.auth-scene .sc-steam {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-steam 3.6s ease-out infinite;
+}
+@keyframes sc-steam {
+  0% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(14px, -70px) scale(2.2);
+    opacity: 0;
+  }
+}
+.auth-scene .sc-shine {
+  animation: sc-shine 6s ease-in-out infinite;
+}
+@keyframes sc-shine {
+  0%,
+  15% {
+    transform: skewX(-20deg) translateX(0);
+  }
+  85%,
+  100% {
+    transform: skewX(-20deg) translateX(820px);
+  }
+}
+.auth-scene .sc-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-glow 5s ease-in-out infinite;
+}
+@keyframes sc-glow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.6;
+  }
+}
+.auth-scene .sc-blink {
+  animation: sc-blink 2s ease-in-out infinite;
+}
+@keyframes sc-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.auth-scene .sc-flicker {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: sc-flicker 0.6s ease-in-out infinite alternate;
+}
+@keyframes sc-flicker {
+  to {
+    transform: scale(0.85, 1.15);
+  }
+}
+.auth-scene .sc-level {
+  animation: sc-level 6s ease-in-out infinite;
+}
+@keyframes sc-level {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(10px);
+  }
+}
+.auth-scene .sc-bob {
+  animation: sc-bob 5s ease-in-out infinite;
+}
+@keyframes sc-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+.auth-scene .sc-fizz {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-fizz 1.8s ease-out infinite;
+}
+@keyframes sc-fizz {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+.auth-scene .sc-lamp {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-lamp 4s ease-in-out infinite;
+}
+@keyframes sc-lamp {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-scene * {
+    animation: none !important;
+  }
+}
+.auth-scene .sc-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sc-ping 2s ease-out infinite;
+}
+@keyframes sc-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}

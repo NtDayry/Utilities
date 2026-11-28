@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 /**
  * ชิ้นส่วนหน้ารายละเอียดระบบน้ำที่ใช้ร่วมกัน (หน้าถังน้ำ/บ่อเก็บน้ำ และหน้า Purified Water)
  */
-export const card = 'rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800';
+export const card = 'rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-gray-800 dark:bg-white/[0.03]';
 
 /** หัวข้อของการ์ด: ไอคอนในกรอบสี + ชื่อ + คำอธิบาย */
 export function CardHeader({ icon, title, hint, action }: { icon: ReactNode; title: string; hint?: string; action?: ReactNode }) {

@@ -125,7 +125,7 @@ class SensorConfig(Base):
     device_name: Mapped[str] = mapped_column(String(50), nullable=False)
     metric_name: Mapped[str] = mapped_column(String(50), nullable=False)
 
-    # Decoder: bcd_hex | analog_4_20ma | float32_cdab
+    # Decoder: analog_4_20ma | direct (ค่าที่อ่านได้ตามจริง) ; เดิม: bcd_hex | float32_cdab | int_frac (ย้ายเป็น direct + ชนิดข้อมูลของแหล่งข้อมูลตอนเริ่มระบบ)
     decode_type: Mapped[str] = mapped_column(String(20), nullable=False)
 
     # Raw range (for 4-20mA)

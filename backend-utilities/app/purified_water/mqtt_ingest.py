@@ -8,6 +8,11 @@
   4) ตรวจกฎแจ้งเตือนต่อเนื่อง (sustained_seconds) → สร้าง/ปิด alert event + ส่ง LINE/Email แบบเดิม
   5) รวมค่ารายนาที (avg/min/max) → บันทึก sensor_readings ผ่าน logic เดิมของ POST /api/ingest/sensor-data
 
+อุปกรณ์ Modbus TCP: ตั้ง broker เป็น modbus://host:port และ field ของเซนเซอร์เป็น register "@unit:addr:type[:fn][/gain]"
+— app/utilities/modbus/gateway.py อ่านตามรอบ ถอดค่าตามชนิดข้อมูล (f32_cdab, ifrac, bcdfrac …) แล้วส่งเข้ามาเหมือนข้อความ MQTT
+Decode Type ของเซนเซอร์: analog_4_20ma (แปลงด้วย raw/range) | direct (ใช้ค่าที่ได้ตามจริง)
+ชนิดเดิม bcd_hex / float32_cdab / int_frac (register ดิบ 2 ตัว) ย้ายเป็น direct + ชนิดข้อมูลของ register ตอนเริ่มระบบ (migrate_decode_types)
+
 payload ที่รับได้: JSON object (เลือก field ด้วย path เช่น "ro1.conduct", "regs.0") หรือค่าเดี่ยว (ตัวเลข / ข้อความตัวเลข — field ว่าง)
 ค่า raw ที่รับได้: ตัวเลข, ข้อความที่เป็นตัวเลข หรือ register 2 ตัว [hi, lo] สำหรับ bcd_hex / float32_cdab
 """
@@ -28,7 +33,8 @@ from app.db.models.alert_model import AlertRule
 from app.db.models.pw_mqtt_model import PwMqttBroker, PwMqttMapping
 from app.db.models.sensor_model import SensorConfig
 from app.db.session import AsyncSessionLocal
-from app.purified_water.decoders import decode_float32_cdab, decode_value
+from app.purified_water.decoders import decode_float32_cdab, decode_int_frac, decode_value
+from app.utilities.modbus.gateway import gateway as modbus_gateway, is_modbus_url, is_spec
 from app.utilities.mqtt.hub import Broker, hub
 
 log = logging.getLogger("purified_water.mqtt")
@@ -89,11 +95,14 @@ def convert(raw: Any, cfg: dict) -> Converted | None:
     """ค่า raw → ค่าจริงตาม sensor config (สูตรเดียวกับ build_reading_result ของตัวอ่าน Modbus)"""
     decode_type = cfg.get("decode_type") or "analog_4_20ma"
     regs = _registers(raw)
-    if regs is not None and len(regs) == 2 and decode_type in ("bcd_hex", "float32_cdab"):
+    if regs is not None and len(regs) == 2 and decode_type in ("bcd_hex", "float32_cdab", "int_frac"):
         res = decode_value(regs, decode_type, cfg)
-        if decode_type == "bcd_hex":
+        if decode_type == "int_frac":
+            f = decode_int_frac(regs)
+            raw_scalar: Any = f.value if f.status != "ERROR" else regs[0]
+        elif decode_type == "bcd_hex":
             text = f"{regs[0]:04X}.{regs[1]:04X}"
-            raw_scalar: Any = float(text) if text.replace(".", "", 1).isdigit() else regs[0]
+            raw_scalar = float(text) if text.replace(".", "", 1).isdigit() else regs[0]
         else:
             f = decode_float32_cdab(regs)
             raw_scalar = f.value if f.status != "ERROR" else regs[0]
@@ -106,7 +115,7 @@ def convert(raw: Any, cfg: dict) -> Converted | None:
     if decode_type == "analog_4_20ma":
         res = decode_value([n], decode_type, cfg)
         return Converted(n, res.value, res.status)
-    # bcd_hex / float32_cdab ที่ส่งมาเป็นตัวเลขแล้ว = ค่าจริง
+    # bcd_hex / float32_cdab / int_frac ที่ส่งมาเป็นตัวเลขแล้ว = ค่าจริง
     value = n
     dp = cfg.get("decimal_places")
     if dp is not None:
@@ -215,6 +224,46 @@ class _State:
     configs: dict[tuple[str, str], dict] = field(default_factory=dict)
 
 
+# ----------------------------------------------------------------- ย้าย Decode Type แบบเดิม
+# Decode Type เดิมที่ถอด register ดิบ 2 ตัวเอง → ให้แหล่งข้อมูล Modbus ถอดด้วยชนิดข้อมูลแทน แล้วเซนเซอร์ใช้ "direct"
+LEGACY_DECODE_TO_REG = {"bcd_hex": "bcdfrac", "float32_cdab": "f32_cdab", "int_frac": "ifrac"}
+
+
+async def migrate_decode_types() -> None:
+    """ทำครั้งเดียว (ไม่มีอะไรให้ย้าย = ไม่ทำอะไร):
+    - mapping Modbus ที่เป็น r2 ของเซนเซอร์ Decode Type เดิม → ชนิดข้อมูลที่ถอดได้เลย (@1:0:r2 → @1:0:bcdfrac)
+    - Decode Type เดิม → direct ; ยกเว้นเซนเซอร์ที่รับ MQTT field ปกติ (อาจส่ง register ดิบ [hi, lo] มา — ยังต้องถอดแบบเดิม)"""
+    from app.utilities.modbus.gateway import parse_spec
+
+    changed: list[str] = []
+    async with AsyncSessionLocal() as db:
+        configs = (await db.execute(select(SensorConfig).where(SensorConfig.decode_type.in_(list(LEGACY_DECODE_TO_REG))))).scalars().all()
+        if not configs:
+            return
+        mappings = {(m.device_name, m.metric_name): m for m in (await db.execute(select(PwMqttMapping))).scalars().all()}
+        for c in configs:
+            m = mappings.get((c.device_name, c.metric_name))
+            if m is not None and m.field and not is_spec(m.field):
+                continue  # MQTT field ปกติ — คงไว้
+            if m is not None and is_spec(m.field):
+                reg = parse_spec(m.field)
+                if reg is not None and reg.type == "r2":
+                    fn = f":{reg.fn}" if reg.fn != 3 else ""
+                    m.field = f"@{reg.unit}:{reg.addr}:{LEGACY_DECODE_TO_REG[c.decode_type]}{fn}"
+                    m.updated_by = "migration"
+            changed.append(f"{c.device_name}/{c.metric_name}: {c.decode_type} → direct")
+            c.decode_type = "direct"
+        await db.commit()
+    if changed:
+        log.info("purified water: decode type migrated — %s", "; ".join(changed))
+        try:
+            from app.core.redis_client import preload_sensor_configs_cache
+
+            await preload_sensor_configs_cache()
+        except Exception:
+            pass
+
+
 class PwMqttIngest:
     def __init__(self) -> None:
         self.st = _State()
@@ -228,10 +277,19 @@ class PwMqttIngest:
         self._alert_queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=10_000)
         self.last_message_at: float = 0.0
         self.running = False
+        self.load_error: str | None = None  # โหลด config จากฐานข้อมูลไม่สำเร็จ (แสดงใน /status ; ลองใหม่ทุก RELOAD_SEC)
+        self._migrated = False
 
     # ------------------------------------------------------------ lifecycle
     async def start(self) -> None:
-        await self.reload()
+        """ไม่ล้มถาวร: โหลด config ไม่สำเร็จ (เช่นฐานข้อมูลยังไม่พร้อมตอนเปิดทั้ง stack) → _reload_loop ลองใหม่ทุก RELOAD_SEC
+        (เดิม start() โยน exception แล้วไม่มีการลองใหม่ — Purified Water หยุดรับค่าจนกว่าจะ restart)"""
+        modbus_gateway.add_provider(self._modbus_jobs)
+        try:
+            await self.reload()
+        except Exception as exc:
+            self.load_error = f"{exc.__class__.__name__}: {exc}"[:300]
+            log.exception("purified water: initial config load failed — retrying every %.0fs", RELOAD_SEC)
         self._tasks = [
             asyncio.create_task(self._tick_loop(), name="pw-mqtt-tick"),
             asyncio.create_task(self._reload_loop(), name="pw-mqtt-reload"),
@@ -253,6 +311,13 @@ class PwMqttIngest:
     # ------------------------------------------------------------ config
     async def reload(self) -> None:
         """โหลด broker / mapping / sensor config / กฎแจ้งเตือนจากฐานข้อมูล แล้วปรับ subscription"""
+        if not self._migrated:
+            # ย้าย Decode Type เดิมก่อนโหลด config ; ล้ม = ลองใหม่รอบถัดไป แต่ไม่ขวางการรับค่า
+            try:
+                await migrate_decode_types()
+                self._migrated = True
+            except Exception:
+                log.warning("decode type migration failed — will retry", exc_info=True)
         async with self._lock:
             async with AsyncSessionLocal() as db:
                 broker_row = await db.get(PwMqttBroker, 1)
@@ -263,7 +328,11 @@ class PwMqttIngest:
             broker = None
             enabled = bool(broker_row and broker_row.enabled and broker_row.url)
             if enabled:
-                broker = Broker(broker_row.url, broker_row.username or "", broker_row.password or "")
+                if is_modbus_url(broker_row.url):
+                    # broker เสมือน: gateway ส่งข้อมูลด้วย Broker(url) — ห้ามมี username/password ไม่งั้น key ไม่ตรง ข้อมูลไม่เข้า
+                    broker = Broker(broker_row.url.strip())
+                else:
+                    broker = Broker(broker_row.url, broker_row.username or "", broker_row.password or "")
             by_topic: dict[str, list[_Mapping]] = {}
             for m in mappings:
                 if m.topic:
@@ -300,17 +369,30 @@ class PwMqttIngest:
             for key in list(self.latest):
                 if key not in mapped:
                     del self.latest[key]
+        await modbus_gateway.sync()
         if changed:
             log.info("purified water MQTT: %s, %d topic(s), %d sensor(s)",
                      broker.key if broker else "disabled", len(want), sum(len(v) for v in by_topic.values()))
+
+    def _modbus_jobs(self) -> list[tuple[str, str, dict[str, str]]]:
+        """broker = modbus://... → register ที่ต้องอ่าน (field ของเซนเซอร์ที่เป็น @...) แยกตาม topic"""
+        st = self.st
+        if not st.broker or not is_modbus_url(st.broker.url):
+            return []
+        return [(st.broker.url, topic, {m.field: m.field for m in ms if is_spec(m.field)}) for topic, ms in st.by_topic.items()]
 
     async def _reload_loop(self) -> None:
         while True:
             await asyncio.sleep(RELOAD_SEC)
             try:
                 await self.reload()
-            except Exception:
-                log.exception("reload failed")
+                if self.load_error:
+                    log.info("purified water: config loaded (recovered from: %s)", self.load_error)
+                self.load_error = None
+            except Exception as exc:
+                if self.load_error is None:
+                    log.exception("reload failed")
+                self.load_error = f"{exc.__class__.__name__}: {exc}"[:300]
 
     # ------------------------------------------------------------ messages
     async def on_message(self, broker_key: str, topic: str, data: Any, at: float) -> None:
@@ -427,7 +509,7 @@ class PwMqttIngest:
             "enabled": st.enabled,
             "running": self.running,
             "connected": bool(st.broker and hub.is_connected(st.broker)),
-            "error": conn.get("error") if conn else None,
+            "error": self.load_error or (conn.get("error") if conn else None),
             "topics": sorted(st.by_topic),
             "lastMessageAgeMs": int((now - self.last_message_at) * 1000) if self.last_message_at else None,
             "sensors": sensors,

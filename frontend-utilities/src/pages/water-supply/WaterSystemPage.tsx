@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { fmtNum as fmt } from '@/utils/format';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
@@ -10,6 +10,8 @@ import {
   Database,
   Droplet,
   Gauge,
+  CalendarDays,
+  CalendarRange,
   MapPin,
   PlugZap,
   Power,
@@ -30,16 +32,15 @@ import TankLevel3D from '@/components/common/3d/TankLevel3D';
 import { CardHeader, Kpi, LevelRing, card } from '@/components/common/widgets/SystemPageParts';
 import TrendCard from '@/components/common/charts/TrendCard';
 import type { TrendPoint } from '@/components/common/charts/LiveTrendChart';
-import WaterSystemSettings from '@/components/water-supply/water-system/WaterSystemSettings';
 import useSwalAlert from '@/hooks/useSwalAlert';
 import { useFeeds, useNow } from '@/hooks/useWaterSystemTopics';
-import { useAuthStore } from '@/store/auth';
-import { isAdminRole } from '@/store/factorySensorSettings';
 import { useWaterSystems } from '@/store/waterSystems';
 import { URL } from '@/api';
+import { waterSystemSettingsPath } from '@/lib/waterSystems/paths';
 import { feedKey, resolveBroker } from '@/lib/waterSystems/mqttTopics';
-import { capacityM3, evaluateSystem, scanPayload, tankArea, type PumpReading } from '@/lib/waterSystems/model';
+import { capacityM3, evaluateSystem, isMeterKind, tankArea, type PumpReading } from '@/lib/waterSystems/model';
 import type { WaterSystemPump } from '@/types/waterSystem.types';
+import { useHasPermission } from '@/hooks/usePermission';
 
 const HISTORY_POINTS = 120;
 const brokerHost = (url: string) => url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/.*$/, '');
@@ -48,15 +49,16 @@ const brokerHost = (url: string) => url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').
  * หน้าของถังน้ำ/บ่อเก็บน้ำที่เพิ่มจากหน้าเว็บ — route: URL.WATER_SYSTEM_ROUTE (/water-supply/systems/:systemId)
  * แถบหัว (สถานะ + ตัวเลขสรุป) · ภาพ 3 มิติ + วงแหวนระดับ + รายใบ · อุปกรณ์ที่เปิดใช้ · แนวโน้มระดับ
  * admin กด "ตั้งค่า" เพื่อเพิ่มเซ็นเซอร์ ปั๊ม และปรับขนาดได้ในหน้านี้
+ * มิเตอร์น้ำ (kind = meter): แถบหัวเดียวกัน · ตัวเลขสรุปของมิเตอร์ · แนวโน้มอัตราการไหล/ยอดสะสม · ค่าที่เปิดใช้ (ไม่มีภาพ 3 มิติ/ถัง/ปั๊ม)
  */
 export default function WaterSystemPage() {
   const { systemId } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const swal = useSwalAlert();
   const statusLabel = useSiteStatusLabel();
-  const isAdmin = isAdminRole(useAuthStore((s) => s.role));
+  const isAdmin = useHasPermission('water:settings');
   const { loaded, error: loadError, systems, load, remove } = useWaterSystems();
   useEffect(() => {
     load().catch((e) => console.error('[water-systems] load failed:', e));
@@ -66,13 +68,15 @@ export default function WaterSystemPage() {
   const feed = useMemo(() => ({ broker: cfg?.broker ?? null, topic: cfg?.topic ?? '', systemId: cfg?.id }), [cfg?.broker, cfg?.topic, cfg?.id]);
   const snap = useFeeds(feed.topic ? [feed] : [])[feedKey(feed)];
   const now = useNow();
-  const points = useMemo(() => scanPayload(snap?.raw), [snap?.raw]);
-  // ?setup=1 = เพิ่งสร้างจากหน้าต่างเชื่อมต่อ → เปิดแผงตั้งค่าให้เลย
-  const [settingsOpen, setSettingsOpen] = useState(params.get('setup') === '1');
+  // ลิงก์เดิม ?setup=1 → หน้าตั้งค่าระบบ
+  const legacySetup = params.get('setup') === '1';
+  useEffect(() => {
+    if (legacySetup && systemId) navigate(waterSystemSettingsPath(systemId), { replace: true });
+  }, [legacySetup, systemId, navigate]);
 
   // ประวัติระดับน้ำ (%) ในหน่วยความจำตั้งแต่เปิดหน้า — เพิ่มจุดเมื่อมีข้อความใหม่เท่านั้น
-  const history = useRef<{ key: string; at: number | null; level: TrendPoint[]; flow: TrendPoint[] }>({ key: '', at: null, level: [], flow: [] });
-  if (history.current.key !== feedKey(feed)) history.current = { key: feedKey(feed), at: null, level: [], flow: [] };
+  const history = useRef<{ key: string; at: number | null; level: TrendPoint[]; flow: TrendPoint[]; total: TrendPoint[]; firstTotal: number | null }>({ key: '', at: null, level: [], flow: [], total: [], firstTotal: null });
+  if (history.current.key !== feedKey(feed)) history.current = { key: feedKey(feed), at: null, level: [], flow: [], total: [], firstTotal: null };
 
   if (!cfg) {
     return (
@@ -87,7 +91,7 @@ export default function WaterSystemPage() {
           </div>
         )}
         {loaded && (
-          <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-10 text-center dark:border-gray-700 dark:bg-white/[0.03]">
+          <div className="rounded-2xl border border-dashed border-gray-300 bg-gray-50 p-10 text-center dark:border-gray-800 dark:bg-white/[0.03]">
             <div className="text-base font-bold text-gray-700 dark:text-gray-200">{t('water_systems.not_exist')}</div>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('water_systems.not_exist_desc')}</p>
           </div>
@@ -99,10 +103,15 @@ export default function WaterSystemPage() {
   const state = evaluateSystem(cfg, snap, now);
   const { reading: r, calc } = state;
   const hasData = r !== null;
-  if (calc && snap?.at != null && history.current.at !== snap.at) {
+  // เพิ่มจุดเมื่อมีข้อความใหม่ — อัตราการไหล/ยอดสะสมไม่ต้องรอค่าระดับ (มิเตอร์น้ำไม่มีระดับ)
+  if (r && snap?.at != null && history.current.at !== snap.at) {
     history.current.at = snap.at;
     const at = snap.at;
-    history.current.level = [...history.current.level, { x: at, y: Number(calc.total.percent.toFixed(1)) }].slice(-HISTORY_POINTS);
+    if (calc) history.current.level = [...history.current.level, { x: at, y: Number(calc.total.percent.toFixed(1)) }].slice(-HISTORY_POINTS);
+    if (r.meterTotal != null) {
+      history.current.total = [...history.current.total, { x: at, y: r.meterTotal }].slice(-HISTORY_POINTS);
+      if (history.current.firstTotal === null) history.current.firstTotal = r.meterTotal;
+    }
     if (r?.flowRate != null) history.current.flow = [...history.current.flow, { x: at, y: Number(r.flowRate.toFixed(3)) }].slice(-HISTORY_POINTS);
   }
 
@@ -112,16 +121,13 @@ export default function WaterSystemPage() {
     { y: cfg.highPct, label: `HIGH ${cfg.highPct}%`, color: '#EF4444' },
   ];
   const color = cfg.waterColor;
+  const meter = isMeterKind(cfg.kind);
+  const usedSinceOpen = r?.meterTotal != null && history.current.firstTotal !== null ? r.meterTotal - history.current.firstTotal : null;
   const unitWord = t(`water_systems.kind.${cfg.kind}.unit`);
   const capacity = capacityM3(cfg);
   const live = hasData && state.live;
   const updatedText = snap?.at ? new Date(snap.at).toLocaleTimeString() : t('water_systems.detail.never');
   const tone = SITE_STATUS_TONE[state.status];
-
-  const closeSettings = () => {
-    setSettingsOpen(false);
-    if (params.has('setup')) setParams({}, { replace: true });
-  };
 
   const onDelete = async () => {
     const res = await swal.confirm({
@@ -267,6 +273,28 @@ export default function WaterSystemPage() {
         </Row>
       </Shell>
     );
+  (['meterToday', 'meterMonth'] as const).forEach((key) => {
+    if (!s[key].enabled) return;
+    const v = r?.[key] ?? null;
+    equipment.push(
+      <Shell
+        darkSurface
+        key={key}
+        tone={v != null ? 'info' : 'stop'}
+        icon={key === 'meterToday' ? <CalendarDays className="h-4.5 w-4.5" /> : <CalendarRange className="h-4.5 w-4.5" />}
+        title={t(`water_systems.sensor.${key}`)}
+        sub={t(`water_systems.sensor_desc.${key}`)}
+        badge={<Badge tone={v != null ? 'info' : 'stop'}>{v != null ? 'OK' : missing(v)}</Badge>}
+      >
+        <div className="py-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white">
+          {fmt(v, 3)} <span className="text-sm font-semibold text-gray-500">{s[key].unit}</span>
+        </div>
+        <Row label={t('water_systems.path.label')}>
+          <span className="font-mono text-[11px] font-normal">{s[key].path}</span>
+        </Row>
+      </Shell>,
+    );
+  });
   cfg.pumps.forEach((pump, i) => equipment.push(pumpCard(pump, i, r?.pumps[i])));
 
   const actionBtn = 'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition';
@@ -280,7 +308,7 @@ export default function WaterSystemPage() {
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-white shadow-lg" style={{ background: color }}>
-              {cfg.kind === 'pond' ? <Database className="h-6 w-6" /> : <Container className="h-6 w-6" />}
+              {meter ? <Gauge className="h-6 w-6" /> : cfg.kind === 'pond' ? <Database className="h-6 w-6" /> : <Container className="h-6 w-6" />}
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400">
@@ -345,15 +373,14 @@ export default function WaterSystemPage() {
             )}
             {isAdmin && (
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}
-                  aria-expanded={settingsOpen}
+                <Link
+                  to={waterSystemSettingsPath(cfg.id)}
+                  data-testid="ws-sys-settings-link"
                   className={`${actionBtn} bg-gray-900 text-white hover:bg-gray-700 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200`}
                 >
                   <Settings className="h-3.5 w-3.5" />
                   {t('water_systems.settings.open_btn')}
-                </button>
+                </Link>
                 <button
                   type="button"
                   onClick={() => void onDelete()}
@@ -377,6 +404,34 @@ export default function WaterSystemPage() {
       </section>
 
       {/* ============ ตัวเลขสรุป ============ */}
+      {meter ? (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Kpi
+            label={t('water_systems.meter.total')}
+            value={s.meterTotal.enabled ? fmt(r?.meterTotal ?? null, 2) : '—'}
+            unit={s.meterTotal.unit}
+            sub={!s.meterTotal.enabled ? t('water_systems.meter.not_enabled') : usedSinceOpen !== null ? `${t('water_systems.meter.used_since_open')} ${fmt(usedSinceOpen, 3)} ${s.meterTotal.unit}` : undefined}
+          />
+          <Kpi
+            label={t('water_systems.meter.flow')}
+            value={s.flowRate.enabled ? fmt(r?.flowRate ?? null, 2) : '—'}
+            unit={s.flowRate.unit}
+            sub={!s.flowRate.enabled ? t('water_systems.meter.not_enabled') : r?.flowRate == null ? undefined : r.flowRate > 0 ? t('water_systems.meter.flowing') : t('water_systems.meter.no_flow')}
+          />
+          <Kpi
+            label={t('water_systems.meter.today')}
+            value={s.meterToday.enabled ? fmt(r?.meterToday ?? null, 2) : '—'}
+            unit={s.meterToday.unit}
+            sub={!s.meterToday.enabled ? t('water_systems.meter.not_enabled') : undefined}
+          />
+          <Kpi
+            label={t('water_systems.meter.month')}
+            value={s.meterMonth.enabled ? fmt(r?.meterMonth ?? null, 2) : '—'}
+            unit={s.meterMonth.unit}
+            sub={!s.meterMonth.enabled ? t('water_systems.meter.not_enabled') : undefined}
+          />
+        </div>
+      ) : (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label={t('water_systems.detail.total_level')} value={calc ? calc.total.percent.toFixed(1) : '—'} unit="%">
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
@@ -402,10 +457,6 @@ export default function WaterSystemPage() {
           sub={`${t('water_systems.limits')} ${cfg.lowPct}–${cfg.highPct}%`}
         />
       </div>
-
-      {/* แผงตั้งค่า (admin): เพิ่มเซ็นเซอร์ / ปั๊ม / ปรับขนาด — key = เวลาที่บันทึกล่าสุด เพื่อเริ่มจากค่าที่บันทึกแล้วเสมอ */}
-      {isAdmin && settingsOpen && (
-        <WaterSystemSettings key={cfg.updatedAt} system={cfg} points={points} levelRaw={r?.levelRaw ?? null} onClose={closeSettings} />
       )}
 
       {/* ยังไม่มีข้อมูลเข้า */}
@@ -424,7 +475,8 @@ export default function WaterSystemPage() {
         </div>
       )}
 
-      {/* ============ ภาพ 3 มิติ + ระดับน้ำ ============ */}
+      {/* ============ ภาพ 3 มิติ + ระดับน้ำ (ไม่มีในมิเตอร์น้ำ) ============ */}
+      {!meter && (
       <div className="grid gap-6 lg:grid-cols-2">
         <section className={`${card} p-4`}>
           <CardHeader icon={<Box className="h-4 w-4" />} title={t('water_systems.scene.title')} hint={t('water_systems.detail.scene_hint')} />
@@ -551,10 +603,11 @@ export default function WaterSystemPage() {
           </section>
         </div>
       </div>
+      )}
 
       {/* ============ กราฟ (ซ้าย) | อุปกรณ์และเซ็นเซอร์ (ขวา) — อย่างละครึ่ง ; จอเล็กกราฟอยู่ล่าง ============ */}
       {(() => {
-        const hasTrend = s.level.enabled || s.flowRate.enabled;
+        const hasTrend = s.level.enabled || s.flowRate.enabled || (meter && s.meterTotal.enabled);
         const hasEquip = equipment.length > 0;
         const half = hasTrend && hasEquip;
         return (
@@ -562,15 +615,14 @@ export default function WaterSystemPage() {
             {/* อุปกรณ์และเซ็นเซอร์ — เฉพาะที่เปิดใช้ (อยู่ก่อนใน DOM เพื่อให้จอเล็กแสดงก่อนกราฟ) */}
             {hasEquip ? (
               <section className="space-y-3">
-                <h2 className="px-1 text-sm font-bold text-gray-900 dark:text-white">{t('water_systems.detail.equipment')}</h2>
+                <h2 className="px-1 text-sm font-bold text-gray-900 dark:text-white">{meter ? t('water_systems.meter.values_title') : t('water_systems.detail.equipment')}</h2>
                 <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${half ? '' : 'xl:grid-cols-4'}`}>{equipment}</div>
               </section>
             ) : (
-              isAdmin &&
-              !settingsOpen && (
+              isAdmin && (
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen(true)}
+                  onClick={() => navigate(waterSystemSettingsPath(cfg.id))}
                   className="w-full rounded-2xl border border-dashed border-gray-300 bg-gray-50/60 p-5 text-center text-sm text-gray-600 transition hover:border-sky-400 hover:bg-sky-50/50 hover:text-sky-700 lg:col-span-2 dark:border-gray-700 dark:bg-white/[0.02] dark:text-gray-400"
                 >
                   {t('water_systems.add_more_hint')}
@@ -605,6 +657,19 @@ export default function WaterSystemPage() {
                       current={r?.flowRate ?? null}
                       defaultColor="#06b6d4"
                       decimals={2}
+                      currentDecimals={3}
+                      height={half ? 260 : 300}
+                      boxClassName={card}
+                    />
+                  )}
+                  {meter && s.meterTotal.enabled && (
+                    <TrendCard
+                      title={t('water_systems.meter.trend_total')}
+                      unit={s.meterTotal.unit || 'm³'}
+                      points={history.current.total}
+                      current={r?.meterTotal ?? null}
+                      defaultColor={color}
+                      decimals={3}
                       currentDecimals={3}
                       height={half ? 260 : 300}
                       boxClassName={card}

@@ -29,7 +29,8 @@ from app.db.models.pw_mqtt_model import PwMqttBroker, PwMqttMapping
 from app.db.models.sensor_model import SensorConfig
 from app.purified_water.mqtt_ingest import PW_SYSTEM_ID, convert, ingest
 from app.utilities.config import settings as utilities_settings
-from app.utilities.mqtt.hub import Broker, client_kwargs
+from app.utilities.modbus import gateway as modbus_gateway
+from app.utilities.mqtt.hub import Broker, check_broker_url, client_kwargs
 from app.utilities.water.model import is_valid_topic
 
 router = APIRouter(prefix="/purified-water/mqtt", tags=["purified-water"])
@@ -57,6 +58,8 @@ class ProbeIn(BaseModel):
     topic: str
     timeout_sec: float = Field(10, ge=1, le=30)
     broker: BrokerIn | None = None  # ทดสอบก่อนบันทึก ; ไม่ส่ง = ใช้ broker ที่บันทึกไว้
+    # broker = modbus://... : อ่าน register เหล่านี้ 1 ครั้ง ("@unit:addr:type[:fn][/gain]") แทนการรอข้อความ
+    fields: list[str] | None = None
 
 
 def _broker_out(row: PwMqttBroker | None) -> dict:
@@ -67,7 +70,7 @@ def _broker_out(row: PwMqttBroker | None) -> dict:
 
 def _check_url(url: str) -> None:
     try:
-        client_kwargs(Broker(url))
+        check_broker_url(url)
     except ValueError as exc:
         raise HTTPException(422, detail={"errors": {"url": str(exc)}}) from exc
 
@@ -98,7 +101,10 @@ async def put_broker(body: BrokerIn, request: Request, db: AsyncSession = Depend
         row = PwMqttBroker(id=1)
         db.add(row)
     password = (row.password or "") if body.password == PASSWORD_MASK else body.password
-    row.url, row.username, row.password, row.enabled = url, body.username.strip(), password, body.enabled
+    username = body.username.strip()
+    if modbus_gateway.is_modbus_url(url):
+        username, password = "", ""  # Modbus TCP ไม่มีการยืนยันตัวตน
+    row.url, row.username, row.password, row.enabled = url, username, password, body.enabled
     row.updated_by = getattr(user, "username", None)
     new = _broker_out(row)
     await create_audit_log(db, request, user, action="update_pw_mqtt_broker", entity="pw_mqtt_broker", entity_id="1", old_data=old, new_data=new)
@@ -206,6 +212,15 @@ async def probe(body: ProbeIn, db: AsyncSession = Depends(get_db), _=Depends(req
         broker = Broker(saved.url, saved.username, saved.password)
     else:
         raise HTTPException(422, detail={"errors": {"url": "required"}})
+    if modbus_gateway.is_modbus_url(broker.url):
+        specs = [f.strip() for f in body.fields or [] if modbus_gateway.is_spec(f.strip())]
+        bad = [f for f in specs if modbus_gateway.parse_spec(f) is None]
+        if bad:
+            raise HTTPException(422, detail={"errors": {f: "spec_invalid" for f in bad}})
+        res = await modbus_gateway.probe(broker.url, {f: f for f in specs})
+        if res["ok"]:
+            res.update(topic=topic, fields=scan_fields(res["payload"]))
+        return res
     try:
         kwargs = client_kwargs(broker)
     except ValueError as exc:

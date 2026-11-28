@@ -10,8 +10,8 @@ export default function SystemMonitorPage() {
   return (
     <>
       <PageMeta
-        title="System Monitor"
-        description="Real-time host hardware metrics and active container scaling details"
+        title={t('page.system_monitor.title')}
+        description={t('page.system_monitor.subtitle')}
       />
       <PageBreadcrumb
         pageTitle={t('page.system_monitor.title')}

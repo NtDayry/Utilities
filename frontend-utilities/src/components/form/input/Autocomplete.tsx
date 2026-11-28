@@ -69,7 +69,7 @@ export function Autocomplete<T>({
       />
 
       {isOpen && filtered.length > 0 && (
-        <ul className="absolute z-10 bg-white border text-sm dark:border-gray-800 mt-1 w-full rounded-md shadow-lg max-h-48 overflow-y-auto">
+        <ul className="absolute z-10 bg-white border text-sm dark:border-gray-700 mt-1 w-full rounded-md shadow-lg max-h-48 overflow-y-auto custom-scrollbar">
           {filtered.map((item, idx) => (
             <li
               key={idx}

@@ -19,6 +19,8 @@ import { applySummaryRule, sensorStore, type SummaryRule } from '@/components/co
 import ReportCharts from '@/components/common/reports/ReportCharts';
 import ReportTable from '@/components/common/reports/ReportTable';
 import { subscribePwLive } from '@/lib/purifiedWater/pwMqttLive';
+import { buildReportColors } from '@/lib/reports/chartColors';
+import { useCustomChartColors } from '@/store/chartColors';
 
 dayjs.extend(customParseFormat);
 dayjs.extend(isoWeek);
@@ -51,6 +53,8 @@ export interface ReportsProps {
    * ใช้กับข้อมูลที่ไม่ได้ระบุ `summary` มาเอง เช่น ข้อมูลจาก API — ไม่ระบุ = สรุปทุกคอลัมน์
    */
   summary?: SummaryRule;
+  /** ขอบเขตการจำสีกราฟที่ผู้ใช้กำหนด (แยกตามรายงาน) — ค่าเริ่มต้น = auditEntity */
+  colorScope?: string;
 }
 
 const identity = (d: SensorReportResponse) => d;
@@ -69,6 +73,7 @@ export default function Reports({
   exportFilename = 'sensor_report',
   auditEntity = 'sensor_reports',
   summary,
+  colorScope = auditEntity,
 }: ReportsProps = {}) {
   // ข้อมูลตาราง/ส่งออก = เลือกคอลัมน์ + ใส่ค่า summary ตามที่กำหนด
   const tableData = useCallback((d: SensorReportResponse) => applySummaryRule(selectTableData(d), summary), [selectTableData, summary]);
@@ -100,39 +105,12 @@ export default function Reports({
     [t]
   );
 
-  const [customColors, setCustomColors] = useState<Record<string, string>>(() => {
-    try {
-      const saved = localStorage.getItem('reports_custom_chart_colors');
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  const handleColorChange = useCallback((sensorKey: string, newColor: string) => {
-    setCustomColors((prev) => {
-      const updated = { ...prev, [sensorKey]: newColor };
-      try {
-        localStorage.setItem('reports_custom_chart_colors', JSON.stringify(updated));
-      } catch (err) {
-        console.error('Failed to save chart color:', err);
-      }
-      return updated;
-    });
-  }, []);
-
-  const handleColorReset = useCallback((sensorKey: string) => {
-    setCustomColors((prev) => {
-      const updated = { ...prev };
-      delete updated[sensorKey];
-      try {
-        localStorage.setItem('reports_custom_chart_colors', JSON.stringify(updated));
-      } catch (err) {
-        console.error('Failed to reset chart color:', err);
-      }
-      return updated;
-    });
-  }, []);
+  // สีกราฟ: สีที่ผู้ใช้กำหนด (zustand persist แยกตามรายงาน) > สีเริ่มต้นตามกลุ่ม (ไม่ซ้ำกันในรายงาน)
+  const { scoped, legacy, setColor, resetColor } = useCustomChartColors(colorScope);
+  const reportColors = useMemo(() => buildReportColors(sensorData), [sensorData]);
+  const customColors = useMemo(() => ({ ...reportColors.sensors, ...legacy, ...scoped }), [reportColors, legacy, scoped]);
+  const handleColorChange = useCallback((sensorKey: string, newColor: string) => setColor(colorScope, sensorKey, newColor), [setColor, colorScope]);
+  const handleColorReset = useCallback((sensorKey: string) => resetColor(colorScope, sensorKey), [resetColor, colorScope]);
 
   // ==========================
   // WebSocket
@@ -225,7 +203,7 @@ export default function Reports({
       className="col-span-12 space-y-6 w-full"
     >
       {/* Filters & Actions Bar */}
-      <div className="animate-slideDown p-5 rounded-xl bg-white border border-gray-200 dark:bg-gray-800/30 dark:border-gray-800 shadow-sm">
+      <div className="animate-slideDown p-5 rounded-xl bg-white border border-gray-200 dark:bg-white/[0.03] dark:border-gray-800 shadow-sm">
         <div className="flex gap-4 flex-col lg:flex-row items-stretch lg:items-end justify-between">
           <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <DatePicker
@@ -321,6 +299,7 @@ export default function Reports({
             sensorConfigs={sensorConfigs}
             alertRules={alertRules}
             customColors={customColors}
+            groupColors={reportColors.groups}
             onColorChange={handleColorChange}
             onColorReset={handleColorReset}
           />

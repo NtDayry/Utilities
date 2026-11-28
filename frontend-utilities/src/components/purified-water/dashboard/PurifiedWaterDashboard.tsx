@@ -162,6 +162,7 @@ export default function PurifiedWaterDashboard({ hmi = false }: { hmi?: boolean 
               offline={hasData && !live}
               labelSub={labelSub}
               viewElevation={0.2}
+              autoRotate
               className="h-[420px] xl:h-full"
             />
           </div>

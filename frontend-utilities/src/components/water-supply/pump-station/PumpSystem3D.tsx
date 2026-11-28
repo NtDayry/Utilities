@@ -131,7 +131,7 @@ export default function PumpSystem3D({ data, hasData, percent, low, high, conn, 
 
       <div
         ref={hostRef}
-        className={`relative w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-200 shadow-inner dark:border-gray-800 dark:bg-slate-950 ${full ? 'flex-1' : ''}`}
+        className={`relative w-full overflow-hidden rounded-xl border border-gray-200 bg-slate-200 shadow-inner dark:border-gray-700 dark:bg-slate-950 ${full ? 'flex-1' : ''}`}
         style={full ? undefined : { aspectRatio: '2.6 / 1', minHeight: 420 }}
       >
         {!ready && (

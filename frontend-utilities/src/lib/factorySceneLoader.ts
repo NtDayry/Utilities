@@ -1,0 +1,81 @@
+// โหลด/เก็บฉาก 3 มิติแผนผังโรงงานไว้ระดับ module
+// - preloadFactoryScene(): ดาวน์โหลด + parse โค้ดฉาก (three.js) ล่วงหน้าตอนเบราว์เซอร์ว่าง หลัง login — ยังไม่สร้างฉาก
+// - acquireFactoryScene(): สร้างฉากครั้งแรก หรือคืนฉากเดิมแล้วย้ายมาแสดงใน host ใหม่ (กลับมาหน้าเดิมแทบทันที)
+// - releaseFactoryScene(): ถอดฉากออกจากหน้า + หยุด loop วาดภาพ (ไม่ทำลาย) ; disposeFactoryScene(): ทำลายจริง (เช่นตอน logout)
+import type { FactorySceneApi, FactorySceneOptions } from '@/lib/factoryScene3d';
+
+type SceneModule = typeof import('@/lib/factoryScene3d');
+
+let modP: Promise<SceneModule> | null = null;
+let scene: FactorySceneApi | null = null;
+let sceneP: Promise<FactorySceneApi> | null = null;
+let currentHost: HTMLElement | null = null; // host ที่ฉากแสดงอยู่ตอนนี้
+
+export function loadFactorySceneModule(): Promise<SceneModule> {
+  if (!modP) {
+    modP = import('@/lib/factoryScene3d');
+    modP.catch(() => {
+      modP = null; // โหลดไม่สำเร็จ (เช่นเน็ตหลุด) → ครั้งถัดไปลองใหม่
+    });
+  }
+  return modP;
+}
+
+/** ดาวน์โหลดโค้ดฉากล่วงหน้าตอนเบราว์เซอร์ว่าง (ไม่สร้างฉาก ไม่ใช้ GPU) */
+export function preloadFactoryScene(): () => void {
+  const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+  const ric = w.requestIdleCallback;
+  const run = () => {
+    loadFactorySceneModule().catch(() => {});
+  };
+  if (ric) {
+    const id = ric.call(window, run, { timeout: 5000 });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const t = setTimeout(run, 2000);
+  return () => clearTimeout(t);
+}
+
+/** isNew = true เมื่อสร้างฉากใหม่ (ใช้ค่าเริ่มต้นจาก opts) ; false = ใช้ฉากเดิม (ผู้เรียกต้องส่งสถานะปัจจุบันเข้าไปเอง) */
+export async function acquireFactoryScene(host: HTMLElement, opts: FactorySceneOptions): Promise<{ scene: FactorySceneApi; isNew: boolean }> {
+  if (scene) {
+    scene.attach(host, { onSelect: opts.onSelect, onAutoRotateChange: opts.onAutoRotateChange });
+    currentHost = host;
+    return { scene, isNew: false };
+  }
+  if (!sceneP) {
+    sceneP = loadFactorySceneModule().then(({ createFactoryScene }) => {
+      const s = createFactoryScene(host, opts);
+      scene = s;
+      currentHost = host;
+      return s;
+    });
+    sceneP.catch(() => {
+      sceneP = null;
+    });
+    const s = await sceneP;
+    await s.ready;
+    return { scene: s, isNew: true };
+  }
+  // กำลังสร้างอยู่ (เช่น StrictMode mount ซ้ำ / กลับมาหน้าเดิมก่อนสร้างเสร็จ) → รอแล้วย้ายมาที่ host นี้
+  const s = await sceneP;
+  currentHost = host;
+  s.attach(host, { onSelect: opts.onSelect, onAutoRotateChange: opts.onAutoRotateChange });
+  await s.ready;
+  return { scene: s, isNew: false };
+}
+
+/** ถอดฉากออกเฉพาะเมื่อยังแสดงอยู่ใน host นี้ — กัน mount เก่าที่ resolve ช้าไปถอดฉากออกจากหน้าใหม่ */
+export function releaseFactoryScene(host: HTMLElement | null) {
+  if (scene && host && currentHost === host) {
+    scene.detach();
+    currentHost = null;
+  }
+}
+
+export function disposeFactoryScene() {
+  scene?.dispose();
+  scene = null;
+  sceneP = null;
+  currentHost = null;
+}

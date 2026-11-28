@@ -1,16 +1,32 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Shield, Database } from 'lucide-react';
+import { Shield, Database, Headset } from 'lucide-react';
 import PageBreadcrumb from '@/components/common/navigation/PageBreadCrumb';
 import PageMeta from '@/components/common/page/PageMeta';
 import Badge from '@/components/ui/badge/Badge';
 import { useBackupJobStore } from '@/store/backupJob';
 import PermissionsSettingsPanel from '@/components/system/settings/PermissionsSettingsPanel';
 import BackupSettingsPanel from '@/components/system/settings/BackupSettingsPanel';
+import SupportTeamSettingsPanel from '@/components/system/settings/SupportTeamSettingsPanel';
+import { useHasPermission } from '@/hooks/usePermission';
+import { PermissionConfig } from '@/config/permission.config';
+
+type SettingsTab = 'permissions' | 'backup' | 'support';
 
 export default function SettingsPage() {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<'permissions' | 'backup'>('permissions');
+  // แท็บแสดงตามสิทธิ์: สิทธิ์การใช้งาน = permissions:read / edit, สำรองข้อมูล = system:backup_restore,
+  // ทีม Support = support:create / edit / delete
+  const canPermissions = useHasPermission(PermissionConfig.Modules.Settings.permissionsTab);
+  const canBackup = useHasPermission(PermissionConfig.Modules.Settings.backupTab);
+  const canSupport = useHasPermission(PermissionConfig.Modules.Settings.supportTab);
+  const [selectedTab, setActiveTab] = useState<SettingsTab>('permissions');
+  const allowedTabs: SettingsTab[] = [
+    ...(canPermissions ? (['permissions'] as const) : []),
+    ...(canBackup ? (['backup'] as const) : []),
+    ...(canSupport ? (['support'] as const) : []),
+  ];
+  const activeTab: SettingsTab | null = allowedTabs.includes(selectedTab) ? selectedTab : allowedTabs[0] ?? null;
 
   const currentJob = useBackupJobStore((state) => state.currentJob);
   const initWs = useBackupJobStore((state) => state.initWs);
@@ -29,7 +45,8 @@ export default function SettingsPage() {
       <PageBreadcrumb pageTitle={t('page.settings.title')} pageSubTitle={t('page.settings.subtitle')} />
 
       {/* Tabs Navigation */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800 mb-6 gap-2">
+      <div className="flex border-b border-gray-200 dark:border-gray-700 mb-6 gap-2">
+        {canPermissions && (
         <button
           onClick={() => setActiveTab('permissions')}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
@@ -41,7 +58,9 @@ export default function SettingsPage() {
           <Shield className="w-4 h-4" />
           {t('page.settings.tabs.permissions')}
         </button>
+        )}
 
+        {canBackup && (
         <button
           onClick={() => setActiveTab('backup')}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
@@ -63,11 +82,32 @@ export default function SettingsPage() {
             </Badge>
           )}
         </button>
+        )}
+
+        {canSupport && (
+        <button
+          onClick={() => setActiveTab('support')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
+            activeTab === 'support'
+              ? 'border-brand-500 text-brand-500 dark:border-brand-400 dark:text-brand-400 font-semibold'
+              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+          }`}
+        >
+          <Headset className="w-4 h-4" />
+          {t('page.settings.tabs.support')}
+        </button>
+        )}
       </div>
 
       {/* Tab Panels */}
-      {activeTab === 'permissions' && <PermissionsSettingsPanel />}
-      {activeTab === 'backup' && <BackupSettingsPanel />}
+      {activeTab === 'permissions' && canPermissions && <PermissionsSettingsPanel />}
+      {activeTab === 'backup' && canBackup && <BackupSettingsPanel />}
+      {activeTab === 'support' && canSupport && <SupportTeamSettingsPanel />}
+      {activeTab === null && (
+        <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+          {t('permission_guard.message')}
+        </div>
+      )}
     </>
   );
 }

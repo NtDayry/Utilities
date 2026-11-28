@@ -35,12 +35,15 @@ export const URL = {
   WATER_SUPPLY_MQTT: '/water-supply/mqtt',
   ELECTRICAL_DASHBOARD: '/electricity/dashboard',
   ELECTRICAL_REPORTS: '/electricity/reports',
+  ELECTRICAL_MQTT: '/electricity/mqtt',
   ELECTRICAL_POINT_ROUTE: '/electricity/meters/:pointKey',
   WASTEWATER_DASHBOARD: '/wastewater/dashboard',
   WASTEWATER_REPORTS: '/wastewater/reports',
+  WASTEWATER_MQTT: '/wastewater/mqtt',
   WASTEWATER_UNIT_ROUTE: '/wastewater/units/:unitKey',
   // ระบบน้ำที่เพิ่มจากหน้าเว็บ (บ่อประปา+ปั๊ม / บ่อเก็บน้ำ / ถังเก็บน้ำ) — แสดงผลตามที่ตั้งค่า
   WATER_SYSTEM_ROUTE: '/water-supply/systems/:systemId',
+  WATER_SYSTEM_SETTINGS_ROUTE: '/water-supply/systems/:systemId/settings',
   // รายงานการแจ้งเตือน / ตั้งค่าการแจ้งเตือนเซนเซอร์ (แยกกลุ่ม) ของแต่ละระบบ
   WATER_SUPPLY_ALARMS: '/water-supply/alarms',
   WATER_SUPPLY_ALARM_SETTINGS: '/water-supply/alarm-settings',
@@ -48,4 +51,19 @@ export const URL = {
   ELECTRICAL_SETTINGS: '/electricity/settings',
   WASTEWATER_ALARMS: '/wastewater/alarms',
   WASTEWATER_SETTINGS: '/wastewater/settings',
+  // ระบบ Boiler / น้ำมันดีเซล
+  BOILER_DASHBOARD: '/boiler/dashboard',
+  BOILER_REPORTS: '/boiler/reports',
+  BOILER_MQTT: '/boiler/mqtt',
+  BOILER_UNIT_ROUTE: '/boiler/units/:unitKey',
+  BOILER_ALARMS: '/boiler/alarms',
+  BOILER_SETTINGS: '/boiler/settings',
+  // ระบบโซลาร์เซลล์
+  SOLAR_DASHBOARD: '/solar/dashboard',
+  SOLAR_REPORTS: '/solar/reports',
+  SOLAR_MQTT: '/solar/mqtt',
+  SOLAR_UNIT_ROUTE: '/solar/units/:unitKey',
+  SOLAR_UNIT_MONITORING_ROUTE: '/solar/units/:unitKey/monitoring',
+  SOLAR_ALARMS: '/solar/alarms',
+  SOLAR_SETTINGS: '/solar/settings',
 };

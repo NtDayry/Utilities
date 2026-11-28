@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import { useNow } from '@/hooks/useNow';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Moon, Settings, SlidersHorizontal } from 'lucide-react';
-import { useAuthStore } from '@/store/auth';
-import { isAdminRole } from '@/store/factorySensorSettings';
 import { Link } from 'react-router';
 import PageMeta from '@/components/common/page/PageMeta';
 import BackNav from '@/components/common/navigation/BackNav';
@@ -27,6 +25,7 @@ import {
   WATER_STALE_MS,
 } from '@/constants/waterSupply';
 import { useWaterSupplySource } from '@/lib/waterSupply/source';
+import { useHasPermission } from '@/hooks/usePermission';
 
 /** หน้านี้แสดงปริมาณน้ำเป็นลิตรเสมอ (เอาปุ่มสลับ ซม./ลิตร ออกแล้ว) */
 const DISPLAY_UNIT: DisplayUnit = 'liter';
@@ -35,7 +34,8 @@ const DISPLAY_UNIT: DisplayUnit = 'liter';
 export default function WaterSupplyDetails() {
   const { t } = useTranslation();
   const swal = useSwalAlert();
-  const isAdmin = isAdminRole(useAuthStore((s) => s.role));
+  const isAdmin = useHasPermission(['water:control', 'water:settings']);
+  const canEditTank = useHasPermission('water:settings');
   const src = useWaterSupplySource();
   const { data: mqttData, status, lastUpdate, history } = useMqttTank(src.topic, src.systemId);
   const now = useNow(1000);
@@ -94,7 +94,7 @@ export default function WaterSupplyDetails() {
             {t('water_supply.topic')}: <span className="font-mono text-xs font-semibold text-brand-600 dark:text-brand-400">{src.topic || '-'}</span>
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-gray-100 pt-4 dark:border-gray-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-gray-100 pt-4 dark:border-gray-700">
           <BackNav
             to={URL.WATER_SUPPLY_DASHBOARD}
             label={t('water_supply.overview.back_to_overview')}
@@ -125,6 +125,7 @@ export default function WaterSupplyDetails() {
               </span>
             )}
 
+            {canEditTank && (
             <button
               type="button"
               onClick={() => setIsConfigModalOpen(true)}
@@ -134,6 +135,7 @@ export default function WaterSupplyDetails() {
               <Settings className="h-3.5 w-3.5 text-gray-500 dark:text-gray-400" />
               {t('water_supply.tank_settings_btn')}
             </button>
+            )}
 
             {isAdmin && (
               <Link

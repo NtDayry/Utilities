@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -16,6 +17,40 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("purifield_app")
+
+
+class _PollingAccessFilter(logging.Filter):
+    """ไม่บันทึก access log ของ request ที่หน้าเว็บเรียกซ้ำเป็นรอบ (poll) เมื่อสำเร็จ
+
+    จอมอนิเตอร์ที่เปิด 24/7 ยิง request พวกนี้หลายหมื่นครั้งต่อวัน — request ที่ error และ request อื่นยังบันทึกตามปกติ
+    (รายการเดียวกับ map $loggable ใน nginx/templates/default.conf.template)
+    """
+
+    _PATTERNS = (
+        ("GET", re.compile(r"^/api/utilities/points/[^/]+/(latest|summary)$")),
+        ("GET", re.compile(r"^/api/utilities/(health|alarms/events|settings)$")),
+        ("POST", re.compile(r"^/api/utilities/history/aggregate$")),
+        ("GET", re.compile(r"^/api/(sensors/configs|alerts/rules|purified-water/mqtt/sources)$")),
+        ("GET", re.compile(r"^/health$")),  # docker healthcheck
+    )
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        # uvicorn: (client_addr, method, full_path, http_version, status_code)
+        if not isinstance(args, tuple) or len(args) < 5:
+            return True
+        method, full_path, status_code = args[1], str(args[2]), args[4]
+        try:
+            if int(status_code) >= 400:
+                return True
+        except (TypeError, ValueError):
+            return True
+        path = full_path.split("?", 1)[0]
+        method = "GET" if method == "HEAD" else method
+        return not any(m == method and rx.match(path) for m, rx in self._PATTERNS)
+
+
+logging.getLogger("uvicorn.access").addFilter(_PollingAccessFilter())
 
 
 @asynccontextmanager
@@ -35,7 +70,7 @@ async def lifespan(app: FastAPI):
     backup_task = asyncio.create_task(backup_scheduler_worker())
 
     # Utilities (ระบบน้ำ / MQTT / แจ้งเตือน) — เริ่มหลังฐานข้อมูลหลักพร้อม
-    utilities_started = await start_utilities()
+    await start_utilities()
 
     # Purified Water: รับค่าเซนเซอร์จาก MQTT (ใช้ MQTT hub ของส่วน Utilities) — แทนตัวอ่าน Modbus RS485
     from app.purified_water.mqtt_ingest import ingest as pw_mqtt_ingest
@@ -50,8 +85,8 @@ async def lifespan(app: FastAPI):
 
     if pw_mqtt_started:
         await pw_mqtt_ingest.stop()
-    if utilities_started:
-        await stop_utilities()
+    # เรียกเสมอ: ถ้ายังเริ่มไม่สำเร็จจะยกเลิกการลองใหม่ที่ค้างอยู่
+    await stop_utilities()
 
     # Cancel backup scheduler on shutdown
     backup_task.cancel()

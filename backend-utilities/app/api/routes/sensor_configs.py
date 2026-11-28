@@ -173,8 +173,8 @@ async def get_sensor_config_history(config_id: int, db: AsyncSession = Depends(g
 @router.post("/configs/seed")
 async def seed_sensor_configs(db: AsyncSession = Depends(get_db)):
     configs = [
-        {"device_name": "water_flow", "metric_name": "water_meter", "decode_type": "bcd_hex", "unit": "m³"},
-        {"device_name": "water_flow", "metric_name": "flow_rate", "decode_type": "bcd_hex", "unit": "m³/h"},
+        {"device_name": "water_flow", "metric_name": "water_meter", "decode_type": "direct", "unit": "m³"},
+        {"device_name": "water_flow", "metric_name": "flow_rate", "decode_type": "direct", "unit": "m³/h"},
         {"device_name": "ro_system", "metric_name": "ro1_conduct", "decode_type": "analog_4_20ma", "range_min": 0, "range_max": 100, "unit": "µS/cm"},
         {"device_name": "ro_system", "metric_name": "ro1_temp", "decode_type": "analog_4_20ma", "range_min": 0, "range_max": 100, "unit": "°C"},
         {"device_name": "ro_system", "metric_name": "ro2_conduct", "decode_type": "analog_4_20ma"},
@@ -187,8 +187,8 @@ async def seed_sensor_configs(db: AsyncSession = Depends(get_db)):
         {"device_name": "distribution_loop", "metric_name": "dis_loop_temp", "decode_type": "analog_4_20ma"},
         {"device_name": "distribution_loop", "metric_name": "water_level", "decode_type": "analog_4_20ma", "range_min": 0, "range_max": 2000, "unit": "mm"},
         {"device_name": "distribution_loop", "metric_name": "uv3", "decode_type": "analog_4_20ma", "range_min": 0, "range_max": 100, "unit": "mJ/cm²"},
-        {"device_name": "flow_metrics", "metric_name": "instant_flow_rate", "decode_type": "float32_cdab", "unit": "m³/h"},
-        {"device_name": "flow_metrics", "metric_name": "fluid_velocity", "decode_type": "float32_cdab", "unit": "m/s"},
+        {"device_name": "flow_metrics", "metric_name": "instant_flow_rate", "decode_type": "direct", "unit": "m³/h"},
+        {"device_name": "flow_metrics", "metric_name": "fluid_velocity", "decode_type": "direct", "unit": "m/s"},
     ]
     
     seeded = 0

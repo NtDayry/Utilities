@@ -111,12 +111,14 @@ async def _seed_roles(conn: AsyncConnection) -> None:
     logger.info("roles: synced %d rows.", len(rows))
 
 
-async def _seed_permissions(conn: AsyncConnection) -> None:
+async def _seed_permissions(conn: AsyncConnection) -> set[int]:
+    """ซิงก์ตาราง permissions ตาม CSV — คืน permission_id ที่เพิ่งเพิ่มใหม่ (ใช้ใส่สิทธิ์ตั้งต้นของ role เฉพาะรายการใหม่)"""
     rows = _csv_rows("permissions.csv")
     if not rows:
-        return
+        return set()
 
     csv_perm_ids = [int(r["permission_id"]) for r in rows]
+    existing = {int(r[0]) for r in (await conn.execute(text("SELECT permission_id FROM permissions"))).fetchall()}
 
     # Delete obsolete role permissions and permissions not in CSV
     await conn.execute(
@@ -150,15 +152,25 @@ async def _seed_permissions(conn: AsyncConnection) -> None:
             },
         )
     logger.info("permissions: synced %d rows.", len(rows))
+    return set(csv_perm_ids) - existing
 
 
-async def _seed_role_permissions(conn: AsyncConnection) -> None:
+async def _seed_role_permissions(conn: AsyncConnection, new_permission_ids: set[int]) -> None:
+    """สิทธิ์ตั้งต้นของแต่ละ role จาก CSV
+
+    - ตาราง role_permissions ว่าง (ติดตั้งครั้งแรก) → ใส่ทั้งหมดตาม CSV
+    - มีข้อมูลแล้ว → ไม่แตะสิทธิ์ที่ตั้งไว้ในหน้าตั้งค่า (ไม่ล้างทุกครั้งที่ restart)
+      ใส่เฉพาะ permission ที่เพิ่งเพิ่มเข้าระบบใหม่ ตามค่าตั้งต้นใน CSV
+    """
     rows = _csv_rows("role_permissions.csv")
     if not rows:
         return
 
-    # Clear and re-sync default role permissions
-    await conn.execute(text("DELETE FROM role_permissions"))
+    if not await _table_is_empty(conn, "role_permissions"):
+        rows = [r for r in rows if int(r["permission_id"]) in new_permission_ids]
+        if not rows:
+            logger.info("role_permissions: kept existing assignments (no new permissions).")
+            return
 
     for row in rows:
         await conn.execute(
@@ -172,10 +184,11 @@ async def _seed_role_permissions(conn: AsyncConnection) -> None:
                 "permission_id": int(row["permission_id"]),
             },
         )
-    logger.info("role_permissions: synced %d rows.", len(rows))
+    logger.info("role_permissions: added %d default rows.", len(rows))
     try:
         from app.core.redis_client import delete_role_permissions_cache
-        for r_name in ["admin", "operator", "viewer", "super admin"]:
+        role_names = [r[0] for r in (await conn.execute(text("SELECT role_name FROM roles"))).fetchall()]
+        for r_name in role_names:
             await delete_role_permissions_cache(r_name)
     except Exception:
         pass
@@ -256,8 +269,8 @@ async def _seed_sensor_configs(conn: AsyncConnection) -> None:
 
     default_configs = [
         # water_flow
-        {"device_name": "water_flow",         "metric_name": "water_meter",       "decode_type": "bcd_hex",       "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "m³",     "decimal_places": 2},
-        {"device_name": "water_flow",         "metric_name": "flow_rate",         "decode_type": "bcd_hex",       "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "m³/h",   "decimal_places": 2},
+        {"device_name": "water_flow",         "metric_name": "water_meter",       "decode_type": "direct",        "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "m³",     "decimal_places": 2},
+        {"device_name": "water_flow",         "metric_name": "flow_rate",         "decode_type": "direct",        "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "m³/h",   "decimal_places": 2},
         # ro_system
         {"device_name": "ro_system",          "metric_name": "ro1_conduct",       "decode_type": "analog_4_20ma", "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "µS/cm",  "decimal_places": 2},
         {"device_name": "ro_system",          "metric_name": "ro1_temp",          "decode_type": "analog_4_20ma", "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "°C",     "decimal_places": 1},
@@ -273,8 +286,8 @@ async def _seed_sensor_configs(conn: AsyncConnection) -> None:
         {"device_name": "distribution_loop",  "metric_name": "water_level",       "decode_type": "analog_4_20ma", "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 2000.0, "unit": "mm",    "decimal_places": 0},
         {"device_name": "distribution_loop",  "metric_name": "uv3",               "decode_type": "analog_4_20ma", "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "mJ/cm²", "decimal_places": 1},
         # flow_metrics
-        {"device_name": "flow_metrics",       "metric_name": "instant_flow_rate", "decode_type": "float32_cdab",  "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "m³/h",   "decimal_places": 2},
-        {"device_name": "flow_metrics",       "metric_name": "fluid_velocity",    "decode_type": "float32_cdab",  "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 10.0,  "unit": "m/s",    "decimal_places": 3},
+        {"device_name": "flow_metrics",       "metric_name": "instant_flow_rate", "decode_type": "direct",        "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 100.0, "unit": "m³/h",   "decimal_places": 2},
+        {"device_name": "flow_metrics",       "metric_name": "fluid_velocity",    "decode_type": "direct",        "raw_min": 0, "raw_max": 20000, "range_min": 0.0, "range_max": 10.0,  "unit": "m/s",    "decimal_places": 3},
     ]
 
     for cfg in default_configs:
@@ -403,8 +416,8 @@ async def seed_default_data(conn: AsyncConnection) -> None:
     """
     logger.info("Seeding default data...")
     await _seed_roles(conn)
-    await _seed_permissions(conn)
-    await _seed_role_permissions(conn)
+    new_permission_ids = await _seed_permissions(conn)
+    await _seed_role_permissions(conn, new_permission_ids)
     await _seed_users(conn)
     await _seed_support_team(conn)
     await _seed_sensor_groups(conn)

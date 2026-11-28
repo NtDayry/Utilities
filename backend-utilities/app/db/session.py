@@ -69,6 +69,8 @@ async def init_db() -> None:
         # === Schema column migrations for existing tables ===
         await _step(conn, "alert_rules.save_alarm",
                     "ALTER TABLE purified_water.alert_rules ADD COLUMN IF NOT EXISTS save_alarm BOOLEAN DEFAULT TRUE")
+        await _step(conn, "support_team.sort_order",
+                    "ALTER TABLE core.support_team ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0")
 
         # === สร้าง GIN Indexes (ต้องใช้ pg_trgm จึงสร้างแยกด้วย raw SQL) — index อยู่ schema เดียวกับตาราง ===
         gin_indexes = [

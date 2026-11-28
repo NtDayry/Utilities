@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, type InputHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ScannedPoint } from '@/lib/waterSystems/model';
+import { SpecInput } from '@/components/common/modbus/ModbusParts';
+import { isSpec } from '@/lib/modbus/spec';
 
 // ชิ้นส่วนฟอร์มที่หน้าต่างเชื่อมต่อ (เพิ่มระบบ) และแผงตั้งค่าในหน้าระบบใช้ร่วมกัน
 
@@ -49,10 +51,24 @@ export function CountPicker({ value, min, max, onChange }: { value: number; min:
 }
 
 /** ช่องตัวเลข: ส่งค่าเป็นตัวเลข ; ช่องว่าง/ไม่ใช่ตัวเลข = NaN → ตรวจไม่ผ่านตอนบันทึก */
-export function NumInput({ value, onChange, className = smallCls, min }: { value: number; onChange: (n: number) => void; className?: string; min?: number }) {
+export function NumInput({
+  value,
+  onChange,
+  className = smallCls,
+  min,
+  ...rest
+}: { value: number; onChange: (n: number) => void; className?: string; min?: number } & Pick<InputHTMLAttributes<HTMLInputElement>, 'disabled' | 'placeholder' | 'title' | 'aria-label'>) {
   const [textValue, setTextValue] = useState(Number.isFinite(value) ? String(value) : '');
+  // ค่าที่ได้จากภายนอกล่าสุด — เปลี่ยนจากภายนอก (เช่น ใช้ชุดค่าสำเร็จรูป) → แสดงค่าใหม่ ; ค่าที่ผู้ใช้กำลังพิมพ์ไม่ถูกแทน
+  const [seen, setSeen] = useState(value);
+  if (!Object.is(seen, value)) {
+    setSeen(value);
+    const typed = textValue.trim() === '' ? NaN : Number(textValue);
+    if (!Object.is(typed, value)) setTextValue(Number.isFinite(value) ? String(value) : '');
+  }
   return (
     <input
+      {...rest}
       className={className}
       type="number"
       step="any"
@@ -67,6 +83,12 @@ export function NumInput({ value, onChange, className = smallCls, min }: { value
 }
 
 const CUSTOM = '__custom__';
+
+/** ตำแหน่งข้อมูล: MQTT = เลือก/พิมพ์ path ; Modbus TCP (modbus = true) = ตำแหน่ง register "@unit:addr:type[:fn][/gain]" */
+export function PathField({ modbus = false, preview, ...p }: Parameters<typeof PathPicker>[0] & { modbus?: boolean; preview?: string | null }) {
+  if (modbus) return <SpecInput value={isSpec(p.value) ? p.value : ''} onChange={p.onChange} invalid={p.invalid} disabled={p.disabled} preview={preview} />;
+  return <PathPicker {...p} />;
+}
 
 /**
  * เลือก "ตำแหน่งของข้อมูล" จากผลสแกนข้อความล่าสุด (แสดงค่าปัจจุบันของแต่ละจุด) หรือพิมพ์เอง

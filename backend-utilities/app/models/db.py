@@ -11,6 +11,7 @@ from fastapi import UploadFile, File, Form
 class LoginRequest(BaseModel):
     username: str
     password: str
+    remember_me: bool = False  # checkbox "จดจำการเข้าสู่ระบบ" (keep_logged_in)
 
 
 class RegisterRequest(BaseModel):

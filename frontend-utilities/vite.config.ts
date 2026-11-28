@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import { defineConfig, loadEnv } from 'vite';
@@ -6,10 +7,20 @@ import react from '@vitejs/plugin-react';
 
 const PORT = 3040;
 
+// HTTPS ตอน dev: ใช้ certificate เดียวกับ nginx (../backend-utilities/nginx/ssl/server.crt|key) ถ้ามี
+// — สร้างด้วย mkcert ให้เครื่องเชื่อถือได้ (browser ไม่เตือน) ; ไม่มีไฟล์ = certificate ชั่วคราวของ plugin-basic-ssl (browser เตือน)
+// เปลี่ยนตำแหน่งได้ด้วย SSL_CERT / SSL_KEY ใน .env.development
+const sslFiles = (env: Record<string, string>) => {
+  const cert = env.SSL_CERT || path.resolve(__dirname, '../backend-utilities/nginx/ssl/server.crt');
+  const key = env.SSL_KEY || path.resolve(__dirname, '../backend-utilities/nginx/ssl/server.key');
+  return fs.existsSync(cert) && fs.existsSync(key) ? { cert: fs.readFileSync(cert), key: fs.readFileSync(key) } : null;
+};
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   // ดึงค่าตัวแปรสิ่งแวดล้อมตาม mode (development/production)
   const env = loadEnv(mode, process.cwd(), '');
+  const https = sslFiles(env);
 
   // backend ที่หน้าเว็บตอน dev (npm run dev) ส่ง /api /ws /storage /static ไปหา — ตั้งใน .env.development
   // VITE_BASE_URL = origin ของ backend-utilities (nginx) เช่น https://localhost — ไม่ใส่ path
@@ -62,7 +73,7 @@ export default defineConfig(({ mode }) => {
     base: '/',
     plugins: [
       react(),
-      basicSsl(),
+      ...(https ? [] : [basicSsl()]),
       svgr({
         svgrOptions: {
           exportType: 'named',
@@ -83,14 +94,26 @@ export default defineConfig(({ mode }) => {
       },
     },
     assetsInclude: ['**/*.wasm'], // ระบุว่าไฟล์ .wasm เป็น asset
+    build: {
+      rollupOptions: {
+        output: {
+          // แยก library หลักที่ไม่ค่อยเปลี่ยนเป็นไฟล์ของตัวเอง → browser cache ไว้ได้ข้าม deploy
+          manualChunks: {
+            vendor: ['react', 'react-dom', 'react-dom/client', 'react-router', 'i18next', 'react-i18next', 'axios', 'zustand'],
+          },
+        },
+      },
+    },
     server: {
       port: PORT,
       host: true,
+      ...(https ? { https } : {}),
       proxy: proxyOptions,
     },
     preview: {
       port: PORT,
       host: true,
+      ...(https ? { https } : {}),
       proxy: proxyOptions,
     },
   };
