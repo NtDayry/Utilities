@@ -95,6 +95,8 @@ export interface UtilityAlarmEvent {
   acknowledged: boolean;
   ackBy: string | null;
   ackAt: string | null;
+  /** "แจ้งเตือนบนเว็บ" ของกฎ ณ ตอนเกิด (false = ไม่แสดงที่กระดิ่ง / ผัง 3D) */
+  notifyWeb?: boolean;
 }
 
 export interface NotifyTargets {

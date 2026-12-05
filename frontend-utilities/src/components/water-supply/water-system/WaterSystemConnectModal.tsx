@@ -354,7 +354,7 @@ export default function WaterSystemConnectModal({ onClose, onCreated, initialKin
                 />
               </Field>
               <Field label={t('water_systems.level_unit')}>
-                <select className={smallCls} value={levelUnit} onChange={(e) => setLevelUnit(e.target.value as LevelUnit)}>
+                <select className={`custom-scrollbar ${smallCls}`} value={levelUnit} onChange={(e) => setLevelUnit(e.target.value as LevelUnit)}>
                   {LEVEL_UNITS.map((u) => (
                     <option key={u} value={u}>
                       {u === 'percent' ? '%' : u}

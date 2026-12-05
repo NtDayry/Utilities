@@ -1,5 +1,7 @@
 export const URL = {
   HOME: '/',
+  /** Alarm รวมทุกระบบ (เปิดจากกระดิ่งที่ header) */
+  ALARMS: '/alarms',
   PURIFIED_WATER: '/purified-water',
   PURIFIED_WATER_DASHBOARD: '/purified-water/dashboard',
   PURIFIED_WATER_REPORTS: '/purified-water/reports',

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Shield, Database, Headset } from 'lucide-react';
+import { Shield, Database, Headset, BellRing } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import PageBreadcrumb from '@/components/common/navigation/PageBreadCrumb';
 import PageMeta from '@/components/common/page/PageMeta';
 import Badge from '@/components/ui/badge/Badge';
@@ -8,10 +9,12 @@ import { useBackupJobStore } from '@/store/backupJob';
 import PermissionsSettingsPanel from '@/components/system/settings/PermissionsSettingsPanel';
 import BackupSettingsPanel from '@/components/system/settings/BackupSettingsPanel';
 import SupportTeamSettingsPanel from '@/components/system/settings/SupportTeamSettingsPanel';
+import AlarmDisplaySettingsPanel from '@/components/system/settings/AlarmDisplaySettingsPanel';
 import { useHasPermission } from '@/hooks/usePermission';
 import { PermissionConfig } from '@/config/permission.config';
 
-type SettingsTab = 'permissions' | 'backup' | 'support';
+type SettingsTab = 'permissions' | 'backup' | 'support' | 'alarm';
+const TABS: SettingsTab[] = ['permissions', 'backup', 'support', 'alarm'];
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -20,11 +23,17 @@ export default function SettingsPage() {
   const canPermissions = useHasPermission(PermissionConfig.Modules.Settings.permissionsTab);
   const canBackup = useHasPermission(PermissionConfig.Modules.Settings.backupTab);
   const canSupport = useHasPermission(PermissionConfig.Modules.Settings.supportTab);
-  const [selectedTab, setActiveTab] = useState<SettingsTab>('permissions');
+  // แท็บการแจ้งเตือน Alarm: ทุกคนที่เข้าหน้านี้ดูได้ (แก้ได้เมื่อมีสิทธิ์ alarm:display_settings — ตรวจในแผง)
+  const canAlarm = true;
+  // เปิดแท็บจากลิงก์ได้ (?tab=alarm จากหน้า Alarm รวม)
+  const [params] = useSearchParams();
+  const initialTab = params.get('tab') as SettingsTab | null;
+  const [selectedTab, setActiveTab] = useState<SettingsTab>(initialTab && TABS.includes(initialTab) ? initialTab : 'permissions');
   const allowedTabs: SettingsTab[] = [
     ...(canPermissions ? (['permissions'] as const) : []),
     ...(canBackup ? (['backup'] as const) : []),
     ...(canSupport ? (['support'] as const) : []),
+    ...(canAlarm ? (['alarm'] as const) : []),
   ];
   const activeTab: SettingsTab | null = allowedTabs.includes(selectedTab) ? selectedTab : allowedTabs[0] ?? null;
 
@@ -97,12 +106,27 @@ export default function SettingsPage() {
           {t('page.settings.tabs.support')}
         </button>
         )}
+
+        {canAlarm && (
+        <button
+          onClick={() => setActiveTab('alarm')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
+            activeTab === 'alarm'
+              ? 'border-brand-500 text-brand-500 dark:border-brand-400 dark:text-brand-400 font-semibold'
+              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+          }`}
+        >
+          <BellRing className="w-4 h-4" />
+          {t('page.settings.tabs.alarm')}
+        </button>
+        )}
       </div>
 
       {/* Tab Panels */}
       {activeTab === 'permissions' && canPermissions && <PermissionsSettingsPanel />}
       {activeTab === 'backup' && canBackup && <BackupSettingsPanel />}
       {activeTab === 'support' && canSupport && <SupportTeamSettingsPanel />}
+      {activeTab === 'alarm' && canAlarm && <AlarmDisplaySettingsPanel />}
       {activeTab === null && (
         <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
           {t('permission_guard.message')}

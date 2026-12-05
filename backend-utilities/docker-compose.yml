@@ -73,7 +73,8 @@ services:
         condition: service_healthy
     networks: [utilities]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      # /api/health เช็คฐานข้อมูลด้วย (SELECT 1) — /health เดิมตอบ ok แม้ต่อ DB ไม่ได้
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -84,6 +85,15 @@ services:
     container_name: utilities-db
     restart: unless-stopped
     logging: *default-logging
+    # ให้เวลา PostgreSQL ปิดตัวเองครบ (checkpoint) — ค่าเริ่มต้น 10s ถูก kill กลางทาง ทำให้เปิดครั้งถัดไปต้อง recovery นานเกือบ 1 นาที
+    stop_grace_period: 60s
+    # worker ของ TimescaleDB (retention / compression / continuous aggregate) — ค่าเดิมไม่พอ: "failed to start a background worker"
+    command:
+      - postgres
+      - -c
+      - max_worker_processes=${DB_MAX_WORKER_PROCESSES:-32}
+      - -c
+      - timescaledb.max_background_workers=${DB_TS_BACKGROUND_WORKERS:-24}
     environment:
       <<: *tz
       # ใช้ตอนสร้างฐานข้อมูลใหม่เท่านั้น — ถ้าใช้โฟลเดอร์ข้อมูลเดิม ต้องตรงกับ user/รหัสผ่าน/ชื่อฐานข้อมูลเดิม

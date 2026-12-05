@@ -60,6 +60,16 @@
 #define METER_BUS_QUIET_MAX_MS       400     // give up waiting for silence after this
 #define COMM_FAIL_DEBOUNCE           5       // consecutive failures before a device is marked offline / shows error
 #define COMM_STATS_PERIOD_MS         30000   // print per-device comm statistics this often
+
+// Water-level plausibility check: the sensor can answer Modbus OK with a wrong value
+// (e.g. jumps from 159 cm to 0). Rejected readings keep the last good value; a
+// confirmed fault closes the refill valve in auto mode and raises the alarm output.
+#define LEVEL_ZERO_IS_FAULT          1       // raw 0 = sensor fault (the tank never really reads 0.0 cm)
+#define LEVEL_MAX_RATE_CM_PER_S      5.0f    // fastest real level change; faster jumps are rejected
+#define LEVEL_NOISE_CM               10.0f   // jitter allowed on top of the rate limit
+#define LEVEL_FAULT_CONFIRM_COUNT    3       // consecutive bad readings before the sensor is flagged faulty
+#define LEVEL_RECOVER_COUNT          5       // consecutive valid, consistent readings to clear the fault
+#define LEVEL_FAULT_ALARM_MS         10000   // fault/offline must last this long before the alarm output turns on
 //    Period totals: REG0137..REG0148 (today / month / year, LONG + float fraction)
 #define METER_TOTALS_FIRST_REG       137
 #define METER_TOTALS_START_REG       (METER_TOTALS_FIRST_REG - 1)  // 136

@@ -177,7 +177,8 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
   }
 
   return (
-    <div className="bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-gray-800 relative overflow-hidden">
+    <div className="isolate bg-white shadow-xl rounded-xl border dark:bg-white/[0.03] dark:border-gray-800 relative overflow-hidden">
+      {/* isolate: z-index ของหัว/ท้ายตาราง (sticky) อยู่ภายในตารางเท่านั้น → ไม่ทับเมนู/backdrop บนมือถือ-แท็บเล็ต */}
       {isLoading && (
         <div className="absolute inset-0 bg-white/50 dark:bg-gray-900/50 backdrop-blur-[1px] z-40 flex items-center justify-center rounded-xl">
           <div className="flex items-center gap-2 text-xs font-semibold text-brand-600 bg-white dark:bg-gray-800 px-3 py-1.5 rounded-lg shadow border border-gray-200 dark:border-gray-700">

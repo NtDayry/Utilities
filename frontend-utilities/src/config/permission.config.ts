@@ -49,12 +49,16 @@ export const PermissionConfig = {
     solar_reports: [PM.Solar.Reports],
     solar_alarms: [PM.Solar.Alarms],
     solar_alarm_settings: [PM.Solar.AlarmSettings],
+
+    // Alarm รวมทุกระบบ (/alarms): มีสิทธิ์ดู alarm อย่างน้อยหนึ่งระบบ — แต่ละระบบในหน้ากรองตามสิทธิ์ของระบบนั้น
+    alarm_center: [PM.PurifiedWater.Alarms, PM.Water.Alarms, PM.Electrical.Alarms, PM.Wastewater.Alarms, PM.Boiler.Alarms, PM.Solar.Alarms],
     solar_settings: [PM.Solar.Settings],
 
     // ระบบส่วนกลาง
     audit_logs: [PM.Pages.AuditLog],
     users_management: [PM.Pages.UsersManagement],
-    settings: [PM.Pages.Settings],
+    // หน้าตั้งค่าระบบ: เข้าได้ถ้ามีสิทธิ์หน้า หรือสิทธิ์ตั้งค่าการแจ้งเตือน (เห็นเฉพาะแท็บที่มีสิทธิ์)
+    settings: [PM.Pages.Settings, PM.Actions.Alarm.DisplaySettings],
     system_monitor: [PM.Pages.SystemMonitor],
     backup_restore: [PM.Pages.BackupRestore],
   },
@@ -114,6 +118,8 @@ export const PermissionConfig = {
       supportCreate: PM.Actions.Support.Create,
       supportEdit: PM.Actions.Support.Edit,
       supportDelete: PM.Actions.Support.Delete,
+      // แท็บการแจ้งเตือน Alarm: ทุกคนที่เข้าหน้าตั้งค่าดูได้ — แก้ได้เมื่อมีสิทธิ์นี้
+      alarmTab: PM.Actions.Alarm.DisplaySettings,
     },
 
     // หน้าตั้งค่าอุปกรณ์ Purified Water

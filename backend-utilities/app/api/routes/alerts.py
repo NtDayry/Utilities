@@ -80,6 +80,7 @@ class AlertEventResponse(BaseModel):
     acknowledged: bool
     acknowledged_by: Optional[int]
     acknowledged_at: Optional[datetime]
+    notify_web: bool = True
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -445,8 +446,12 @@ async def create_alert_event(
     if existing_event:
         return existing_event
 
+    if found_rule is None:
+        found_rule = await db.get(AlertRule, target_rule_id)
+
     new_event = AlertEvent(
         alert_rule_id=target_rule_id,
+        notify_web=bool(getattr(found_rule, "notify_web", True)) if found_rule is not None else True,
         device_name=event.device_name,
         metric_name=event.metric_name,
         started_at=event.started_at,

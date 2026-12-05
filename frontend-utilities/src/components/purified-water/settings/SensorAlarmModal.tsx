@@ -344,7 +344,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
                       <select
                         value={sustainedSeconds}
                         onChange={(e) => setSustainedSeconds(Number(e.target.value))}
-                        className="w-full text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+                        className="custom-scrollbar w-full text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
                       >
                         <option value={0}>{t('page.settings_devices.alarm_modal.thresholds.delay_instant')}</option>
                         <option value={30}>{t('page.settings_devices.alarm_modal.thresholds.delay_30s')}</option>
@@ -361,7 +361,7 @@ export const SensorAlarmModal: React.FC<SensorAlarmModalProps> = ({
                       <select
                         value={severity}
                         onChange={(e) => setSeverity(e.target.value as any)}
-                        className="w-full text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+                        className="custom-scrollbar w-full text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
                       >
                         <option value="info">{t('page.settings_devices.alarm_modal.thresholds.severity_info')}</option>
                         <option value="warning">{t('page.settings_devices.alarm_modal.thresholds.severity_warning')}</option>

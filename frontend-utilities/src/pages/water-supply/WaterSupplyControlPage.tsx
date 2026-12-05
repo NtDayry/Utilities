@@ -4,8 +4,11 @@ import { Link } from 'react-router';
 import {
   AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Cpu,
   Droplet,
+  DoorClosed,
+  DoorOpen,
   Gauge,
   Loader2,
   Lock,
@@ -354,14 +357,19 @@ function ControlPanel() {
                   onChange={(v) => run(`p${i}`, { [`auto_pump${i}`]: v }, { title: t(v ? 'water_supply.control.pump_auto_enable' : 'water_supply.control.pump_auto_disable', { i }), action: 'water_supply_pump_auto_enable', danger: !v })}
                 />
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       className={btn.success}
-                      disabled={!ready || !!busy || manOn || (levelLow && !manOn)}
-                      title={levelLow ? t('water_supply.control.level_below_cut_off') : undefined}
-                      onClick={() => run(`p${i}`, { [`manual_pump${i}`]: true }, { title: t('water_supply.control.start_pump_i', { i }), action: 'water_supply_pump_start', danger: true })}
+                      disabled={!ready || !!busy || manOn}
+                      onClick={() =>
+                        run(`p${i}`, { [`manual_pump${i}`]: true }, {
+                          title: levelLow ? t('water_supply.control.start_pump_i_low_level', { i }) : t('water_supply.control.start_pump_i', { i }),
+                          action: 'water_supply_pump_start',
+                          danger: true,
+                        })
+                      }
                     >
                       <Play className="h-3.5 w-3.5" />
                       {t('water_supply.control.start')}
@@ -376,49 +384,60 @@ function ControlPanel() {
                       {t('water_supply.control.stop_2')}
                     </button>
                   </div>
-                  <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-gray-500 dark:text-gray-400">
-                      <span>{t('water_supply.control.manual_speed')}</span>
-                      <span>
-                        {minHz.toFixed(1)}–50 Hz
-                      </span>
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="range"
-                        min={minHz}
-                        max={50}
-                        step={0.5}
-                        value={Number.isFinite(spdNum) ? spdNum : minHz}
-                        disabled={!ready || !!busy}
-                        onChange={(e) => setSpeedDraft((x) => ({ ...x, [i]: e.target.value }))}
-                        className="w-full accent-brand-500"
-                      />
-                      <input
-                        type="number"
-                        min={minHz}
-                        max={50}
-                        step={0.5}
-                        value={spdVal}
-                        disabled={!ready || !!busy}
-                        onChange={(e) => setSpeedDraft((x) => ({ ...x, [i]: e.target.value }))}
-                        className={`${inputCls} w-20 px-2 py-1 ${spdErr ? 'border-error-500' : 'border-gray-300 dark:border-gray-700'}`}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className={`${btn.primary} mt-2 w-full`}
-                      disabled={!ready || !!busy || spdErr || speedDraft[i] === undefined || Math.abs(spdNum - spdNow) < 1e-6}
-                      onClick={async () => {
-                        const r = await run(`p${i}`, { [spdKey]: spdNum }, { title: t('water_supply.control.set_pump_i_speed', { i }), action: 'water_supply_pump_speed' });
-                        if (r?.ok) setSpeedDraft((x) => ({ ...x, [i]: undefined }));
-                      }}
-                    >
-                      {t('water_supply.control.apply_speed')}
-                    </button>
-                  </div>
+                  {levelLow && (
+                    <p className="flex items-start gap-1.5 rounded-lg bg-warning-50 px-2.5 py-1.5 text-[11px] font-medium text-warning-700 dark:bg-warning-500/10 dark:text-warning-300">
+                      <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                      {t('water_supply.control.manual_start_allowed_low_level')}
+                    </p>
+                  )}
                 </div>
               )}
+
+              {/* ความถี่ — ปรับได้ทั้ง AUTO และ MANUAL (firmware รับ manual_speed_pump* ได้ทุกโหมด) */}
+              <div className="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700">
+                <div className="mb-1 flex justify-between text-[11px] text-gray-500 dark:text-gray-400">
+                  <span className="font-medium">{t('water_supply.control.pump_frequency')}</span>
+                  <span>{minHz.toFixed(1)}–50 Hz</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="range"
+                    min={minHz}
+                    max={50}
+                    step={0.5}
+                    value={Number.isFinite(spdNum) ? spdNum : minHz}
+                    disabled={!ready || !!busy}
+                    onChange={(e) => setSpeedDraft((x) => ({ ...x, [i]: e.target.value }))}
+                    className="w-full accent-brand-500"
+                  />
+                  <input
+                    type="number"
+                    min={minHz}
+                    max={50}
+                    step={0.5}
+                    value={spdVal}
+                    disabled={!ready || !!busy}
+                    onChange={(e) => setSpeedDraft((x) => ({ ...x, [i]: e.target.value }))}
+                    className={`${inputCls} w-20 px-2 py-1 ${spdErr ? 'border-error-500' : 'border-gray-300 dark:border-gray-700'}`}
+                  />
+                </div>
+                {isAuto && (
+                  <p className="mt-1 text-[11px] leading-snug text-gray-400 dark:text-gray-500">
+                    {s?.sensor_type_switch ? t('water_supply.control.freq_note_auto_switch') : t('water_supply.control.freq_note_auto_pid')}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className={`${btn.primary} mt-2 w-full`}
+                  disabled={!ready || !!busy || spdErr || speedDraft[i] === undefined || Math.abs(spdNum - spdNow) < 1e-6}
+                  onClick={async () => {
+                    const r = await run(`p${i}`, { [spdKey]: spdNum }, { title: t('water_supply.control.set_pump_i_speed', { i }), action: 'water_supply_pump_speed' });
+                    if (r?.ok) setSpeedDraft((x) => ({ ...x, [i]: undefined }));
+                  }}
+                >
+                  {t('water_supply.control.apply_speed')}
+                </button>
+              </div>
               {busy === `p${i}` && <Sending />}
             </div>
           );
@@ -426,28 +445,86 @@ function ControlPanel() {
 
         {/* วาล์ว + อุปกรณ์ */}
         <div className={`${card} flex flex-col`}>
-          <div className="mb-3 flex items-center justify-between">
-            <Title icon={<Droplet className="h-4 w-4" />} className="mb-0">
-              {t('water_supply.control.inlet_valve')}
-            </Title>
-            <StatusPill tone={d?.controls.valve_on ? 'ok' : 'idle'}>{d?.controls.valve_on ? t('water_supply.control.open') : t('water_supply.control.closed')}</StatusPill>
-          </div>
-          {isAuto ? (
-            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-              {t('water_supply.control.auto_opens_below_v_cm_see', { v: s ? s.valve_on_cm : '-' })}
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={btn.success} disabled={!ready || !!busy || !!s?.manual_valve} onClick={() => run('valve', { manual_valve: true }, { title: t('water_supply.control.open_inlet_valve'), action: 'water_supply_valve_open' })}>
-                {t('water_supply.control.open_2')}
-              </button>
-              <button type="button" className={btn.ghost} disabled={!ready || !!busy || !s?.manual_valve} onClick={() => run('valve', { manual_valve: false }, { title: t('water_supply.control.close_inlet_valve'), action: 'water_supply_valve_close' })}>
-                {t('water_supply.control.close')}
-              </button>
-            </div>
-          )}
+          <Title icon={<Droplet className="h-4 w-4" />}>{t('water_supply.control.inlet_valve')}</Title>
+          {(() => {
+            const open = !!d?.controls.valve_on;
+            const cmdOpen = !!s?.manual_valve;
+            const mismatch = !isAuto && ready && !!d && open !== cmdOpen;
+            return (
+              <>
+                {/* สถานะจริงของวาล์ว */}
+                <div
+                  className={`flex items-center gap-3 rounded-xl border px-3 py-3 ${
+                    open
+                      ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-500/10'
+                      : 'border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-white/[0.03]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
+                      open ? 'bg-emerald-500 text-white' : 'bg-gray-300 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                    }`}
+                  >
+                    {open ? <DoorOpen className="h-5 w-5" /> : <DoorClosed className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div className={`text-lg font-bold leading-tight ${open ? 'text-emerald-700 dark:text-emerald-300' : 'text-gray-700 dark:text-gray-200'}`}>
+                      {d ? (open ? t('water_supply.control.valve_is_open') : t('water_supply.control.valve_is_closed')) : '-'}
+                    </div>
+                    <div className="text-[11px] text-gray-500 dark:text-gray-400">
+                      {isAuto ? t('water_supply.control.valve_controlled_auto') : t('water_supply.control.valve_controlled_manual')}
+                    </div>
+                  </div>
+                </div>
+
+                {isAuto ? (
+                  <p className="mt-3 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                    {t('water_supply.control.auto_opens_below_v_cm_see', { v: s ? s.valve_on_cm : '-' })}
+                  </p>
+                ) : (
+                  <>
+                    <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-800">
+                      <button
+                        type="button"
+                        disabled={!ready || !!busy || !cmdOpen}
+                        onClick={() => run('valve', { manual_valve: false }, { title: t('water_supply.control.close_inlet_valve'), action: 'water_supply_valve_close' })}
+                        className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-sm font-bold transition disabled:cursor-default ${
+                          !cmdOpen && ready
+                            ? 'bg-gray-700 text-white shadow dark:bg-gray-600'
+                            : 'text-gray-500 hover:bg-white hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {!cmdOpen && ready ? <CheckCircle2 className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />}
+                        {t('water_supply.control.valve_btn_close')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!ready || !!busy || cmdOpen}
+                        onClick={() => run('valve', { manual_valve: true }, { title: t('water_supply.control.open_inlet_valve'), action: 'water_supply_valve_open' })}
+                        className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-sm font-bold transition disabled:cursor-default ${
+                          cmdOpen && ready
+                            ? 'bg-emerald-600 text-white shadow'
+                            : 'text-gray-500 hover:bg-white hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {cmdOpen && ready ? <CheckCircle2 className="h-4 w-4" /> : <DoorOpen className="h-4 w-4" />}
+                        {t('water_supply.control.valve_btn_open')}
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-gray-400 dark:text-gray-500">{t('water_supply.control.valve_tap_hint')}</p>
+                    {mismatch && (
+                      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-warning-700 dark:text-warning-300">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        {t('water_supply.control.valve_state_mismatch')}
+                      </p>
+                    )}
+                  </>
+                )}
+              </>
+            );
+          })()}
           {busy === 'valve' && <Sending />}
-          <div className="border-gray-100 pt-4 dark:border-gray-700">
+          <div className="mt-auto pt-4">
             <button
               type="button"
               className={`${btn.ghost} h-[42px] w-full text-error-600 dark:text-error-400`}
@@ -505,7 +582,7 @@ function ControlPanel() {
                       </span>
                       {f.kind === 'select' ? (
                         <select
-                          className={`${inputCls} ${border}`}
+                          className={`custom-scrollbar ${inputCls} ${border}`}
                           disabled={!ready || !!busy}
                           value={String(value(f.key))}
                           onChange={(e) => setDraft((x) => ({ ...x, [f.key]: e.target.value === 'true' }))}

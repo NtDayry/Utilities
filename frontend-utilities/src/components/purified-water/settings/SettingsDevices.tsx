@@ -1169,7 +1169,7 @@ export default function SettingsDevices() {
                           value={currentDecodeType}
                           disabled={saving}
                           onChange={(e) => handleChange(config.id, 'decode_type', e.target.value)}
-                          className="
+                          className="custom-scrollbar 
                             text-xs font-mono rounded-lg border border-gray-200 dark:border-gray-700
                             bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200
                             px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-primary/40

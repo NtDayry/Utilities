@@ -29,6 +29,7 @@ const Support = lazy(() => import('@/pages/other/SupportPage'));
 const AppLayout = lazy(() => import('./layout/AppLayout'));
 const Reports = lazy(() => import('@/pages/purified-water/PurifiedWaterReportsPage'));
 const AlarmReportsPage = lazy(() => import('@/pages/purified-water/PurifiedWaterAlarmsPage'));
+const AlarmCenterPage = lazy(() => import('@/pages/alarms/AlarmCenterPage'));
 const BackupRestorePage = lazy(() => import('@/pages/system/BackupRestorePage'));
 const WaterSupplyDashboard = lazy(() => import('@/pages/water-supply/WaterSupplyDashboardPage'));
 const WaterSupplyReports = lazy(() => import('@/pages/water-supply/WaterSupplyReportsPage'));
@@ -167,6 +168,8 @@ export default function App() {
                 </PermissionGuard>
               }
             />
+            {/* Alarm รวมทุกระบบ: เข้าได้เมื่อมีสิทธิ์ดู alarm อย่างน้อยหนึ่งระบบ (แต่ละระบบกรองตามสิทธิ์ในหน้า) */}
+            <Route path={URL.ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.alarm_center}><AlarmCenterPage /></PermissionGuard>} />
             <Route path={URL.PURIFIED_WATER_ALARMS} element={
               <PermissionGuard permissionKeys={PermissionConfig.Routes.alarm_reports}>
                 <AlarmReportsPage />

@@ -81,7 +81,7 @@ export const PERMISSION_CATEGORIES: PermissionCategory[] = [
     hintTh: 'ปุ่มส่งออก / รับทราบการแจ้งเตือน (ทุกระบบ)',
     hintEn: 'Export and acknowledge buttons',
     icon: 'bell',
-    items: [action('data:export'), action('alarm:export'), action('alarm:acknowledge')],
+    items: [action('data:export'), action('alarm:export'), action('alarm:acknowledge'), action('alarm:display_settings')],
   },
   {
     id: 'system',

@@ -21,6 +21,12 @@ interface FactorySensorSettings {
   setNames: (k: MeterKey, name: LocName, fields: Partial<Record<DetailId, LocName>>) => void;
   // ขนาดหม้อแปลงที่ admin กำหนด (kVA) — ไม่มีค่า = ค่าตั้งต้น (TR_KVA ใน lib/factorySensors)
   trKva: Partial<Record<MeterKey, number>>;
+  // ค่าหลักที่แสดงบนป้ายแผนผัง (key หลัก → ช่องรายละเอียด) — ไม่มีค่า = ค่าหลักตั้งต้นของจุดนั้น ; หน่วยตามช่องที่เลือก
+  mainField: Partial<Record<MeterKey, DetailId>>;
+  setMainField: (k: MeterKey, id: DetailId | undefined) => void;
+  // มุมกล้อง "ภาพรวม" ของแผนผัง 3 มิติ (admin บันทึกจากหน้าแผนผัง) — null = มุมตั้งต้นของฉาก
+  overviewCam: CamPose | null;
+  setOverviewCam: (v: CamPose | null) => void;
   setTrKva: (k: MeterKey, kva: number | undefined) => void;
   // ชื่อ/รายละเอียดอาคาร (id อาคารใน lib/factoryBuildings) — แก้เฉพาะข้อความที่แสดง ไม่เปลี่ยนโมเดล 3 มิติ
   buildings: Record<string, BuildingText>;
@@ -146,9 +152,21 @@ export const locNameOf = (n: LocName | string | undefined, lang: string | undefi
 };
 
 export const FACTORY_SETTINGS_STORAGE_KEY = 'factory-sensor-settings';
+/** ตำแหน่งกล้อง p + จุดที่มอง t (เมตร) — ตรงกับ CamPose ของ lib/factoryScene3d */
+export type CamPose = { p: [number, number, number]; t: [number, number, number] };
+const CAM_LIMIT = 5000;
+/** มุมกล้องที่ใช้ได้ (ตัวเลข 3 ค่า × 2 อยู่ในขอบเขตฉาก, กล้องไม่ทับจุดที่มอง) — ไม่ถูกต้อง = null */
+export function cleanCamPose(v: unknown): CamPose | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const vec = (a: unknown) => (Array.isArray(a) && a.length === 3 && a.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= CAM_LIMIT) ? (a.map((n) => Math.round(n * 100) / 100) as [number, number, number]) : null);
+  const p = vec(o.p), t = vec(o.t);
+  if (!p || !t || Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]) < 1) return null;
+  return { p, t };
+}
 export type FactorySettingsData = Pick<
   FactorySensorSettings,
-  'disabled' | 'hiddenFields' | 'alarms' | 'alarmOff' | 'detailLinks' | 'names' | 'fieldNames' | 'trKva' | 'buildings' | 'extraFields' | 'removedFields'
+  'disabled' | 'hiddenFields' | 'alarms' | 'alarmOff' | 'detailLinks' | 'names' | 'fieldNames' | 'trKva' | 'buildings' | 'extraFields' | 'removedFields' | 'mainField' | 'overviewCam'
 >;
 
 /** เฉพาะข้อมูลที่บันทึก (ไม่รวมฟังก์ชัน) — ตรวจชนิดเมื่อมาจาก backend */
@@ -202,6 +220,9 @@ export function pickFactorySettings(input: unknown): FactorySettingsData {
       }
       if (list.length) extraFields[k] = list;
     }
+  const mainField: Record<string, string> = {};
+  if (s.mainField && typeof s.mainField === 'object')
+    for (const [k, v] of Object.entries(s.mainField)) if (typeof v === 'string' && v && v.length <= 80) mainField[k] = v;
   const removedFields: Record<string, string[]> = {};
   if (s.removedFields && typeof s.removedFields === 'object')
     for (const [k, v] of Object.entries(s.removedFields)) {
@@ -210,6 +231,8 @@ export function pickFactorySettings(input: unknown): FactorySettingsData {
     }
   return {
     extraFields: extraFields as FactorySettingsData['extraFields'],
+    mainField: mainField as FactorySettingsData['mainField'],
+    overviewCam: cleanCamPose(s.overviewCam),
     removedFields: removedFields as FactorySettingsData['removedFields'],
     disabled: arr(s.disabled) as MeterKey[],
     hiddenFields: hidden as FactorySettingsData['hiddenFields'],
@@ -255,6 +278,16 @@ export const useFactorySensorSettings = create<FactorySensorSettings>()(
           if (Object.keys(f).length) fieldNames[k] = f;
           else delete fieldNames[k];
           return { names, fieldNames };
+        }),
+      overviewCam: null,
+      setOverviewCam: (v) => set({ overviewCam: cleanCamPose(v) }),
+      mainField: {},
+      setMainField: (k, id) =>
+        set((s) => {
+          const next = { ...s.mainField };
+          if (id === undefined) delete next[k];
+          else next[k] = id;
+          return { mainField: next };
         }),
       trKva: {},
       setTrKva: (k, kva) =>
@@ -316,9 +349,14 @@ export const useFactorySensorSettings = create<FactorySensorSettings>()(
               if (Object.keys(m).length) fieldNames[k] = m;
               else delete fieldNames[k];
             }
-            return { extraFields, fieldNames };
+            // ช่องที่ลบเป็นค่าหลักอยู่ → กลับไปใช้ค่าหลักตั้งต้น
+            const mainField = { ...s.mainField };
+            if (mainField[k] === id) delete mainField[k];
+            return { extraFields, fieldNames, mainField };
           }
-          return { removedFields: { ...s.removedFields, [k]: [...without(s.removedFields[k] ?? [], id), id] } };
+          const mainField = { ...s.mainField };
+          if (mainField[k] === id) delete mainField[k];
+          return { removedFields: { ...s.removedFields, [k]: [...without(s.removedFields[k] ?? [], id), id] }, mainField };
         }),
       restoreField: (k, id) =>
         set((s) => {

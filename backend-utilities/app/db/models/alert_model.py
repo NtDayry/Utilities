@@ -42,6 +42,8 @@ class AlertEvent(Base):
     acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
     acknowledged_by: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("core.users.id"), nullable=True)
     acknowledged_at: Mapped[Optional[DateTime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # "แจ้งเตือนบนเว็บ" ของกฎ ณ ตอนเกิด: false = ไม่แสดงที่กระดิ่ง header / ผัง 3D (ยังบันทึก/ส่ง LINE-Email ตามปกติ)
+    notify_web: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     created_at: Mapped[DateTime] = mapped_column(DateTime, server_default=func.now())
 
     alert_rule: Mapped["AlertRule"] = relationship()

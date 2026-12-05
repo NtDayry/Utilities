@@ -6,7 +6,7 @@ export type MeterKey =
   | 'water' | 'power' | 'tr1' | 'tr2' | 'tr3' | 'tr4' | 'tr5'
   | 'tank14' | 'b5tank' | 'pump' | 'pool' | 'b5chiller' | 'chiller' | 'cda'
   | 'pwtank' | 'whtank'
-  | 'ww_eq' | 'ww_aer' | 'ww_sand' | 'ww_anae'   // ระบบบำบัดน้ำเสีย
+  | 'ww_final' | 'ww_sbr' | 'ww_sand' | 'ww_eq'   // ระบบบำบัดน้ำเสีย (บ่อ Final Sump / บ่อเติมอากาศ SBR / บ่อกรองทราย / บ่อ EQ)
   | 'gen'                                          // เครื่องปั่นไฟ (ระบบไฟฟ้า)
   | 'boiler'                                       // Boiler (น้ำมันดีเซล)
   | 'solar_fac' | 'solar_wh';                      // โซลาร์เซลล์ หลังคาโรงงาน / โกดัง
@@ -43,10 +43,10 @@ export const SENSORS: SensorInfo[] = [
   { key: 'whtank', group: 'water', th: locTh('data.factory_sensors.sensors.whtank.name'), en: locEn('data.factory_sensors.sensors.whtank.name'), unit: '%' },
   { key: 'pool', group: 'wastewater', th: locTh('data.factory_sensors.sensors.pool.name'), en: locEn('data.factory_sensors.sensors.pool.name'), unit: '%' },
   { key: 'pwtank', group: 'pw', th: locTh('data.factory_sensors.sensors.pwtank.name'), en: locEn('data.factory_sensors.sensors.pwtank.name'), unit: '%' },
-  { key: 'ww_eq', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_eq.name'), en: locEn('data.factory_sensors.sensors.ww_eq.name'), unit: '%' },
-  { key: 'ww_aer', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_aer.name'), en: locEn('data.factory_sensors.sensors.ww_aer.name'), unit: 'mg/L' },
+  { key: 'ww_final', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_final.name'), en: locEn('data.factory_sensors.sensors.ww_final.name'), unit: '%' },
+  { key: 'ww_sbr', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_sbr.name'), en: locEn('data.factory_sensors.sensors.ww_sbr.name'), unit: 'mg/L' },
   { key: 'ww_sand', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_sand.name'), en: locEn('data.factory_sensors.sensors.ww_sand.name'), unit: 'NTU' },
-  { key: 'ww_anae', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_anae.name'), en: locEn('data.factory_sensors.sensors.ww_anae.name'), unit: '%' },
+  { key: 'ww_eq', group: 'wastewater', th: locTh('data.factory_sensors.sensors.ww_eq.name'), en: locEn('data.factory_sensors.sensors.ww_eq.name'), unit: '%' },
   { key: 'boiler', group: 'boiler', th: locTh('data.factory_sensors.sensors.boiler.name'), en: locEn('data.factory_sensors.sensors.boiler.name'), unit: 'bar' },
   { key: 'solar_fac', group: 'solar', th: locTh('data.factory_sensors.sensors.solar_fac.name'), en: locEn('data.factory_sensors.sensors.solar_fac.name'), unit: 'kW' },
   { key: 'solar_wh', group: 'solar', th: locTh('data.factory_sensors.sensors.solar_wh.name'), en: locEn('data.factory_sensors.sensors.solar_wh.name'), unit: 'kW' },
@@ -104,6 +104,15 @@ export function detailFields(k: MeterKey): DetailField[] {
   if (k === 'solar_fac' || k === 'solar_wh') return [F('energy_today', 'kWh'), F('energy_total', 'kWh'), F('inv_state', ''), F('irradiance', 'W/m²'), F('panel_temp', '°C')];
   if (SENSORS.find((s) => s.key === k)?.group === 'water' || k === 'pool') return WATER_FIELDS;
   return [];
+}
+
+/** ชื่อของค่าหลักตั้งต้นของแต่ละจุด (ตรงกับค่าที่ factoryLive ใช้เป็นค่าหลัก) */
+const MAIN_KIND: Partial<Record<MeterKey, string>> = {
+  gen: 'gen_fuel', water: 'water_meter', ww_sbr: 'do', ww_sand: 'turb', boiler: 'steam', solar_fac: 'solar_kw', solar_wh: 'solar_kw',
+};
+export function mainValueName(k: MeterKey): { th: string; en: string } {
+  const kind = MAIN_KIND[k] ?? (EL_KEYS.includes(k) ? 'energy' : 'level');
+  return { th: locTh(`data.factory_sensors.main_value.${kind}.name`), en: locEn(`data.factory_sensors.main_value.${kind}.name`) };
 }
 
 // ช่องที่ซ่อนเป็นค่าเริ่มต้น (ไม่มีข้อมูลสำหรับจุดนั้น) — เปิดเองได้ในหน้าตั้งค่า

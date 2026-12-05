@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useSidebar } from '@/context/SidebarContext';
 import ThemeToggle from '@/components/common/toggles/ThemeToggle';
 import { FullscreenToggleButton } from '@/components/common/toggles/FullscreenToggleButton';
-// import NotificationDropdown from '@/components/layout/header/NotificationDropdown';
+import AlarmBell from '@/components/common/alarm-center/AlarmBell';
 import { LanguageToggleButton } from '@/components/common/toggles/LanguageToggleButton';
 import UserDropdown from '@/components/layout/header/UserDropdown';
 import { MonitorCog } from 'lucide-react';
@@ -120,10 +120,10 @@ const AppHeader: React.FC<AppHeaderProps> = ({ showHmiButton = false, onEnterHmi
             <FullscreenToggleButton />
             {/* <!-- Dark Mode Toggler --> */}
             <ThemeToggle variant="header" />
+            {/* Alarm รวมทุกระบบ (แทนกระดิ่งตัวอย่างของ template) */}
+            <AlarmBell />
             {/* <!-- Dark Mode Toggler --> */}
             <LanguageToggleButton />
-            {/* <!-- Notification Menu Area --> */}
-            {/* <NotificationDropdown /> */}
           </div>
           {/* <!-- User Area --> */}
           <UserDropdown />

@@ -55,6 +55,7 @@ def event_row_to_dict(r: Any) -> dict:
         "endedAt": ended.isoformat() if ended else None,
         "durationSec": int((ended - started).total_seconds()) if ended else None,
         "acknowledged": r["acknowledged"],
+        "notifyWeb": r["notify_web"] if "notify_web" in r.keys() else True,
         "ackBy": r["ack_by"],
         "ackAt": r["ack_at"].isoformat() if r["ack_at"] else None,
     }
@@ -71,6 +72,8 @@ class AlarmEngine:
         # (system, sensorKey, level) → event id ที่ยังไม่จบ
         self.active: dict[ActiveKey, str] = {}
         self.pending: dict[ActiveKey, float] = {}
+        # ระดับใน (H/L) ที่ถูกระดับนอก (HH/LL) ข่มไว้ — เมื่อระดับนอกหายจะเกิดต่อโดยเริ่มนับเวลาตอนนั้น (ไม่ย้อนไปซ้อนช่วงระดับนอก)
+        self._suppressed: set[ActiveKey] = set()
         self.listeners: set[Callable[[dict], None]] = set()
         self.groups: dict[str, list[dict]] = {}
         self.sensors: dict[str, list[dict]] = {}
@@ -170,24 +173,55 @@ class AlarmEngine:
         return bool(r["enabled"]) and bool(r["saveAlarm"])
 
     def _analog(self, system: str, s: dict, r: dict, v: float, at: float) -> None:
+        """ระดับนอกเป็นหลัก: ขณะ HH / LL เกิดอยู่ จะไม่มี H / L ของทิศเดียวกันซ้อน
+        (ไล่ HH → H และ LL → L ตามลำดับใน HI_LEVELS / LO_LEVELS)
+          ค่าเลยเข้า HH/LL → ปิด H/L ที่เกิดอยู่ (ยกระดับเป็น HH/LL)
+          HH/LL หายแต่ค่ายังอยู่ในช่วง H/L → H/L เกิดใหม่ทันที (นับเวลาหน่วงต่อจากตอนที่ค่าเข้าช่วง H/L ครั้งแรก)"""
         on = self._ok(r)
         db = max(0.0, float(r.get("deadband") or 0))
+        outer_active = {"hi": False, "lo": False}
         for level, field, sev in HI_LEVELS + LO_LEVELS:
             key = (system, s["key"], level)
             lim = r.get(field)
+            hi = level in ("HH", "H")
+            side = "hi" if hi else "lo"
+            outer = level in ("HH", "LL")
             if not on or lim is None:
                 self.pending.pop(key, None)
                 self._clear(key, at, v)
                 continue
-            hi = level in ("HH", "H")
             alarm = v >= lim if hi else v <= lim
             normal = v < lim - db if hi else v > lim + db
+            if not outer and outer_active[side]:
+                # ระดับนอกเกิดอยู่ → ไม่แสดงระดับในซ้อน ; จำเวลาที่ค่าเข้าช่วงไว้ (ระดับนอกหายแล้วเกิดต่อได้ทันที)
+                if alarm:
+                    if key in self.active:
+                        # ระดับในเกิดอยู่ก่อนแล้ว (ผ่านเวลาหน่วงมาแล้ว) → ระดับนอกหายเมื่อไรให้เกิดต่อได้ทันที
+                        self.pending[key] = min(self.pending.get(key, at), at - max(0.0, float(r.get("delaySec") or 0)))
+                    else:
+                        self.pending.setdefault(key, at)
+                    self._suppressed.add(key)
+                else:
+                    self.pending.pop(key, None)
+                    self._suppressed.discard(key)
+                self._clear(key, at, v)
+                continue
+            if key in self._suppressed:
+                self._suppressed.discard(key)
+                first = self.pending.get(key)
+                if alarm and first is not None and key not in self.active and at - first >= max(0.0, float(r.get("delaySec") or 0)):
+                    # ระดับนอกเพิ่งหาย ค่ายังอยู่ในช่วงระดับใน (เกินเวลาหน่วงแล้ว) → เกิดต่อทันที เริ่มนับตอนนี้
+                    self.pending.pop(key, None)
+                    self._raise(system, s, key, sev, v, float(lim), at)
+                    continue
             if alarm:
                 self._raise_after(system, s, r, key, sev, v, float(lim), at)
             else:
                 self.pending.pop(key, None)
                 if normal:
                     self._clear(key, at, v)
+            if outer:
+                outer_active[side] = key in self.active
 
     def _digital(self, system: str, s: dict, r: dict, v: float, at: float, value: float | None = None,
                  limit: float | None = None, started: float | None = None) -> None:
@@ -219,6 +253,7 @@ class AlarmEngine:
 
     # ------------------------------------------------------------ state changes
     def _raise(self, system: str, s: dict, key: ActiveKey, severity: str, value: float | None, limit: float | None, started: float) -> None:
+        rule = self.rules.get(system, {}).get(s["key"]) or {}
         ev = {
             "id": uuid.uuid4().hex,
             "system": system,
@@ -240,6 +275,7 @@ class AlarmEngine:
             "endedAt": None,
             "durationSec": None,
             "acknowledged": False,
+            "notifyWeb": bool(rule.get("notifyWeb", True)),
             "ackBy": None,
             "ackAt": None,
         }
@@ -262,11 +298,11 @@ class AlarmEngine:
                 if op == "raise":
                     await pool().execute(
                         """INSERT INTO alarm_events (id, system, group_id, sensor_key, device_name, metric_name, device_th, device_en,
-                               th, en, unit, dp, level, severity, value, limit_value, started_at)
-                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)""",
+                               th, en, unit, dp, level, severity, value, limit_value, started_at, notify_web)
+                           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)""",
                         ev["id"], ev["system"], ev["groupId"], ev["sensorKey"], ev["deviceName"], ev["metricName"], ev["deviceTh"],
                         ev["deviceEn"], ev["th"], ev["en"], ev["unit"], ev["dp"], ev["level"], ev["severity"], ev["value"],
-                        ev["limit"], datetime.fromisoformat(ev["startedAt"]),
+                        ev["limit"], datetime.fromisoformat(ev["startedAt"]), ev["notifyWeb"],
                     )
                     self._notify({"action": "raised", "event": ev})
                 else:

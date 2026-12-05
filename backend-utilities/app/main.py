@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import settings
-from app.db.session import init_db
+from app.db.session import init_db, wait_for_db
 from app.utilities.main import start_utilities, stop_utilities, utilities_routers
 
 logging.basicConfig(
@@ -31,7 +31,7 @@ class _PollingAccessFilter(logging.Filter):
         ("GET", re.compile(r"^/api/utilities/(health|alarms/events|settings)$")),
         ("POST", re.compile(r"^/api/utilities/history/aggregate$")),
         ("GET", re.compile(r"^/api/(sensors/configs|alerts/rules|purified-water/mqtt/sources)$")),
-        ("GET", re.compile(r"^/health$")),  # docker healthcheck
+        ("GET", re.compile(r"^/(api/)?health$")),  # docker healthcheck
     )
 
     def filter(self, record: logging.LogRecord) -> bool:
@@ -56,6 +56,10 @@ logging.getLogger("uvicorn.access").addFilter(_PollingAccessFilter())
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup and shutdown lifespan context."""
+    # ตอนเปิดเครื่อง Docker start ทุก container พร้อมกัน (ไม่สน depends_on) — utilities-db อาจยัง recovery อยู่
+    # ต้องรอให้รับ connection ได้ก่อน ไม่งั้น init_db (สร้างตาราง/เพิ่มคอลัมน์) จะพังและไม่ได้รันอีกจนกว่าจะ restart
+    await wait_for_db()
+
     logger.info("Initializing database schema and TimescaleDB hypertables...")
     try:
         await init_db()

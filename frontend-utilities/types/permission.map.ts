@@ -63,6 +63,8 @@ export const PermissionMap = {
     Alarm: {
       Export: 'alarm:export',
       Acknowledge: 'alarm:acknowledge',
+      /** ตั้งค่าการแจ้งเตือนบนหน้าจอแยกความรุนแรง (กระดิ่ง / เสียง / ผัง 3D) */
+      DisplaySettings: 'alarm:display_settings',
     },
 
     User: {

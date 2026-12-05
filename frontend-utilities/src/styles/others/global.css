@@ -203,3 +203,22 @@
 .fc .fc-timegrid-axis-cushion {
   @apply text-sm font-medium text-gray-500 dark:text-gray-400;
 }
+
+/* ===== custom-scrollbar: กรณีพิเศษ (ไม่อยู่ใน @layer → ชนะ style ที่ไลบรารี inject) ===== */
+/* Radix Select ซ่อน scrollbar ของ Viewport ด้วย style ที่ inject เอง → เปิดกลับให้ใช้ custom-scrollbar */
+[data-radix-select-viewport].custom-scrollbar {
+  scrollbar-width: thin;
+}
+[data-radix-select-viewport].custom-scrollbar::-webkit-scrollbar {
+  display: block;
+}
+/* scrollbar หลักของหน้า (<html class="custom-scrollbar">): dark variant (&:is(.dark *)) ไม่ครอบ html เอง */
+html.dark.custom-scrollbar {
+  scrollbar-color: #344054 transparent;
+}
+html.dark.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #344054;
+}
+html.dark.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #475467;
+}

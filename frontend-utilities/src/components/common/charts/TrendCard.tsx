@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ColorPickerPopover } from '@/components/common/reports/ReportCharts';
+import { ColorPickerPopover } from '@/components/common/reports/ColorPickerPopover';
 import LiveTrendChart, { type TrendPoint } from '@/components/common/charts/LiveTrendChart';
 import { SIREN_CARD } from '@/lib/sirenStyle';
 

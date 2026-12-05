@@ -18,6 +18,8 @@ export interface SceneInput {
   tankConfig?: TankConfig;
   displayUnit?: DisplayUnit;
   tankCalculations?: TankCalculations;
+  /** ไม่ได้รับข้อมูลใหม่จากตัวควบคุม: ปั๊ม/วาล์ว/ไฟเป็นสถานะไม่ทราบ น้ำในท่อหยุด ป้ายแสดง "ไม่ทราบสถานะ" */
+  offline?: boolean;
 }
 
 type PumpState = 'run' | 'stop' | 'sleep' | 'alarm' | 'offline';
@@ -117,6 +119,15 @@ export class PumpScene3D {
   private io: IntersectionObserver;
   private visible = true;
   private t = 0;
+  /** loop วาดภาพเริ่มได้หลังคอมไพล์ shader ล่วงหน้าเสร็จ (started) ; attached = canvas อยู่ในหน้า ; running = loop ทำงานอยู่ */
+  private alive = true;
+  private started = false;
+  private compiling = false;
+  private attached = true;
+  private running = false;
+  private startedResolve: () => void = () => {};
+  /** resolve เมื่อฉากพร้อมวาดเฟรมจริงเฟรมแรก (หลังคอมไพล์ + warm draw) — ใช้ซ่อนตัวโหลดของหน้า */
+  readonly started$ = new Promise<void>((r) => (this.startedResolve = r));
 
   private input: SceneInput | null = null;
   private cfgKey = '';
@@ -173,8 +184,13 @@ export class PumpScene3D {
     white: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5 }),
     flow: new THREE.MeshStandardMaterial({ color: '#a5f3fc', emissive: '#22d3ee', emissiveIntensity: 1.4, roughness: 0.3 }),
     foam: new THREE.MeshBasicMaterial({ color: '#d5f5f8', transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false }),
-    stream: new THREE.MeshStandardMaterial({ color: '#7de8f5', emissive: '#22d3ee', emissiveIntensity: 0.35, transparent: true, opacity: 0.55, roughness: 0.05, depthWrite: false, toneMapped: false }),
-    drop: new THREE.MeshStandardMaterial({ color: '#eaf7fa', emissive: '#cfeef4', emissiveIntensity: 0.2, transparent: true, opacity: 0.85, roughness: 0.1, depthWrite: false }),
+    stream: new THREE.MeshStandardMaterial({ color: '#5ec9e4', emissive: '#0ea5c6', emissiveIntensity: 0.25, transparent: true, opacity: 0.72, roughness: 0.05, depthWrite: false, toneMapped: false }),
+    drop: new THREE.MeshStandardMaterial({ color: '#cdf1fa', emissive: '#8fdcef', emissiveIntensity: 0.25, transparent: true, opacity: 0.9, roughness: 0.1, depthWrite: false }),
+    // ซัพพอร์ตท่อ / บันได / ป้ายบ่อ
+    support: new THREE.MeshStandardMaterial({ color: '#5b6b7f', roughness: 0.5, metalness: 0.55 }),
+    anchor: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.6, metalness: 0.5 }),
+    grip: new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.92, metalness: 0.05 }),
+    signFrame: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.6 }),
     ring: new THREE.MeshBasicMaterial({ color: '#e6f7fa', transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
     bubble: new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#e6f4f7', emissiveIntensity: 0.2, roughness: 0.1, transparent: true, opacity: 0.6, depthWrite: false }),
     beam: new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
@@ -276,8 +292,8 @@ export class PumpScene3D {
 
     this.setTheme(document.documentElement.classList.contains('dark'));
     this.resize();
-    this.build(DEFAULT_TANK_CONFIG, true);
-    this.raf = requestAnimationFrame(this.loop);
+    // ไม่ build ฉากด้วยขนาดบ่อ default ที่นี่ — รอ update() ครั้งแรกที่มีขนาดบ่อจริง (เดิม build 2 รอบ)
+    // loop วาดภาพเริ่มหลังคอมไพล์ shader ล่วงหน้าเสร็จ (ดู warmup)
     document.fonts?.ready.then(() => {
       this.tanks.forEach((t) => (t.plateKey = ''));
       if (this.input) this.applyData(this.input);
@@ -361,7 +377,8 @@ export class PumpScene3D {
   }
 
   dispose() {
-    cancelAnimationFrame(this.raf);
+    this.alive = false;
+    this.stopLoop();
     this.ro.disconnect();
     this.io.disconnect();
     this.renderer.domElement.removeEventListener('dblclick', this.resetView);
@@ -476,16 +493,22 @@ export class PumpScene3D {
       c.width = 64;
       c.height = 256;
       const g = c.getContext('2d')!;
-      const grd = g.createLinearGradient(0, 0, 0, 256);
-      grd.addColorStop(0, '#6aa9b8');
-      grd.addColorStop(0.35, '#93c9d5');
-      grd.addColorStop(0.5, '#d9eff4');
-      grd.addColorStop(0.65, '#93c9d5');
-      grd.addColorStop(1, '#6aa9b8');
-      g.fillStyle = grd;
+      // น้ำประปาใส โทนฟ้า: พื้นสีฟ้า + แถบน้ำสว่างเป็นช่วง ๆ (สีทึบ ไม่ใช้ gradient) — แถบเลื่อนตามทิศน้ำไหล
+      g.fillStyle = '#1b97bb';
       g.fillRect(0, 0, 64, 256);
+      g.fillStyle = '#2fb0d3';
+      g.fillRect(0, 48, 64, 84);
+      g.fillRect(0, 176, 64, 36);
+      g.fillStyle = '#74d4ec';
+      g.fillRect(0, 74, 64, 26);
+      g.fillRect(0, 186, 64, 10);
+      g.fillStyle = '#c9f1fb';
+      g.fillRect(0, 82, 64, 8);
+      // ไฮไลต์ตามแนวท่อ
+      g.fillStyle = 'rgba(255,255,255,0.28)';
+      g.fillRect(20, 0, 7, 256);
       // ริ้วน้ำเฉียงเล็ก ๆ
-      g.strokeStyle = 'rgba(255,255,255,0.22)';
+      g.strokeStyle = 'rgba(255,255,255,0.3)';
       g.lineWidth = 3;
       for (let i = 0; i < 6; i++) {
         g.beginPath();
@@ -502,49 +525,90 @@ export class PumpScene3D {
     return t;
   }
 
-  /** ท่อแบบหักมุม (polyline) + ข้อต่อ + แกนน้ำไหล + ฟองอากาศ */
+  /** ท่อแบบหักมุม (polyline) + ข้องอรัศมีโค้ง + แกนน้ำไหล + ฟองอากาศ */
   private pipe(key: string, pts: THREE.Vector3[], r = PIPE_R, flow = true): PipeRun {
     const mat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.35, metalness: 0.75 });
     const coreTex = this.flowTexture();
-    const coreMat = new THREE.MeshStandardMaterial({ map: coreTex, emissiveMap: coreTex, emissive: '#ffffff', emissiveIntensity: 0.1, roughness: 0.3, transparent: true, opacity: 0.85 });
+    const coreMat = new THREE.MeshStandardMaterial({ map: coreTex, emissiveMap: coreTex, emissive: '#ffffff', emissiveIntensity: 0.2, roughness: 0.25, transparent: true, opacity: 0.92 });
     const g = new THREE.Group();
     const core = new THREE.Group();
     core.visible = false;
-    const cum = [0];
-    const perp: [THREE.Vector3, THREE.Vector3][] = [];
     const Y = new THREE.Vector3(0, 1, 0);
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1];
+    const cr = r * 0.62;
+    // ตัดจุดซ้ำ / จุดกลางที่อยู่แนวเดียวกันออก
+    const P: THREE.Vector3[] = [];
+    for (const p of pts) if (!P.length || P[P.length - 1].distanceTo(p) > 1e-4) P.push(p.clone());
+    for (let i = P.length - 2; i > 0; i--) {
+      const d1 = P[i].clone().sub(P[i - 1]).normalize(), d2 = P[i + 1].clone().sub(P[i]).normalize();
+      if (d1.dot(d2) > 0.9995) P.splice(i, 1);
+    }
+    const bend = r * 2.6; // รัศมีข้องอ
+    const path: THREE.Vector3[] = [P[0].clone()]; // แนวท่อจริง (รวมโค้ง) สำหรับฟองอากาศ
+    let s = 0; // ระยะสะสม ใช้จัด UV ลายน้ำให้ต่อเนื่องทุกช่วง (1 รอบลาย = 0.6 ม.)
+    const line = (a: THREE.Vector3, b: THREE.Vector3) => {
       const len = a.distanceTo(b);
-      cum.push(cum[i] + len);
-      const dir = b.clone().sub(a).normalize();
-      const u = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : Y).normalize();
-      perp.push([u, new THREE.Vector3().crossVectors(dir, u).normalize()]);
-      if (len < 1e-4) continue;
+      if (len < 1e-4) return;
       const mid = a.clone().add(b).multiplyScalar(0.5);
-      const q = new THREE.Quaternion().setFromUnitVectors(Y, dir);
+      const q = new THREE.Quaternion().setFromUnitVectors(Y, b.clone().sub(a).normalize());
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 24, 1, true), mat);
       m.position.copy(mid);
       m.quaternion.copy(q);
       g.add(m);
-      // แกนน้ำ: UV ตามความยาวจริง ให้ลายมีขนาดเท่ากันทุกช่วง (1 รอบลาย = 0.6 ม.)
-      const cg = new THREE.CylinderGeometry(r * 0.62, r * 0.62, len, 16, 1, true);
+      const cg = new THREE.CylinderGeometry(cr, cr, len, 16, 1, true);
       const uv = cg.attributes.uv as THREE.BufferAttribute;
-      for (let k = 0; k < uv.count; k++) uv.setY(k, (uv.getY(k) * len + cum[i]) / 0.6);
+      for (let k = 0; k < uv.count; k++) uv.setY(k, (uv.getY(k) * len + s) / 0.6);
       const cm = new THREE.Mesh(cg, coreMat);
       cm.position.copy(mid);
       cm.quaternion.copy(q);
       cm.renderOrder = 1;
       core.add(cm);
+      s += len;
+      path.push(b.clone());
+    };
+    const elbow = (curve: THREE.QuadraticBezierCurve3) => {
+      const len = curve.getLength();
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, r, 24, false), mat));
+      // ปลอกเชื่อมหัวท้ายข้องอ
+      [0, 1].forEach((u) => {
+        const c = curve.getPointAt(u), tg = curve.getTangentAt(u);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.12, r * 1.12, 0.035, 24), mat);
+        band.position.copy(c);
+        band.quaternion.setFromUnitVectors(Y, tg);
+        g.add(band);
+      });
+      const cg = new THREE.TubeGeometry(curve, 12, cr, 16, false);
+      const uv = cg.attributes.uv as THREE.BufferAttribute;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k), (uv.getX(k) * len + s) / 0.6);
+      const cm = new THREE.Mesh(cg, coreMat);
+      cm.renderOrder = 1;
+      core.add(cm);
+      s += len;
+      curve.getPoints(8).slice(1).forEach((p) => path.push(p));
+    };
+    let start = P[0].clone();
+    for (let i = 1; i < P.length; i++) {
+      const b = P[i];
+      if (i === P.length - 1) {
+        line(start, b);
+        break;
+      }
+      const d1 = b.clone().sub(P[i - 1]).normalize(), d2 = P[i + 1].clone().sub(b).normalize();
+      const tr = Math.min(bend, start.distanceTo(b) * 0.9, b.distanceTo(P[i + 1]) * 0.45);
+      const p0 = b.clone().addScaledVector(d1, -tr), p2 = b.clone().addScaledVector(d2, tr);
+      line(start, p0);
+      elbow(new THREE.QuadraticBezierCurve3(p0, b.clone(), p2));
+      start = p2;
     }
-    for (let i = 1; i < pts.length - 1; i++) {
-      const j = new THREE.Mesh(new THREE.SphereGeometry(r * 1.18, 20, 14), mat);
-      j.position.copy(pts[i]);
-      g.add(j);
-      const jc = new THREE.Mesh(new THREE.SphereGeometry(r * 0.66, 14, 10), coreMat);
-      jc.position.copy(pts[i]);
-      core.add(jc);
+    const cum = [0];
+    const perp: [THREE.Vector3, THREE.Vector3][] = [];
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      cum.push(cum[i] + a.distanceTo(b));
+      const dir = b.clone().sub(a).normalize();
+      const u = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : Y).normalize();
+      perp.push([u, new THREE.Vector3().crossVectors(dir, u).normalize()]);
     }
+    pts = path;
     this.add(g);
     this.add(core);
     const total = cum[cum.length - 1];
@@ -627,6 +691,172 @@ export class PumpScene3D {
 
   /* ================= สร้างฉาก ================= */
   private build(cfg: TankConfig, fitCamera: boolean) {
+    this.buildInner(cfg, fitCamera);
+    if (!this.started && !this.compiling) this.warmup();
+  }
+
+  /**
+   * คอมไพล์ shader ทุกวัสดุก่อนเฟรมแรกด้วย renderer.compileAsync (KHR_parallel_shader_compile) — ไม่บล็อกหน้าเว็บ
+   * แทนที่จะไปค้างตอน renderer.render() ครั้งแรก (~0.5 วินาที) ; วัตถุที่ซ่อนอยู่ (เช่นน้ำในบ่อ ก่อนได้ระดับน้ำ)
+   * ถูกเปิดชั่วคราวระหว่างเก็บรายการวัสดุ เพื่อไม่ให้ไปคอมไพล์ทีหลังตอนข้อมูลแรกเข้ามา (ไม่แตะไฟ — จำนวนไฟมีผลกับ shader)
+   */
+  private warmup() {
+    this.compiling = true;
+    const t0 = performance.now();
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible && !(o as THREE.Light).isLight) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    let p: Promise<unknown>;
+    try {
+      p = this.renderer.compileAsync(this.scene, this.camera); // เก็บรายการวัสดุแบบ sync แล้วรอคอมไพล์แบบ async
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    hidden.forEach((o) => (o.visible = false));
+    p.catch((e) => console.warn('[pumpScene3d] compileAsync failed', e))
+      .then(() => {
+        console.info(`[pumpScene3d] shaders compiled (async): ${(performance.now() - t0).toFixed(0)} ms`);
+        return this.warmDraw();
+      })
+      .catch((e) => console.warn('[pumpScene3d] warm draw failed', e))
+      .then(() => {
+        this.compiling = false;
+        if (!this.alive) return;
+        this.started = true;
+        this.startLoop();
+        this.startedResolve();
+      });
+  }
+
+  /**
+   * วาดวัสดุทีละกลุ่มลงพื้นที่ 1×1 px กระจายหลายเฟรม (เฟรมละ ≤ ~16 ms) — บน Windows (ANGLE/D3D) shader ถูกเตรียมจริง
+   * ตอน draw ครั้งแรกของแต่ละวัสดุ (วัดได้ ~400–550 ms รวม ถ้าวาดทั้งฉากในเฟรมเดียว) แม้ compileAsync เสร็จแล้ว
+   * จึงแบ่งให้เป็นงานย่อย ๆ หน้าเว็บไม่ค้าง ; สถานะการแสดงผลของวัตถุถูกคืนทันทีหลังวาดแต่ละครั้ง (sync)
+   */
+  private async warmDraw() {
+    const t0 = performance.now();
+    const objs: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      const r = o as THREE.Mesh & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+      if (r.isMesh || r.isPoints || r.isLine || r.isSprite) objs.push(o);
+    });
+    const groups = new Map<string, THREE.Object3D[]>();
+    for (const o of objs) {
+      const m = (o as THREE.Mesh).material;
+      const mat = Array.isArray(m) ? m[0] : m;
+      if (!mat) continue;
+      const k = mat.uuid;
+      const g = groups.get(k);
+      if (g) g.push(o);
+      else groups.set(k, [o]);
+    }
+    const list = [...groups.values()];
+    const R = this.renderer;
+    const vp = new THREE.Vector4(), sc = new THREE.Vector4();
+    // shadow map 2048² วาดเฉพาะครั้งแรก (เพื่อเตรียม shader ของเงา) — ครั้งต่อ ๆ ไปไม่ต้องวาดเงาซ้ำ
+    const shadowAuto = R.shadowMap.autoUpdate;
+    R.shadowMap.autoUpdate = false;
+    R.shadowMap.needsUpdate = true;
+    let frames = 0, i = 0, worst = 0;
+    while (i < list.length && this.alive) {
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      if (!this.alive) {
+        R.shadowMap.autoUpdate = shadowAuto;
+        return;
+      }
+      frames++;
+      const tf = performance.now();
+      do {
+        const grp = list[i++];
+        // เปิดเฉพาะกลุ่มนี้ (รวม parent) ปิดที่เหลือ — จำค่าเดิมไว้คืนทันที
+        const saved = new Map<THREE.Object3D, [boolean, boolean]>();
+        const keep = (o: THREE.Object3D) => {
+          if (!saved.has(o)) saved.set(o, [o.visible, o.frustumCulled]);
+        };
+        for (const o of objs) {
+          keep(o);
+          o.visible = false;
+        }
+        for (const o of grp) {
+          o.visible = true;
+          o.frustumCulled = false;
+          for (let p = o.parent; p; p = p.parent) {
+            keep(p);
+            p.visible = true;
+          }
+        }
+        R.getViewport(vp);
+        R.getScissor(sc);
+        const scT = R.getScissorTest();
+        R.setViewport(0, 0, 1, 1);
+        R.setScissor(0, 0, 1, 1);
+        R.setScissorTest(true);
+        try {
+          R.render(this.scene, this.camera);
+        } finally {
+          R.setViewport(vp);
+          R.setScissor(sc);
+          R.setScissorTest(scT);
+          saved.forEach(([v, f], o) => {
+            o.visible = v;
+            o.frustumCulled = f;
+          });
+        }
+      } while (i < list.length && performance.now() - tf < 16);
+      worst = Math.max(worst, performance.now() - tf);
+    }
+    R.shadowMap.autoUpdate = shadowAuto;
+    R.shadowMap.needsUpdate = true;
+    console.info(`[pumpScene3d] warm draw: ${list.length} materials · ${frames} frames · ${(performance.now() - t0).toFixed(0)} ms · longest frame ${worst.toFixed(0)} ms (แบ่งเฟรม ไม่บล็อกหน้าเว็บ)`);
+  }
+
+  private startLoop() {
+    if (!this.alive || !this.started || !this.attached || this.running) return;
+    this.running = true;
+    this.clock.getDelta(); // เริ่มใหม่ → dt เฟรมแรกไม่กระโดด
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  private stopLoop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+  }
+
+  /** ฉากแสดงอยู่ใน host นี้หรือไม่ */
+  isAttachedTo(host: HTMLElement) {
+    return this.attached && this.host === host;
+  }
+
+  /** ย้ายฉากไปแสดงใน host ใหม่ (ใช้ฉากเดิมซ้ำเมื่อกลับมาหน้าเดิม — ไม่ต้องสร้าง/คอมไพล์ใหม่) */
+  attach(host: HTMLElement) {
+    if (!this.alive || this.isAttachedTo(host)) return;
+    this.detach();
+    this.host = host;
+    host.appendChild(this.renderer.domElement);
+    host.appendChild(this.labelRenderer.domElement);
+    this.ro.observe(host);
+    this.io.observe(host);
+    this.attached = true;
+    this.resize();
+    this.startLoop();
+  }
+
+  /** ถอดฉากออกจากหน้า (ไม่ทำลาย) + หยุด loop วาดภาพ เพื่อไม่ใช้ CPU/GPU ขณะอยู่หน้าอื่น */
+  detach() {
+    if (!this.attached) return;
+    this.attached = false;
+    this.stopLoop();
+    this.ro.disconnect();
+    this.io.disconnect();
+    this.renderer.domElement.remove();
+    this.labelRenderer.domElement.remove();
+  }
+
+  private buildInner(cfg: TankConfig, fitCamera: boolean) {
     this.clearRoot();
     this.cfg = cfg;
     this.cfgKey = JSON.stringify(cfg);
@@ -674,6 +904,11 @@ export class PumpScene3D {
     this.flowMeter(new THREE.Vector3(xMeter, inY, zBack));
     this.label('valve', new THREE.Vector3(xValve, inY + 0.62, zBack), false, 18, 'left');
     this.label('meter', new THREE.Vector3(xMeter, inY + 0.5, zBack), false, 18, 'right');
+    // ซัพพอร์ตท่อน้ำเข้า: โครงเสาคู่ใต้ท่อแนวนอน + ขายึดบนคานขอบบ่อ
+    this.pipeRack(xr + 0.45, zBack, inY, 0.32, 'z', [0], PIPE_R);
+    if (xDrop - xMeter > 0.95) this.pipeRack((xMeter + 0.35 + xDrop - 0.3) / 2, zBack, inY, 0.32, 'z', [0], PIPE_R);
+    this.pipeRack(xDrop, (zBack - (W1 / 2 + WALL)) / 2, inY, 0.32, 'x', [0], PIPE_R);
+    this.pipeStand(xDrop, -(W1 / 2 + WALL / 2), inY, PIPE_R, 'z', floor1 + H1 + 0.05);
 
     // 2) ท่อเชื่อมบ่อ 1 ↔ บ่อ 2 (communicating vessels) ผ่านช่องระหว่างบ่อ
     const linkY = Math.max(floor1, floor2) + 0.3;
@@ -685,6 +920,8 @@ export class PumpScene3D {
     this.cyl(PIPE_R * 1.9, 0.22, 'x', this.M.darkSteel, { x: xm, y: linkY, z: linkZ }); // gate valve body
     this.cyl(0.02, 0.35, 'y', this.M.steel, { x: xm, y: linkY + 0.25, z: linkZ });
     this.cyl(0.12, 0.03, 'y', this.matStd('#dc2626'), { x: xm, y: linkY + 0.43, z: linkZ });
+    this.pipeStand(xm - 0.45, linkZ, linkY, PIPE_R * 1.15, 'x');
+    this.pipeStand(xm + 0.45, linkZ, linkY, PIPE_R * 1.15, 'x');
 
     // 3) ท่อดูด จากผนังท้ายบ่อ 2 → header → ปั๊ม 1/2
     const xw = x2 + L2 / 2;
@@ -695,6 +932,9 @@ export class PumpScene3D {
     this.pipe('suction', [new THREE.Vector3(xw, Math.min(sY, floor2 + 0.35), 0), new THREE.Vector3(xw + WALL + 0.25, Math.min(sY, floor2 + 0.35), 0), new THREE.Vector3(xw + WALL + 0.25, sY, 0), new THREE.Vector3(xh, sY, 0)], PIPE_R * 1.3);
     this.flange(new THREE.Vector3(xw + WALL + 0.03, Math.min(sY, floor2 + 0.35), 0), 'x', PIPE_R * 1.3);
     const xd = xp + 1.55; // discharge header
+    // ข้อต่อสามทาง (tee) ที่ header ดูด + ขาตั้งท่อดูด
+    this.cyl(PIPE_R * 1.42, 0.42, 'z', this.M.steel, { x: xh, y: sY, z: 0 });
+    this.pipeStand((xw + WALL + 0.25 + xh) / 2, 0, sY, PIPE_R * 1.3, 'x', 0.04);
     [-1, 1].forEach((s, i) => {
       const z = s * PUMP_Z;
       this.pipe(`suc${i + 1}`, [new THREE.Vector3(xh, sY, 0), new THREE.Vector3(xh, sY, z), new THREE.Vector3(pumpIn, sY, z)]);
@@ -703,6 +943,7 @@ export class PumpScene3D {
       this.cyl(0.02, 0.28, 'y', this.M.steel, { x: xh + 0.45, y: sY + 0.2, z });
       this.cyl(0.1, 0.025, 'y', this.matStd('#dc2626'), { x: xh + 0.45, y: sY + 0.34, z });
       this.pumpUnit(xp, sY, z, i);
+      this.pipeStand(xh, z / 2, sY, PIPE_R, 'z', 0.04);
       // discharge ขึ้นจาก volute → check valve → header
       const vx = xp - 0.55;
       this.pipe(`dis${i + 1}`, [new THREE.Vector3(vx, sY + 0.38, z), new THREE.Vector3(vx, DIS_Y, z), new THREE.Vector3(xd, DIS_Y, z), new THREE.Vector3(xd, DIS_Y, 0)]);
@@ -714,8 +955,13 @@ export class PumpScene3D {
       else this.label('pump2', new THREE.Vector3(xp + 0.3, 0.05, z + 0.5), true, 10);
     });
 
+    // โครงรับท่อจ่ายของปั๊ม 1/2 + tee ที่ header จ่าย
+    this.pipeRack(xd - 0.35, 0, DIS_Y, PUMP_Z + 0.4, 'z', [-PUMP_Z, PUMP_Z], PIPE_R, 0.04);
+    this.cyl(PIPE_R * 1.3, 0.38, 'z', this.M.steel, { x: xd, y: DIS_Y, z: 0 });
+
     // 4) ท่อจ่ายหลัก → โรงงาน + ถังแรงดัน + เกจ
     const xOut = xd + 3.2;
+    this.pipeRack(xOut - 0.7, 0, DIS_Y, 0.42, 'z', [0], PIPE_R * 1.15, 0.04);
     this.pipe('main', [new THREE.Vector3(xd, DIS_Y, 0), new THREE.Vector3(xOut, DIS_Y, 0)], PIPE_R * 1.15);
     const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 24), this.matStd('#0ea5e9', '#0284c7', 0.6));
     arrow.rotation.z = -Math.PI / 2;
@@ -843,20 +1089,33 @@ export class PumpScene3D {
     staff.position.set(cx - W / 2 + 0.35, floorY + H / 2, -L / 2 + 0.005);
     g.add(staff);
 
-    // ป้ายข้อมูลบ่อ: ตัวอักษรติดบนกระจกด้านหน้า (ไม่มีพื้นหลัง)
-    const pw = Math.min(W * 0.62, 5.2);
-    const ph = Math.min(pw * 0.36, H * 0.8);
-    const plate = this.canvasTex(1024, Math.round((1024 * ph) / pw));
-    const plateMat = new THREE.MeshStandardMaterial({ map: plate, transparent: true, roughness: 0.9, depthWrite: false });
-    const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), plateMat);
-    plateMesh.position.set(cx, floorY + H - ph / 2 - 0.14, gz + p / 2 + 0.012); // หน้าคานสแตนเลส
-    plateMesh.receiveShadow = true;
-    plateMesh.renderOrder = 4; // วาดหลังน้ำ/กระจก ไม่ให้ถูกบัง
+    // ป้ายสถานะบ่อแบบขาตั้ง วางด้านหลังบ่อ (บ่อ 1 มุมขวา · บ่อ 2 มุมซ้าย) ยกแผงป้ายสูงกว่าขอบบ่อให้มองเห็นจากด้านหน้า
+    const pw = Math.min(3.4, W * 0.6);
+    const ph = pw * 0.45;
+    const plate = this.canvasTex(1536, Math.round((1536 * ph) / pw));
+    plate.anisotropy = 8;
+    const sx0 = idx === 0 ? cx + W / 2 - pw / 2 : cx - W / 2 + pw / 2;
+    const sz0 = -(gz + p / 2) - 0.45;
+    const pyBot = floorY + H + 0.22;
+    const py = pyBot + ph / 2;
+    // ขาตั้ง 2 ต้น + แผ่นฐาน + คานล่างใต้แผง
+    for (const sx of [-1, 1]) {
+      const lx = sx0 + sx * (pw / 2 - 0.22);
+      this.box(0.08, pyBot, 0.08, this.M.signFrame, lx, pyBot / 2, sz0 - 0.03, g);
+      this.box(0.18, 0.016, 0.26, this.M.anchor, lx, 0.008, sz0 - 0.03, g);
+    }
+    this.box(pw - 0.3, 0.06, 0.06, this.M.signFrame, sx0, pyBot - 0.03, sz0 - 0.03, g);
+    // แผงป้าย: กรอบโลหะ + หน้าจอป้าย (หันเข้าหาด้านหน้า)
+    this.box(pw + 0.07, ph + 0.07, 0.04, this.M.signFrame, sx0, py, sz0, g);
+    const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: plate, toneMapped: false }));
+    plateMesh.position.set(sx0, py, sz0 + 0.021);
+    plateMesh.renderOrder = 4;
     g.add(plateMesh);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) this.cyl(0.012, 0.012, 'z', this.M.steel, { x: sx0 + sx * (pw / 2 + 0.018), y: py + sy * (ph / 2 + 0.018), z: sz0 + 0.024 }, g, 10);
 
-    // น้ำ (โทนน้ำทะเล): ไล่สีตามความลึก — ก้นบ่อเขียวครามเข้ม → ผิวน้ำฟ้าอมเขียว
+    // น้ำประปา (โทนฟ้าใส): เข้มขึ้นตามความลึก — ก้นบ่อฟ้าเข้ม → ผิวน้ำฟ้าใส
     const bg = new THREE.BoxGeometry(W - 0.01, 1, L - 0.01);
-    const deep = new THREE.Color('#021c2e'), shallow = new THREE.Color('#0a5f78');
+    const deep = new THREE.Color('#0b4766'), shallow = new THREE.Color('#1a8db5');
     const bp = bg.attributes.position as THREE.BufferAttribute;
     const cols = new Float32Array(bp.count * 3);
     const tmpC = new THREE.Color();
@@ -866,7 +1125,7 @@ export class PumpScene3D {
     }
     bg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     // toneMapped: false — ให้สีน้ำตรงตามที่กำหนด (ACES ทำให้น้ำเงินเพี้ยนไปทางม่วง)
-    const bodyMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.86, roughness: 0.1, metalness: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, envMapIntensity: 0.1, specularIntensity: 0.2 });
+    const bodyMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.8, roughness: 0.1, metalness: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, envMapIntensity: 0.1, specularIntensity: 0.2 });
     const body = new THREE.Mesh(bg, bodyMat);
     body.renderOrder = 1;
     body.position.set(cx, floorY, 0);
@@ -890,9 +1149,10 @@ export class PumpScene3D {
     });
 
     // ผิวน้ำ: โปร่งแสงพอให้เห็นฟองและความลึก
-    const sg = new THREE.PlaneGeometry(W - 0.01, L - 0.01, Math.max(10, Math.round(18 * (W / L))), 18);
+    // ความละเอียดผิวน้ำ ~6 ช่อง/เมตร ให้คลื่นโค้งเนียน
+    const sg = new THREE.PlaneGeometry(W - 0.01, L - 0.01, Math.min(60, Math.max(12, Math.round(W * 6))), Math.min(36, Math.max(10, Math.round(L * 6))));
     sg.rotateX(-Math.PI / 2);
-    const surfMat = new THREE.MeshPhysicalMaterial({ color: '#0b6f8a', transparent: true, opacity: 0.7, roughness: 0.06, metalness: 0, specularIntensity: 0.8, envMapIntensity: 0.45, toneMapped: false, depthWrite: false });
+    const surfMat = new THREE.MeshPhysicalMaterial({ color: '#1784a9', transparent: true, opacity: 0.64, roughness: 0.05, metalness: 0, specularIntensity: 1, envMapIntensity: 0.7, toneMapped: false, depthWrite: false });
     const surface = new THREE.Mesh(sg, surfMat);
     surface.renderOrder = 3;
     surface.position.set(cx, floorY, 0);
@@ -983,11 +1243,12 @@ export class PumpScene3D {
   } | null = null;
 
   private buildPour(x: number, top: number, z: number) {
-    const geo = new THREE.CylinderGeometry(0.07, 0.095, 1, 20, 1, true);
+    const geo = new THREE.CylinderGeometry(0.075, 0.1, 1, 24, 1, true);
     geo.translate(0, -0.5, 0); // จุดยึดอยู่ที่ปากท่อ ยืดลงด้านล่าง
     const tex = this.flowTexture();
     tex.repeat.set(1, 3);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#d7eef3', emissive: '#bfe6ee', emissiveIntensity: 0.12, transparent: true, opacity: 0.62, roughness: 0.1, depthWrite: false, side: THREE.DoubleSide });
+    // สายน้ำประปาที่เติมลงบ่อ: โทนฟ้าใสเดียวกับน้ำในท่อ/ในบ่อ
+    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#e6f8fc', emissive: '#0ea5c6', emissiveIntensity: 0.18, transparent: true, opacity: 0.8, roughness: 0.08, depthWrite: false, side: THREE.DoubleSide });
     const stream = new THREE.Mesh(geo, mat);
     stream.position.set(x, top, z);
     stream.visible = false;
@@ -1074,7 +1335,8 @@ export class PumpScene3D {
     });
   }
 
-  /** วาดป้ายบ่อ: ไอคอนหยดน้ำ, ชื่อ + ขนาดบ่อ, ค่าหลัก, ค่ารอง, วงแหวน %, สถานะเซนเซอร์ */
+  /** วาดป้ายบ่อแบบอ่านง่าย (พื้นน้ำเงินทึบ ตัวอักษรขาวขนาดใหญ่ ไม่ใช้ gradient):
+   *  ชื่อบ่อ + จุดสถานะเซนเซอร์ · ค่าหลักตัวใหญ่ + หน่วย · ค่ารอง 1 บรรทัด · วงแหวน % ด้านขวา */
   private drawPlate(tk: TankRig, p: { title: string; big: string; unit: string; sub: string; pct: number; tone: string; tone2: string; foot: string; footOk: boolean }) {
     const key = JSON.stringify(p);
     if (key === tk.plateKey) return;
@@ -1083,102 +1345,84 @@ export class PumpScene3D {
     const g = c.getContext('2d')!;
     const W = c.width, H = c.height;
     const font = '"Noto Sans Thai", "Segoe UI", sans-serif';
-    const pad = H * 0.11;
-    g.clearRect(0, 0, W, H);
+    const pad = H * 0.09;
+    const accent = p.tone2;
+    const BG = '#1d4ed8'; // พื้นป้ายสีน้ำเงิน
+    const MUTED = '#dbeafe';
 
-    // แผ่นป้ายอะคริลิกขาวขุ่นติดบนกระจกด้านหน้า (ให้อ่านง่ายเมื่อมีน้ำอยู่ด้านหลัง)
-    const rr = H * 0.08;
-    g.fillStyle = 'rgba(248,250,252,0.9)';
-    g.beginPath();
-    g.roundRect(H * 0.02, H * 0.02, W - H * 0.04, H - H * 0.04, rr);
-    g.fill();
-    g.strokeStyle = 'rgba(148,163,184,0.7)';
-    g.lineWidth = H * 0.012;
-    g.stroke();
-    g.shadowColor = 'transparent';
+    g.fillStyle = BG;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = accent;
+    g.fillRect(0, 0, H * 0.035, H);
+    const x0 = pad + H * 0.03;
 
-    // ไอคอนหยดน้ำ
-    const ir = H * 0.12, ix = pad + ir, iy = pad + ir;
-    g.strokeStyle = p.tone;
-    g.lineWidth = H * 0.018;
-    g.beginPath();
-    g.arc(ix, iy, ir, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = p.tone;
-    g.beginPath();
-    g.moveTo(ix, iy - ir * 0.62);
-    g.bezierCurveTo(ix + ir * 0.55, iy - ir * 0.05, ix + ir * 0.45, iy + ir * 0.55, ix, iy + ir * 0.55);
-    g.bezierCurveTo(ix - ir * 0.45, iy + ir * 0.55, ix - ir * 0.55, iy - ir * 0.05, ix, iy - ir * 0.62);
-    g.fill();
-
-    // ชื่อ + ขนาด
-    const tx = ix + ir + H * 0.06;
-    g.textBaseline = 'alphabetic';
-    g.fillStyle = '#0f172a';
-    g.font = `800 ${Math.round(H * 0.13)}px ${font}`;
-    g.fillText(p.title, tx, iy - H * 0.005);
-    g.fillStyle = '#334155';
-    g.font = `600 ${Math.round(H * 0.08)}px ${font}`;
-    g.fillText(tk.dims, tx, iy + H * 0.095);
-
-    // วงแหวน %
-    const R = H * 0.33, rx = W - pad - R, ry = H * 0.5;
+    // วงแหวน % ด้านขวา
+    const R = H * 0.4, rx = W - pad - R, ry = H * 0.5;
+    const lw = H * 0.09;
     g.lineCap = 'round';
-    g.lineWidth = H * 0.075;
-    g.strokeStyle = 'rgba(15,23,42,0.16)';
+    g.lineWidth = lw;
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
     g.beginPath();
-    g.arc(rx, ry, R - g.lineWidth / 2, 0, Math.PI * 2);
+    g.arc(rx, ry, R - lw / 2, 0, Math.PI * 2);
     g.stroke();
     const pc = Math.max(0, Math.min(100, p.pct));
-    const ring = g.createLinearGradient(rx - R, ry - R, rx + R, ry + R);
-    ring.addColorStop(0, p.tone);
-    ring.addColorStop(1, p.tone2);
-    g.strokeStyle = ring;
-    g.beginPath();
-    g.arc(rx, ry, R - g.lineWidth / 2, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pc) / 100);
-    g.stroke();
+    if (pc > 0) {
+      g.strokeStyle = accent;
+      g.beginPath();
+      g.arc(rx, ry, R - lw / 2, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pc) / 100);
+      g.stroke();
+    }
     g.textAlign = 'center';
-    g.fillStyle = '#0f172a';
-    g.font = `800 ${Math.round(H * 0.125)}px ${font}`;
-    g.fillText(`${pc.toFixed(pc >= 99.95 ? 0 : 1)}%`, rx, ry + H * 0.03);
-    g.fillStyle = '#475569';
-    g.font = `600 ${Math.round(H * 0.065)}px ${font}`;
-    g.fillText(this.tr('water_supply.scene3d.scene.level'), rx, ry + H * 0.12);
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#ffffff';
+    let ps = Math.round(H * 0.22);
+    const ptxt = `${pc.toFixed(pc >= 99.95 ? 0 : 1)}%`;
+    g.font = `800 ${ps}px ${font}`;
+    while (ps > 14 && g.measureText(ptxt).width > (R - lw) * 1.7) g.font = `800 ${--ps}px ${font}`;
+    g.fillText(ptxt, rx, ry + H * 0.045);
+    g.fillStyle = MUTED;
+    g.font = `600 ${Math.round(H * 0.11)}px ${font}`;
+    g.fillText(this.tr('water_supply.scene3d.scene.level'), rx, ry + H * 0.185);
     g.textAlign = 'left';
 
-    // ค่าหลัก + หน่วย
-    const maxW = rx - R - pad - H * 0.08 - pad;
-    let fs = Math.round(H * 0.27);
-    g.font = `800 ${fs}px ${font}`;
-    while (fs > 20 && g.measureText(p.big).width > maxW * 0.8) g.font = `800 ${--fs}px ${font}`;
-    const by = H * 0.72;
-    g.fillStyle = '#0f172a';
-    g.fillText(p.big, pad, by);
-    const bw = g.measureText(p.big).width;
-    g.fillStyle = p.tone;
-    g.font = `700 ${Math.round(H * 0.1)}px ${font}`;
-    g.fillText(p.unit, pad + bw + H * 0.04, by);
-    g.fillStyle = '#1e293b';
-    g.font = `700 ${Math.round(H * 0.08)}px ${font}`;
-    g.fillText(p.sub, pad + bw + H * 0.04, by - H * 0.12);
+    const maxW = rx - R - H * 0.06 - x0;
 
-    // แถบสถานะเซนเซอร์ (เฉพาะบ่อที่ติดเซนเซอร์)
+    // ชื่อบ่อ + จุดสถานะเซนเซอร์ (เขียว = ปกติ, แดง = ขาดการสื่อสาร) เฉพาะบ่อที่ติดเซนเซอร์
+    let ts = Math.round(H * 0.2);
+    g.font = `800 ${ts}px ${font}`;
+    const dotR = p.foot ? H * 0.045 : 0;
+    while (ts > 14 && g.measureText(p.title).width > maxW - dotR * 3) g.font = `800 ${--ts}px ${font}`;
+    const ty = pad + H * 0.17;
+    g.fillStyle = '#ffffff';
+    g.fillText(p.title, x0, ty);
     if (p.foot) {
-      let ff = Math.round(H * 0.08);
-      g.font = `600 ${ff}px ${font}`;
-      while (ff > 12 && g.measureText(p.foot).width > maxW - H * 0.12) g.font = `600 ${--ff}px ${font}`;
-      const fw = g.measureText(p.foot).width + H * 0.14, fh = H * 0.12, fy = H - pad * 0.55 - fh;
-      void fw;
-      g.fillStyle = p.footOk ? '#059669' : '#dc2626';
+      g.fillStyle = p.footOk ? '#4ade80' : '#f87171';
       g.beginPath();
-      g.arc(pad + fh / 2, fy + fh / 2, fh * 0.18, 0, Math.PI * 2);
+      g.arc(x0 + g.measureText(p.title).width + dotR * 2.2, ty - ts * 0.35, dotR, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = p.footOk ? '#065f46' : '#991b1b';
-      g.textBaseline = 'middle';
-      g.fillText(p.foot, pad + fh * 0.95, fy + fh / 2 + 1);
-      g.textBaseline = 'alphabetic';
     }
-    g.shadowColor = 'transparent';
+
+    // ค่าหลักตัวใหญ่ + หน่วย
+    const unitFont = `700 ${Math.round(H * 0.17)}px ${font}`;
+    g.font = unitFont;
+    const uw = g.measureText(p.unit).width;
+    let fs = Math.round(H * 0.44);
+    g.font = `800 ${fs}px ${font}`;
+    while (fs > 20 && g.measureText(p.big).width > maxW - uw - H * 0.05) g.font = `800 ${--fs}px ${font}`;
+    const by = H * 0.71;
+    g.fillStyle = '#ffffff';
+    g.fillText(p.big, x0, by);
+    const bw = g.measureText(p.big).width;
+    g.fillStyle = accent;
+    g.font = unitFont;
+    g.fillText(p.unit, x0 + bw + H * 0.04, by);
+
+    // ค่ารอง 1 บรรทัด
+    let ss = Math.round(H * 0.13);
+    g.font = `600 ${ss}px ${font}`;
+    while (ss > 12 && g.measureText(p.sub).width > maxW) g.font = `600 ${--ss}px ${font}`;
+    g.fillStyle = MUTED;
+    g.fillText(p.sub, x0, H - pad * 0.9);
     tk.plate.needsUpdate = true;
   }
 
@@ -1202,18 +1446,115 @@ export class PumpScene3D {
     tex.needsUpdate = true;
   }
 
-  private ladder(x: number, floorY: number, H: number, z: number, right = false) {
+  /** บันไดลิงสแตนเลสข้างบ่อ: ราวคู่ + ขั้นหุ้มยางกันลื่น + ขายึดผนัง + แท่นเหยียบบนสุด + ราวจับโค้งข้ามขอบบ่อลงด้านใน + กรงกันตก — xw = ผิวนอกของบ่อ */
+  private ladder(xw: number, floorY: number, H: number, z: number) {
     const g = this.add(new THREE.Group());
-    const dx = right ? 0.06 : -0.06;
-    const top = floorY + H + 0.9;
-    [-0.22, 0.22].forEach((dz) => {
-      this.cyl(0.022, top, 'y', this.M.steel, { x: x + dx, y: top / 2, z: z + dz }, g, 12);
+    const rim = floorY + H;
+    const xo = xw - 0.24; // แนวบันไดด้านนอก
+    const xi = xw + WALL + 0.2; // แนวบันไดด้านในบ่อ
+    const hw = 0.24; // ครึ่งความกว้างบันได
+    const top = rim + 1.0;
+    const k = 0.18; // รัศมีโค้งราวจับ
+    // ราวข้าง: ขึ้นจากพื้น → โค้งข้ามขอบบ่อ → ลงในบ่อ (ท่อโค้งต่อเนื่อง)
+    [-hw, hw].forEach((dz) => {
+      const V = (x: number, y: number) => new THREE.Vector3(x, y, z + dz);
+      const cp = new THREE.CurvePath<THREE.Vector3>();
+      cp.add(new THREE.LineCurve3(V(xo, 0.02), V(xo, top - k)));
+      cp.add(new THREE.QuadraticBezierCurve3(V(xo, top - k), V(xo, top), V(xo + k, top)));
+      cp.add(new THREE.LineCurve3(V(xo + k, top), V(xi - k, top)));
+      cp.add(new THREE.QuadraticBezierCurve3(V(xi - k, top), V(xi, top), V(xi, top - k)));
+      cp.add(new THREE.LineCurve3(V(xi, top - k), V(xi, rim - 0.6)));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(cp, 180, 0.024, 12, false), this.M.steel));
+      // ฐานรองเสา + ปลายปิดในบ่อ
+      this.box(0.14, 0.016, 0.14, this.M.anchor, xo, 0.008, z + dz, g);
+      this.cyl(0.026, 0.03, 'y', this.M.grip, { x: xi, y: rim - 0.6, z: z + dz }, g, 12);
+      // ขายึดผนังบ่อ
+      for (const y of [0.55, Math.max(0.9, rim * 0.55), rim - 0.28]) {
+        this.box(xw - xo + 0.02, 0.035, 0.035, this.M.steel, (xo + xw) / 2, y, z + dz, g);
+        this.box(0.02, 0.12, 0.08, this.M.steel, xw - 0.01, y, z + dz, g);
+      }
     });
-    for (let y = 0.3; y < top - 0.2; y += 0.3) this.cyl(0.015, 0.44, 'z', this.M.steel, { x: x + dx, y, z }, g, 10);
-    // ราวจับโค้งบนขอบบ่อ
-    [-0.22, 0.22].forEach((dz) => {
-      this.cyl(0.022, 0.35, 'x', this.M.steel, { x: x + dx - Math.sign(dx) * 0.17, y: top, z: z + dz }, g, 12);
+    // ขั้นบันได (แกนสแตนเลส + ปลอกยางดำกันลื่น)
+    const rung = (x: number, y: number) => {
+      this.cyl(0.016, hw * 2, 'z', this.M.steel, { x, y, z }, g, 12);
+      this.cyl(0.021, hw * 2 - 0.1, 'z', this.M.grip, { x, y, z }, g, 12);
+    };
+    for (let y = 0.3; y < rim - 0.1; y += 0.3) rung(xo, y);
+    for (let y = rim - 0.25; y > rim - 0.6; y -= 0.3) rung(xi, y);
+    // แท่นเหยียบบนสุดเสมอขอบบ่อ (แผ่นตะแกรงเหล็ก)
+    this.box(xw - xo + 0.06, 0.035, hw * 2 + 0.04, this.M.darkSteel, (xo + xw) / 2 - 0.01, rim + 0.0175, z, g);
+    // กรงกันตก (เมื่อบ่อสูงพอ): ห่วงครึ่งวงด้านหลังผู้ปีน + เหล็กแบนแนวตั้ง
+    if (rim > 1.8) {
+      const R = hw + 0.14;
+      const y0 = Math.max(1.4, rim - 0.9);
+      const hoops: number[] = [];
+      for (let y = y0; y <= top - 0.08; y += 0.55) hoops.push(y);
+      hoops.forEach((y) => {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(R, 0.014, 8, 32, Math.PI), this.M.steel);
+        hoop.rotation.set(-Math.PI / 2, Math.PI / 2, 0, 'YXZ');
+        hoop.position.set(xo, y, z);
+        g.add(hoop);
+        for (const sz of [-1, 1]) this.box(0.03, 0.03, R - hw, this.M.steel, xo, y, z + sz * (hw + (R - hw) / 2), g);
+      });
+      if (hoops.length > 1) {
+        const y1 = hoops[hoops.length - 1];
+        [-0.55, 0, 0.55].forEach((a0) => {
+          const a = Math.PI / 2 + a0 * 1.3; // มุมรอบด้านหลัง
+          const bx = xo - Math.sin(a) * R, bz = z - Math.cos(a) * R;
+          this.box(0.012, y1 - y0, 0.045, this.M.steel, bx, (y0 + y1) / 2, bz, g);
+        });
+      }
+    }
+  }
+
+  /** ขายึด U-bolt ครึ่งวงคร่อมท่อ — pipeAxis = แนวท่อ */
+  private uBolt(x: number, y: number, z: number, r: number, pipeAxis: 'x' | 'z', parent?: THREE.Object3D) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(r + 0.012, 0.011, 8, 24, Math.PI), this.M.steel);
+    t.position.set(x, y, z);
+    if (pipeAxis === 'x') t.rotation.y = Math.PI / 2;
+    this.add(t, parent);
+  }
+
+  /** ซัพพอร์ตท่อแบบโครงเสาคู่ (goal post): เสา 2 ต้น + คานรับใต้ท่อ + ค้ำเฉียง + U-bolt — beamAxis = แนวคาน (ตั้งฉากกับท่อ), offs = ตำแหน่งท่อตามแนวคาน */
+  private pipeRack(cx: number, cz: number, pipeY: number, half: number, beamAxis: 'x' | 'z', offs: number[], r: number, baseY = 0) {
+    const g = this.add(new THREE.Group());
+    const bx = beamAxis === 'x';
+    const at = (o: number) => (bx ? { x: cx + o, z: cz } : { x: cx, z: cz + o });
+    const bh = 0.08, post = 0.075;
+    const beamTop = pipeY - r;
+    const by = beamTop - bh / 2;
+    for (const sd of [-1, 1]) {
+      const q = at(sd * half);
+      const h = beamTop - baseY;
+      this.box(post, h, post, this.M.support, q.x, baseY + h / 2, q.z, g);
+      this.box(0.2, 0.016, 0.2, this.M.anchor, q.x, baseY + 0.008, q.z, g);
+      // ค้ำเฉียงใต้คาน
+      const kl = Math.min(0.32, half * 0.6);
+      const brace = this.box(0.035, kl * Math.SQRT2, 0.035, this.M.support, 0, 0, 0, g);
+      const m = at(sd * (half - kl / 2));
+      brace.position.set(m.x, by - bh / 2 - kl / 2, m.z);
+      if (bx) brace.rotation.z = (sd * Math.PI) / 4;
+      else brace.rotation.x = (-sd * Math.PI) / 4;
+    }
+    const bl = half * 2 + post + 0.08;
+    this.box(bx ? bl : 0.09, bh, bx ? 0.09 : bl, this.M.support, cx, by, cz, g);
+    offs.forEach((o) => {
+      const q = at(o);
+      this.uBolt(q.x, pipeY, q.z, r, bx ? 'z' : 'x', g);
     });
+  }
+
+  /** ขาตั้งท่อเดี่ยว (pedestal): เสากลม + แผ่นรองท่อ (saddle) + U-bolt — baseY = ระดับฐาน (พื้น/คานขอบบ่อ) */
+  private pipeStand(x: number, z: number, pipeY: number, r: number, pipeAxis: 'x' | 'z', baseY = 0) {
+    const top = pipeY - r;
+    const h = top - 0.025 - baseY;
+    if (h < 0.04) return;
+    const g = this.add(new THREE.Group());
+    this.cyl(0.032, h, 'y', this.M.support, { x, y: baseY + h / 2, z }, g, 16);
+    const sw = r * 2.6;
+    this.box(pipeAxis === 'x' ? 0.1 : sw, 0.025, pipeAxis === 'x' ? sw : 0.1, this.M.support, x, top - 0.0125, z, g);
+    this.box(0.15, 0.016, 0.15, this.M.anchor, x, baseY + 0.008, z, g);
+    this.uBolt(x, pipeY, z, r, pipeAxis, g);
   }
 
   private valve(c: THREE.Vector3) {
@@ -1523,7 +1864,10 @@ export class PumpScene3D {
       limit.position.y = st.floorY + c.lower_limit_cm / 100;
     }
 
-    const st1 = this.pumpState(d, 1), st2 = this.pumpState(d, 2);
+    const off = !!s.offline;
+    const st1: PumpState = off ? 'offline' : this.pumpState(d, 1);
+    const st2: PumpState = off ? 'offline' : this.pumpState(d, 2);
+    const valveOn = !off && c.valve_on;
     const pumpsFlow = [st1 === 'run', st2 === 'run'];
     const freqs = [d.pump1.freq || (pumpsFlow[0] ? 50 : 0), d.pump2.freq || (pumpsFlow[1] ? 50 : 0)];
     [st1, st2].forEach((st, i) => {
@@ -1555,8 +1899,8 @@ export class PumpScene3D {
         r.mat.needsUpdate = true;
       }
     };
-    set('inlet', c.valve_on, 1.1);
-    set('link', c.valve_on || anyPump, 0.6);
+    set('inlet', valveOn, 1.1);
+    set('link', valveOn || anyPump, 0.6);
     set('suction', anyPump, fSpeed(avgF));
     set('suc1', pumpsFlow[0], fSpeed(freqs[0]));
     set('suc2', pumpsFlow[1], fSpeed(freqs[1]));
@@ -1567,29 +1911,30 @@ export class PumpScene3D {
     set('gauge', anyPump);
 
     if (this.valveLed) {
-      this.valveLed.emissive.copy(c.valve_on ? COLORS.run : COLORS.offline);
-      this.valveLed.emissiveIntensity = c.valve_on ? 2 : 0.2;
+      this.valveLed.emissive.copy(valveOn ? COLORS.run : COLORS.offline);
+      this.valveLed.emissiveIntensity = valveOn ? 2 : 0.2;
     }
     if (this.psLed) {
-      this.psLed.emissive.copy(c.pressure_switch ? COLORS.run : COLORS.offline);
-      this.psLed.emissiveIntensity = c.pressure_switch ? 2 : 0.2;
+      const on = !off && c.pressure_switch;
+      this.psLed.emissive.copy(on ? COLORS.run : COLORS.offline);
+      this.psLed.emissiveIntensity = on ? 2 : 0.2;
     }
     if (this.sensorLed) {
-      this.sensorLed.emissive.copy(sys.level_comm_ok ? COLORS.run : COLORS.alarm);
-      this.sensorLed.emissiveIntensity = 2;
+      this.sensorLed.emissive.copy(off ? COLORS.offline : sys.level_comm_ok ? COLORS.run : COLORS.alarm);
+      this.sensorLed.emissiveIntensity = off ? 0.2 : 2;
     }
-    this.M.beam.color.set(sys.level_comm_ok ? '#4ade80' : '#f87171');
-    if (this.flowMeterLcd) this.flowMeterLcd.emissiveIntensity = sys.meter_comm_ok ? 0.9 : 0.05;
+    this.M.beam.color.set(off ? '#94a3b8' : sys.level_comm_ok ? '#4ade80' : '#f87171');
+    if (this.flowMeterLcd) this.flowMeterLcd.emissiveIntensity = !off && sys.meter_comm_ok ? 0.9 : 0.05;
     const pl = (k: string, on: boolean, col: THREE.Color) => {
       const m = this.pilot[k];
       if (!m) return;
       m.emissive.copy(on ? col : COLORS.offline);
       m.emissiveIntensity = on ? 2.2 : 0.15;
     };
-    pl('power', sys.uptime_sec > 0, COLORS.run);
+    pl('power', !off && sys.uptime_sec > 0, COLORS.run);
     pl('p1', st1 === 'run', COLORS.run);
     pl('p2', st2 === 'run', COLORS.run);
-    pl('alarm', c.alarm_on, COLORS.alarm);
+    pl('alarm', !off && c.alarm_on, COLORS.alarm);
 
     if (Math.abs(c.set_pressure - this.gaugeSet) > 1e-3) {
       this.gaugeSet = c.set_pressure;
@@ -1601,6 +1946,28 @@ export class PumpScene3D {
 
   private drawHmi(s: SceneInput) {
     if (!this.hmiTex) return;
+    if (s.offline) {
+      // ไม่มีข้อมูลจากตัวควบคุม: จอแสดง NO DATA แทนค่าเก่า
+      if (this.hmiKey === 'offline') return;
+      this.hmiKey = 'offline';
+      const cv = this.hmiTex.image as HTMLCanvasElement;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = '#020617';
+      g.fillRect(0, 0, cv.width, cv.height);
+      g.fillStyle = '#475569';
+      g.fillRect(0, 0, cv.width, 46);
+      g.fillStyle = '#f8fafc';
+      g.font = 'bold 24px monospace';
+      g.textBaseline = 'middle';
+      g.fillText('COMM LOST', 14, 24);
+      g.fillStyle = '#94a3b8';
+      g.font = 'bold 40px monospace';
+      g.textAlign = 'center';
+      g.fillText('NO DATA', cv.width / 2, cv.height / 2 + 20);
+      g.textAlign = 'left';
+      this.hmiTex.needsUpdate = true;
+      return;
+    }
     const d = s.data, c = d.controls;
     const row = (p: TankData['pump1'], st: PumpState) => `${st.toUpperCase().padEnd(6)} ${fmt(p.freq, 1).padStart(5)} Hz ${fmt(p.current, 1).padStart(5)} A`;
     const lines = [
@@ -1671,6 +2038,9 @@ export class PumpScene3D {
 
   private updateLabels(s: SceneInput, calc: TankCalculations, st1: PumpState, st2: PumpState) {
     const d = s.data, c = d.controls, sys = d.system, wl = d.water_level;
+    const off = !!s.offline;
+    const NA = '–';
+    const unknown = this.tr('water_supply.scene3d.scene.unknown');
     const unit = s.displayUnit ?? 'cm';
     const ok = (v: boolean, okT = 'OK', badT = 'LOST') =>
       `<span class="${v ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}">${v ? okT : badT}</span>`;
@@ -1685,9 +2055,10 @@ export class PumpScene3D {
       if (l.inner.innerHTML !== html) l.inner.innerHTML = html;
     };
 
-    // ป้ายติดผนังบ่อ
-    const tone = s.low ? '#dc2626' : s.high ? '#d97706' : '#0e7490';
-    const tone2 = s.low ? '#f87171' : s.high ? '#fbbf24' : '#22d3ee';
+    // ป้ายติดผนังบ่อ (ขาดการเชื่อมต่อ = สีเทา + จุดแดง ; เซนเซอร์ระดับขาด = ค่าเป็น "–")
+    const tone = off ? '#64748b' : s.low ? '#dc2626' : s.high ? '#d97706' : '#0e7490';
+    const tone2 = off ? '#94a3b8' : s.low ? '#f87171' : s.high ? '#fbbf24' : '#22d3ee';
+    const levelLost = !off && !sys.level_comm_ok;
     [calc.tank1, calc.tank2].forEach((t, i) => {
       const tk = this.tanks[i];
       if (!tk) return;
@@ -1696,24 +2067,35 @@ export class PumpScene3D {
       const lim = c.lower_limit_cm > 0 ? ` · ${this.tr('water_supply.scene3d.scene.cut_off')} ${fmt(c.lower_limit_cm, 0)} cm` : '';
       this.drawPlate(tk, {
         title: this.tr('water_supply.scene3d.scene.water_tank_v', { v: i + 1 }),
-        big: liter ? Math.round(t.volume_l).toLocaleString() : fmt(t.level_cm, 1),
-        unit: liter ? this.tr('water_supply.scene3d.scene.l') : 'cm',
-        sub: liter ? `${fmt(t.level_cm, 1)} cm` : `≈ ${Math.round(t.volume_l).toLocaleString()} ${this.tr('water_supply.scene3d.scene.l')}`,
-        pct: t.percent,
+        big: levelLost ? NA : liter ? Math.round(t.volume_l).toLocaleString() : fmt(t.level_cm, 1),
+        unit: levelLost ? '' : liter ? this.tr('water_supply.scene3d.scene.l') : 'cm',
+        sub: off ? unknown : levelLost ? this.tr('water_supply.scene3d.scene.sensor_lost') : liter ? `${fmt(t.level_cm, 1)} cm` : `≈ ${Math.round(t.volume_l).toLocaleString()} ${this.tr('water_supply.scene3d.scene.l')}`,
+        pct: levelLost ? 0 : t.percent,
         tone,
         tone2,
-        foot: isSensor ? `${sys.level_comm_ok ? this.tr('water_supply.scene3d.scene.sensor_ok') : this.tr('water_supply.scene3d.scene.sensor_lost')}${lim}` : '',
-        footOk: sys.level_comm_ok,
+        foot: off ? unknown : isSensor ? `${sys.level_comm_ok ? this.tr('water_supply.scene3d.scene.sensor_ok') : this.tr('water_supply.scene3d.scene.sensor_lost')}${lim}` : '',
+        footOk: !off && sys.level_comm_ok,
       });
     });
+
+    if (off) {
+      // ไม่มีข้อมูลจากตัวควบคุม: ทุกป้ายเป็น "ไม่ทราบสถานะ" (ไม่แสดงค่าเก่า)
+      set('valve', this.tr('water_supply.scene3d.scene.inlet_valve'), unknown, 'idle');
+      set('meter', this.tr('water_supply.scene3d.scene.flow_meter'), unknown, 'idle');
+      set('pump1', this.tr('water_supply.scene3d.scene.pump_i', { i: 1 }), unknown, 'idle');
+      set('pump2', this.tr('water_supply.scene3d.scene.pump_i', { i: 2 }), unknown, 'idle');
+      set('pressure', this.tr('water_supply.scene3d.scene.pressure'), unknown, 'idle');
+      set('cabinet', this.tr('water_supply.scene3d.scene.panel'), this.tr('water_supply.scene3d.scene.no_data'), 'bad');
+      return;
+    }
 
     set('valve', this.tr('water_supply.scene3d.scene.inlet_valve'), c.valve_on ? this.tr('water_supply.scene3d.scene.open') : this.tr('water_supply.scene3d.scene.closed'), c.valve_on ? 'ok' : 'idle', [
       [this.tr('water_supply.scene3d.scene.mode'), c.manual_valve ? 'MANUAL' : 'AUTO'],
       [this.tr('water_supply.scene3d.scene.source'), this.tr('water_supply.scene3d.scene.city_water')],
     ]);
     const flowAlarm = !!d.flow_meter?.flow_alarm;
-    set('meter', this.tr('water_supply.scene3d.scene.flow_meter'), `${fmt(wl.flow_rate, 2)} m³/h`, flowAlarm ? 'bad' : sys.meter_comm_ok ? 'info' : 'warn', [
-      [this.tr('water_supply.scene3d.scene.total'), `${fmt(wl.volumn, 3)} m³`],
+    set('meter', this.tr('water_supply.scene3d.scene.flow_meter'), sys.meter_comm_ok ? `${fmt(wl.flow_rate, 2)} m³/h` : NA, flowAlarm ? 'bad' : sys.meter_comm_ok ? 'info' : 'warn', [
+      [this.tr('water_supply.scene3d.scene.total'), sys.meter_comm_ok ? `${fmt(wl.volumn, 3)} m³` : NA],
       [this.tr('water_supply.scene3d.scene.comm'), ok(sys.meter_comm_ok)],
       ...(flowAlarm ? ([[this.tr('water_supply.flow_alarm'), '<span class="text-red-500">ALARM</span>']] as [string, string][]) : []),
     ]);
@@ -1735,19 +2117,20 @@ export class PumpScene3D {
         value,
         tn,
         [
-          [this.tr('water_supply.scene3d.scene.frequency'), `${fmt(p.freq, 1)} Hz`],
-          [this.tr('water_supply.scene3d.scene.current'), `${fmt(p.current, 1)} A`],
+          [this.tr('water_supply.scene3d.scene.frequency'), comm ? `${fmt(p.freq, 1)} Hz` : NA],
+          [this.tr('water_supply.scene3d.scene.current'), comm ? `${fmt(p.current, 1)} A` : NA],
           [this.tr('water_supply.scene3d.scene.mode'), auto ? 'AUTO' : `MANUAL ${fmt(i === 1 ? c.manual_speed_pump1 : c.manual_speed_pump2, 1)} Hz`],
           ['Modbus', ok(comm)],
         ],
-        (p.freq / 50) * 100
+        comm ? (p.freq / 50) * 100 : 0
       );
     };
     pumpPill(1, st1);
     pumpPill(2, st2);
 
     const usesSensor = c.sensor_type !== 'pressure_switch' && !c.sensor_type_switch;
-    set('pressure', this.tr('water_supply.scene3d.scene.pressure'), `${fmt(c.pressure_bar, 2)} bar`, usesSensor && !c.pressure_sensor_ok ? 'warn' : 'info', [
+    const pressureReadable = !usesSensor || (c.pressure_sensor_ok && sys.pressure_comm_ok);
+    set('pressure', this.tr('water_supply.scene3d.scene.pressure'), pressureReadable ? `${fmt(c.pressure_bar, 2)} bar` : NA, usesSensor && !c.pressure_sensor_ok ? 'warn' : 'info', [
       [this.tr('water_supply.scene3d.scene.setpoint'), `${fmt(c.set_pressure, 2)} bar`],
       [this.tr('water_supply.scene3d.scene.device'), c.sensor_type === 'pressure_switch' ? 'Pressure switch' : 'Transmitter'],
       ['Pressure switch', c.pressure_switch ? 'ON' : 'OFF'],
@@ -1784,6 +2167,7 @@ export class PumpScene3D {
   private dummy = new THREE.Object3D();
 
   private loop = () => {
+    if (!this.running) return;
     this.raf = requestAnimationFrame(this.loop);
     const dt = Math.min(0.05, this.clock.getDelta());
     if (!this.visible || document.hidden) return;
@@ -1804,13 +2188,19 @@ export class PumpScene3D {
       tk.body.position.y = tk.floorY + h / 2;
       tk.surface.position.y = tk.floorY + h;
       tk.foam.position.y = tk.floorY + h;
-      const agit = inletOn && tk.inlet ? 1.8 : 1;
+      const agit = inletOn && tk.inlet ? 1.35 : 1;
       if (wet) {
         const pos = tk.surface.geometry.attributes.position as THREE.BufferAttribute;
         const ix = tk.inlet?.x ?? 1e9, iz = tk.inlet?.z ?? 1e9;
         for (let k = 0; k < pos.count; k++) {
           const x = pos.getX(k), z = pos.getZ(k);
-          let y = Math.sin(x * 2.2 + t * 1.6 + i) * 0.018 + Math.cos(z * 2.7 - t * 1.25) * 0.014 + Math.sin((x + z) * 4.1 + t * 2.3) * 0.006;
+          // กระเพื่อมระดับกลาง: คลื่นหลัก 2 ทิศ + คลื่นเฉียงไขว้ + ริ้วเล็ก (สูงรวมราว ±5 ซม.)
+          let y =
+            Math.sin(x * 1.6 + t * 1.3 + i) * 0.022 +
+            Math.cos(z * 2.1 - t * 1.1 + i * 0.7) * 0.016 +
+            Math.sin((x * 0.8 + z * 1.4) * 2.6 + t * 1.9) * 0.012 +
+            Math.sin((x * 1.7 - z * 0.9) * 3.8 - t * 2.6) * 0.007 +
+            Math.sin((x + z) * 7.5 + t * 3.4) * 0.003;
           if (inletOn && tk.inlet) {
             const dd = Math.hypot(x - ix, z - iz);
             y += Math.sin(dd * 9 - t * 7) * 0.025 * Math.exp(-dd * 0.9); // วงคลื่นจากสายน้ำที่ตกลงมา
@@ -1871,13 +2261,14 @@ export class PumpScene3D {
 
     // วาล์ว / เข็มเกจ / ไฟสัญญาณ
     const c = this.input?.data.controls;
-    this.valveOpen = damp(this.valveOpen, c?.valve_on ? 1 : 0, 3, dt);
+    const off = !!this.input?.offline;
+    if (!off) this.valveOpen = damp(this.valveOpen, c?.valve_on ? 1 : 0, 3, dt); // ไม่ทราบสถานะ = คงตำแหน่งเดิม
     if (this.valveFlag) this.valveFlag.rotation.y = (1 - this.valveOpen) * (Math.PI / 2);
-    this.needleBar = damp(this.needleBar, c?.pressure_bar ?? 0, 4, dt);
+    this.needleBar = damp(this.needleBar, off ? 0 : c?.pressure_bar ?? 0, 4, dt);
     if (this.needle) this.needle.rotation.z = this.gaugeAngle(this.needleBar + (this.pumps.some((p) => p.state === 'run') ? Math.sin(t * 9) * 0.015 : 0));
-    if (this.beaconRed) this.beaconRed.emissiveIntensity = c?.alarm_on ? 0.3 + 3 * alarmBlink : 0;
+    if (this.beaconRed) this.beaconRed.emissiveIntensity = !off && c?.alarm_on ? 0.3 + 3 * alarmBlink : 0;
     if (this.beaconGreen) this.beaconGreen.emissiveIntensity = !c?.alarm_on && this.pumps.some((p) => p.state === 'run') ? 1.8 : 0;
-    if (c?.alarm_on && this.pilot.alarm) this.pilot.alarm.emissiveIntensity = 0.2 + 2.4 * alarmBlink;
+    if (!off && c?.alarm_on && this.pilot.alarm) this.pilot.alarm.emissiveIntensity = 0.2 + 2.4 * alarmBlink;
 
     // น้ำไหลในท่อ: เลื่อนลายแกนน้ำ + ฟองอากาศวนรอบแกน
     Object.values(this.runs).forEach((r) => {

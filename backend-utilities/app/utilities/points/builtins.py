@@ -33,39 +33,41 @@ F = ww_field
 BESIDE = ("ข้างอาคารโกดัง", "Beside the warehouse")
 
 
-def _ww(pid: str, obj: str, typ: str, stage: int, th: str, en: str, loc: tuple[str, str], fields: list[dict]) -> dict:
+def _ww(pid: str, obj: str, typ: str, stage: int, th: str, en: str, loc: tuple[str, str], fields: list[dict], icon: str | None = None) -> dict:
+    # icon = รูปแบบไอคอน (WW_ICONS ใน model.py) — ไม่ใช่รหัสบ่อ ; ไม่ระบุ = ตรงกับ id
     return {
         "id": pid, "name": th, "nameEn": en, "location": loc[0], "locationEn": loc[1], "type": typ, "objectId": obj,
-        "stage": stage, "icon": pid, "broker": None, "topic": "", "fields": fields,
+        "stage": stage, "icon": icon or pid, "broker": None, "topic": "", "fields": fields,
     }
 
 
 # ช่วงเหมาะสม (normal) / ค่ามาตรฐาน (limit) — ค่าน้ำทิ้งตามประกาศกระทรวงอุตสาหกรรม พ.ศ. 2560 (ตรวจกับใบอนุญาตของโรงงานก่อนใช้จริง)
 WASTEWATER_BUILTINS: list[dict] = [
-    _ww("eq", "o_wt_eq", "process", 1, "บ่อปรับเสมอ (EQ Tank)", "Equalization Tank", BESIDE, [
+    # รหัสบ่อ (พ.ย. 2026): final = บ่อ Final Sump (ตำแหน่งบ่อ EQ เดิม) · sbr = บ่อเติมอากาศ SBR · eq = บ่อปรับเสมอ (ตำแหน่งบ่อหมักเดิม)
+    # ฐานข้อมูลเดิมย้ายด้วย scripts/migrate_ww_codes.py
+    _ww("final", "o_wt_final", "process", 1, "บ่อ Final Sump", "Final Sump", BESIDE, [
         F("level", "ระดับน้ำ", "Level", "%", 1, normal=(20, 85), limit=(None, 95), featured=True),
-        F("inflow", "น้ำเสียไหลเข้า", "Inflow", "m³/h", 2, featured=True),
         F("ph", "pH", "pH", "", 2, normal=(6, 9), featured=True),
-        F("inflow_total", "มิเตอร์น้ำเสียเข้า", "Inflow meter", "m³", 1, "counter", chart=False, enabled=False),
-    ]),
-    _ww("eqpump", "o_wt_eqpump", "process", 2, "ปั๊มน้ำบ่อ EQ", "EQ Transfer Pumps", BESIDE, [
+    ], icon="eq"),
+    _ww("eqpump", "o_wt_eqpump", "process", 2, "ปั๊มน้ำบ่อ Final Sump", "Final Sump Transfer Pumps", BESIDE, [
         F("flow", "อัตราการสูบ", "Transfer flow", "m³/h", 2, featured=True),
         F("p1", "ปั๊ม 1", "Pump 1", "", 0, "onoff", featured=True),
         F("p2", "ปั๊ม 2", "Pump 2", "", 0, "onoff", featured=True),
         F("amp", "กระแสมอเตอร์ (รวม)", "Motor current (total)", "A", 1, normal=(None, 10)),
     ]),
-    _ww("aer", "o_wt_aer", "process", 3, "บ่อเติมอากาศ (Aeration Tank)", "Aeration Tank", BESIDE, [
+    _ww("sbr", "o_wt_sbr", "process", 3, "บ่อเติมอากาศ SBR (Aeration Tank)", "SBR Aeration Tank", BESIDE, [
         F("do", "ออกซิเจนละลาย (DO)", "Dissolved O₂ (DO)", "mg/L", 2, normal=(2, 4), limit=(1, None), featured=True),
         F("mlss", "MLSS", "MLSS", "mg/L", 0, normal=(2500, 3500), featured=True),
         F("temp", "อุณหภูมิ", "Temperature", "°C", 1, normal=(None, 38), featured=True),
         F("ph", "pH", "pH", "", 2, normal=(6.5, 8.5)),
         F("blower", "เครื่องเติมอากาศ (Blower)", "Blower", "", 0, "onoff"),
-    ]),
-    _ww("anae", "o_wt_anae", "process", 4, "บ่อหมักไม่ใช้อากาศ / บ่อพักตะกอน", "Anaerobic / Sludge Tank", BESIDE, [
-        F("sludge", "ระดับตะกอน", "Sludge level", "%", 1, normal=(None, 75), limit=(None, 90), featured=True),
-        F("h2s", "แก๊ส H₂S", "H₂S gas", "ppm", 2, normal=(None, 5), limit=(None, 10), featured=True),
-        F("ph", "pH", "pH", "", 2, normal=(6.5, 7.5), featured=True),
-    ]),
+    ], icon="aer"),
+    _ww("eq", "o_wt_eq", "process", 4, "บ่อปรับเสมอ (EQ Tank)", "Equalization Tank", BESIDE, [
+        F("level", "ระดับน้ำ", "Level", "%", 1, normal=(20, 85), limit=(None, 95), featured=True),
+        F("inflow", "น้ำเสียไหลเข้า", "Inflow", "m³/h", 2, featured=True),
+        F("ph", "pH", "pH", "", 2, normal=(6, 9), featured=True),
+        F("inflow_total", "มิเตอร์น้ำเสียเข้า", "Inflow meter", "m³", 1, "counter", chart=False, enabled=False),
+    ], icon="eq"),
     _ww("sand", "o_wt_sand", "process", 5, "บ่อกรองทราย / ลานตากตะกอน", "Sand Filter / Drying Bed", BESIDE, [
         F("turb", "ความขุ่นน้ำออก", "Outlet turbidity", "NTU", 2, normal=(None, 10), featured=True),
         F("headloss", "Head loss", "Head loss", "m", 2, normal=(None, 1.5), featured=True),

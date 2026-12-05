@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import ApexCharts from 'apexcharts';
+import type ApexCharts from 'apexcharts';
 import type { ApexOptions } from 'apexcharts';
 
 export interface TrendPoint {
@@ -51,9 +51,11 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
   const latest = useRef({ name, points, avg });
   latest.current = { name, points, avg };
 
-  // สร้างครั้งเดียว
+  // สร้างครั้งเดียว — โหลด apexcharts แบบ dynamic import (ไม่ถ่วงการแสดงผลครั้งแรกของหน้า)
   useEffect(() => {
     if (!host.current) return;
+    let cancelled = false;
+    let c: ApexCharts | null = null;
     const opts: ApexOptions = {
       chart: {
         id: chartId.current,
@@ -110,18 +112,25 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
         })),
       },
     };
-    const c = new ApexCharts(host.current, opts);
-    chart.current = c;
-    c.render().then(() => {
-      if (chart.current !== c) return;
-      ready.current = true;
-      const { name: n, points: p } = latest.current;
-      c.updateSeries([{ name: n, data: normalize(p) }], false);
-    });
+    import('apexcharts')
+      .then(({ default: Apex }) => {
+        if (cancelled || !host.current) return;
+        const inst = new Apex(host.current, opts);
+        c = inst;
+        chart.current = inst;
+        return inst.render().then(() => {
+          if (chart.current !== inst) return;
+          ready.current = true;
+          const { name: n, points: p } = latest.current;
+          inst.updateSeries([{ name: n, data: normalize(p) }], false);
+        });
+      })
+      .catch((e) => console.warn('[LiveTrendChart] load apexcharts failed', e));
     return () => {
+      cancelled = true;
       ready.current = false;
       chart.current = null;
-      c.destroy();
+      c?.destroy();
     };
     // สร้างครั้งเดียว — ค่าที่เปลี่ยนจัดการด้วย effect ด้านล่าง
     // eslint-disable-next-line react-hooks/exhaustive-deps

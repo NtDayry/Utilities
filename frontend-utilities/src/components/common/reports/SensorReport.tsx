@@ -2,10 +2,8 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SensorReportResponse } from '@_types/sensor';
 import Select from '@/components/form/Select';
-import { useLoading } from '@/context/LoadingContext';
 import DatePicker from '@/components/form/date-picker';
 import { CsvIcon, ExcelIcon, TableIcon, PerformanceGraphIcon } from '@/icons';
-import { exportExcelByGroup } from '@/components/common/reports/exportReportExcel';
 import { exportCSVAll } from '@/components/common/reports/exportReportCsv';
 import { dateUtils } from '@/utils/DatetimeFormat';
 import { api, API_URL, createAuditLog, getAlertRules, getSensorConfigs, type AlertRule, type SensorConfig } from '@/api';
@@ -88,7 +86,8 @@ export default function Reports({
   );
   const { t } = useTranslation();
   const canExport = useHasPermission([PermissionConfig.Modules.Reports.actions.exportData]);
-  const { setLoading } = useLoading();
+  // โหลดข้อมูลย้อนหลัง: แสดงสถานะเฉพาะในกรอบรายงาน (ไม่บังทั้งหน้าด้วย overlay เต็มจอ)
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [sensorData, setSensorData] = useState<SensorReportResponse>();
   const [sensorConfigs, setSensorConfigs] = useState<SensorConfig[]>([]);
   const [alertRules, setAlertRules] = useState<AlertRule[]>([]);
@@ -135,7 +134,7 @@ export default function Reports({
     let isMounted = true;
 
     const fetchHistory = async () => {
-      setLoading(true);
+      setLoadingHistory(true);
       try {
         const req = { ...dateRange.api, aggregate: dateRange.aggregate };
         const [report, configs, rules] = await Promise.all([
@@ -154,7 +153,7 @@ export default function Reports({
       } catch (error) {
         console.error('Fetch error:', error);
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted) setLoadingHistory(false);
       }
     };
 
@@ -183,6 +182,8 @@ export default function Reports({
 
   const handleExportExcel = useCallback(async () => {
     if (!sensorData) return;
+    // โหลด exceljs (~900 KB) เฉพาะตอนกด Export — ไม่ถ่วงการเปิดหน้า
+    const { exportExcelByGroup } = await import('@/components/common/reports/exportReportExcel');
     await exportExcelByGroup(tableData(sensorData), exportFilename);
     createAuditLog({
       action: 'export_excel',
@@ -292,6 +293,12 @@ export default function Reports({
       </div>
 
       {/* Main Content Area */}
+      <div className="relative" aria-busy={loadingHistory}>
+      {sensorData?.data && loadingHistory && (
+        <div className="absolute inset-0 z-10 flex items-start justify-center rounded-xl bg-white/50 pt-16 dark:bg-gray-900/50">
+          <div className="size-8 animate-spin rounded-full border-[3px] border-brand-500/25 border-t-brand-500" />
+        </div>
+      )}
       {sensorData?.data ? (
         viewMode === 'charts' ? (
           <ReportCharts
@@ -313,9 +320,14 @@ export default function Reports({
         )
       ) : (
         <div className="h-[350px] flex items-center justify-center p-12 bg-white rounded-xl border dark:bg-gray-800/[0.3] dark:border-gray-700">
-          <p className="text-gray-600 text-xl">{t('page.reports.waiting_for_data')}</p>
+          {loadingHistory ? (
+            <div className="size-9 animate-spin rounded-full border-[3px] border-brand-500/25 border-t-brand-500" />
+          ) : (
+            <p className="text-gray-600 text-xl">{t('page.reports.waiting_for_data')}</p>
+          )}
         </div>
       )}
+      </div>
     </div>
   );
 }

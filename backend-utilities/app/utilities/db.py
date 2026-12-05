@@ -157,6 +157,8 @@ CREATE TABLE IF NOT EXISTS core.alarm_events (
 );
 CREATE INDEX IF NOT EXISTS alarm_events_started_idx ON core.alarm_events (started_at DESC);
 CREATE INDEX IF NOT EXISTS alarm_events_active_idx ON core.alarm_events (system) WHERE ended_at IS NULL;
+-- "แจ้งเตือนบนเว็บ" ของกฎ ณ ตอนเกิด alarm: false = บันทึก/ส่ง LINE-Email ตามปกติ แต่ไม่แสดงที่กระดิ่ง header / ผัง 3D
+ALTER TABLE core.alarm_events ADD COLUMN IF NOT EXISTS notify_web BOOLEAN NOT NULL DEFAULT TRUE;
 """
 
 

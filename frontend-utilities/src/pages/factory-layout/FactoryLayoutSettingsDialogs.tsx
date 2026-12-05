@@ -89,7 +89,7 @@ function LangInput({
           {...common}
           rows={3}
           onChange={(e) => onChange(e.target.value)}
-          className={`${inputBase} ${inputTone(set)} h-auto resize-y py-2 pl-11 pr-8 leading-relaxed`}
+          className={`custom-scrollbar ${inputBase} ${inputTone(set)} h-auto resize-y py-2 pl-11 pr-8 leading-relaxed`}
         />
       ) : (
         <input {...common} onChange={(e) => onChange(e.target.value)} className={`${inputBase} ${inputTone(set)} pl-11 pr-8`} />
@@ -398,12 +398,16 @@ type SizeKey = keyof BuildingSize;
 const SIZE_KEYS: SizeKey[] = ['w', 'l', 'h', 'fl'];
 
 export function BuildingEditDialog({
+  place,
   building,
   text,
   onSave,
   onClose,
 }: {
-  building: FactoryBuilding;
+  /** อาคาร / ห้อง / จุดอื่นบนแผนผัง (ชื่อตั้งต้น) */
+  place: { id: string; name: string; en: string };
+  /** มีเฉพาะอาคาร → แก้ขนาดได้ ; ห้อง/จุดอื่นแก้ชื่อและรายละเอียดอย่างเดียว */
+  building?: FactoryBuilding;
   text: BuildingText;
   onSave: (text: BuildingText) => void;
   onClose: () => void;
@@ -426,11 +430,12 @@ export function BuildingEditDialog({
   // ค่าที่ใช้ = ค่าที่กรอก (ถูกต้อง) หรือขนาดของโมเดล
   const parsed = Object.fromEntries(SIZE_KEYS.map((k) => [k, cleanSizeValue(k, size[k])])) as BuildingSize;
   const bad = SIZE_KEYS.filter((k) => size[k].trim() !== '' && parsed[k] === undefined);
-  const eff = { w: parsed.w ?? building.w, l: parsed.l ?? building.l, h: parsed.h ?? building.h, fl: parsed.fl ?? building.fl };
+  const eff = building ? { w: parsed.w ?? building.w, l: parsed.l ?? building.l, h: parsed.h ?? building.h, fl: parsed.fl ?? building.fl } : null;
   const fmt = (n: number, d = 2) => n.toLocaleString('en-US', { maximumFractionDigits: d });
   const unitOf = (k: SizeKey) => (k === 'fl' ? t('factory_layout3d.settings_page.floors') : t('factory_layout3d.unit_m'));
   const sizeOut = (): BuildingSize | undefined => {
     const o: BuildingSize = {};
+    if (!building) return undefined;
     for (const k of SIZE_KEYS) if (parsed[k] !== undefined) o[k] = parsed[k];
     return Object.keys(o).length ? o : undefined;
   };
@@ -438,8 +443,8 @@ export function BuildingEditDialog({
   return (
     <EditDialog
       icon={<Building2 className="h-5 w-5" />}
-      title={`${t('factory_layout3d.settings_page.edit_building')} · ${name[isTh ? 'th' : 'en']?.trim() || (isTh ? building.name : building.en)}`}
-      subtitle={<span className="font-mono">{building.id}</span>}
+      title={`${t(building ? 'factory_layout3d.settings_page.edit_building' : 'factory_layout3d.settings_page.edit_place')} · ${name[isTh ? 'th' : 'en']?.trim() || (isTh ? place.name : place.en)}`}
+      subtitle={<span className="font-mono">{place.id}</span>}
       onClose={onClose}
       canSave={bad.length === 0}
       onResetAll={() => {
@@ -460,12 +465,13 @@ export function BuildingEditDialog({
         <BilingualField
           label={t('factory_layout3d.settings_page.display_name')}
           value={name}
-          dflt={{ th: building.name, en: building.en }}
+          dflt={{ th: place.name, en: place.en }}
           onChange={setName}
           autoFocus
         />
       </Section>
 
+      {building && eff && (
       <Section
         icon={<Ruler className="h-4 w-4" />}
         title={t('factory_layout3d.settings_page.building_size')}
@@ -520,6 +526,7 @@ export function BuildingEditDialog({
           </span>
         </div>
       </Section>
+      )}
 
       <Section
         icon={<PencilLine className="h-4 w-4" />}

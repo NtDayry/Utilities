@@ -314,7 +314,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
           )}
           <label className="text-xs text-gray-500 dark:text-gray-400">
             <span className="mb-1.5 block font-medium">{t('utility_alarms.report.severity')}</span>
-            <select className={`${inputCls} w-36`} value={severity} onChange={(e) => setSeverity(e.target.value as 'all' | AlarmSeverity)}>
+            <select className={`custom-scrollbar ${inputCls} w-36`} value={severity} onChange={(e) => setSeverity(e.target.value as 'all' | AlarmSeverity)}>
               <option value="all">{t('utility_alarms.report.all')}</option>
               {(['critical', 'warning', 'info'] as AlarmSeverity[]).map((s) => (
                 <option key={s} value={s}>{t(`utility_alarms.severity.${s}`)}</option>
@@ -323,7 +323,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
           </label>
           <label className="text-xs text-gray-500 dark:text-gray-400">
             <span className="mb-1.5 block font-medium">{t('utility_alarms.report.status')}</span>
-            <select className={`${inputCls} w-40`} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
+            <select className={`custom-scrollbar ${inputCls} w-40`} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
               {(['all', 'active', 'ended', 'unack', 'ack'] as StatusFilter[]).map((s) => (
                 <option key={s} value={s}>{t(`utility_alarms.report.status_opt.${s}`)}</option>
               ))}
@@ -546,7 +546,7 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-3 text-sm dark:border-gray-700">
           <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             {t('utility_alarms.report.rows')}
-            <select className={`${inputCls} !h-8 w-20`} value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
+            <select className={`custom-scrollbar ${inputCls} !h-8 w-20`} value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))}>
               {PAGE_SIZES.map((n) => (
                 <option key={n} value={n}>{n}</option>
               ))}

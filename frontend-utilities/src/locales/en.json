@@ -36,6 +36,7 @@
   },
   "factory_layout3d": {
     "group_buildings": "Buildings",
+    "group_rooms": "Rooms / departments",
     "group_objects": "Other facilities",
     "building": "Building",
     "camera": "Camera view",
@@ -51,11 +52,17 @@
     "view_top": "Top",
     "view_side": "Side",
     "view_gate": "Gate",
+    "save_overview": "Save overview",
+    "save_overview_hint": "Save the current camera angle as the \"Overview\" view (stored in the database, shared by every screen)",
+    "overview_saving": "Saving…",
+    "overview_saved": "Saved",
+    "overview_failed": "Save failed",
+    "overview_offline": "Settings not loaded from the database — not saved",
     "labels": "Labels",
     "solar": "Solar",
     "auto_rotate": "Auto rotate",
     "icons": "Icons & values",
-    "surroundings": "Surroundings",
+    "surroundings": "Nature",
     "settings": "Settings",
     "time": "Time",
     "unit_m": "m",
@@ -70,6 +77,7 @@
     "settings_page": {
       "sensor": "Sensor",
       "main_value": "Main value",
+      "main_value_hint": "Value shown on the layout label — unit follows the chosen value",
       "show_on_layout": "Show on layout",
       "show_alarm": "Show alarm",
       "details_on_click": "Details on click",
@@ -115,6 +123,7 @@
       "edit": "Edit",
       "edit_sensor": "Edit sensor",
       "edit_building": "Edit building",
+      "edit_place": "Edit item",
       "display_name": "Display name",
       "detail_names_hint": "Names shown in the info box when a point on the layout is clicked",
       "clear_field": "Clear (use default)",
@@ -124,7 +133,7 @@
       "default_value": "Default {{value}}",
       "rated_power": "Approx. rated power (PF {{pf}})",
       "buildings": "Buildings",
-      "buildings_subtitle": "Edit the names, sizes and details shown on the layout page · the 3D model is unchanged",
+      "buildings_subtitle": "Edit the names, sizes and details shown on the layout page (buildings, rooms/departments and other points such as the guard post) · size applies to buildings only · the 3D model is unchanged",
       "building_name": "Building name",
       "building_size": "Building size",
       "building_detail": "Details",
@@ -165,7 +174,8 @@
     "scene": {
       "building_dims": "{{w}}×{{l}} m · {{h}} m high"
     },
-    "stale": "stale"
+    "stale": "stale",
+    "comm_lost": "Comm lost"
   },
   "navbar": {
     "utilities_menu": "Utilities Systems",
@@ -622,7 +632,8 @@
       "tabs": {
         "permissions": "Permissions & Access Control",
         "backup": "System Backup & Recovery",
-        "support": "Support team"
+        "support": "Support team",
+        "alarm": "Alarm notifications"
       },
       "permissions": {
         "forbidden": "You do not have permission to manage permissions",
@@ -1492,7 +1503,7 @@
       "sensor_range": "Sensor range",
       "kpi_sites": "Total Storage Sites",
       "sites_unit": "sites",
-      "kpi_sites_sub": "{{live}} live · {{pending}} awaiting sensor",
+      "kpi_sites_sub": "{{live}} live · {{offline}} disconnected · {{pending}} awaiting sensor",
       "kpi_volume": "Total Volume (live sites)",
       "kpi_volume_sub": "of {{cap}} m³ · plant capacity {{total}} m³",
       "kpi_attention": "Sites Needing Attention",
@@ -1509,7 +1520,8 @@
       "pending_title": "This site has no level sensor connected yet",
       "pending_desc": "Once a sensor is installed and sending data (MQTT or Modbus), this page will show live level, volume, history and alarms.",
       "about": "About this site",
-      "trend_waiting": "Waiting for water level data..."
+      "trend_waiting": "Waiting for water level data...",
+      "kpi_volume_excluded": "Excludes {{n}} disconnected site(s) ({{names}})"
     },
     "details_title": "Water Supply & Pumps Details",
     "report": {
@@ -1584,7 +1596,9 @@
         "setpoint": "Setpoint",
         "device": "Device",
         "pt_signal": "PT signal",
-        "panel": "Panel"
+        "panel": "Panel",
+        "unknown": "Unknown",
+        "no_data": "No data"
       }
     },
     "control": {
@@ -1646,7 +1660,7 @@
       "close": "Close",
       "restart_controller_control_pauses_while": "Restart controller? Control pauses while it reboots",
       "restart_controller": "Restart controller",
-      "level_is_below_the_pump_cut": "Level is below the pump cut-off — manual start is disabled",
+      "level_is_below_the_pump_cut": "Level is below the pump cut-off — AUTO stops the pumps · MANUAL can still start them (beware of dry running)",
       "controller_settings": "Controller settings",
       "discard": "Discard",
       "save_changesv": "Save changes{{v}}",
@@ -1736,7 +1750,20 @@
       "pump_auto_enable": "Enable pump {{i}} in AUTO",
       "pump_auto_disable": "Disable pump {{i}} in AUTO",
       "open_control_page": "Control & settings",
-      "io_waiting": "Waiting for I/O data from the controller..."
+      "io_waiting": "Waiting for I/O data from the controller...",
+      "pump_frequency": "Pump frequency (Hz)",
+      "freq_note_auto_switch": "AUTO (pressure switch): pump runs at this frequency",
+      "freq_note_auto_pid": "AUTO (PID): the VFD sets frequency from pressure — this value applies in MANUAL or pressure-switch mode",
+      "start_pump_i_low_level": "Start pump {{i}} while the level is below cut-off — beware of dry running",
+      "manual_start_allowed_low_level": "Level below cut-off — MANUAL start still allowed, beware of dry running",
+      "valve_is_open": "Valve OPEN",
+      "valve_is_closed": "Valve CLOSED",
+      "valve_controlled_auto": "Controlled by AUTO (water level)",
+      "valve_controlled_manual": "Manual control",
+      "valve_btn_open": "Open valve",
+      "valve_btn_close": "Close valve",
+      "valve_tap_hint": "Tap the side you want — the highlighted button is the current command",
+      "valve_state_mismatch": "Actual valve state does not match the command yet"
     },
     "report_mock": {
       "water_level": "Water level",
@@ -1815,7 +1842,12 @@
         "pump2_current": "Pump 2: current (A)",
         "pump2_alarm": "Pump 2: fault (≠ 0)"
       }
-    }
+    },
+    "status_unknown": "Unknown",
+    "controller_offline_short": "Disconnected",
+    "controller_offline_title": "Lost connection to the controller",
+    "controller_offline_desc": "No new data for over {{sec}} s · values shown are the last received at {{time}}, not the current state",
+    "controller_no_data_yet": "No data received from the controller yet"
   },
   "electrical": {
     "back_to_layout": "Back to Factory Layout",
@@ -2058,29 +2090,29 @@
           "name": "Water Storage Tanks (Warehouse Roof)",
           "note": "Two stainless water storage tanks on the warehouse roof."
         },
-        "o_wt_eq": {
-          "name": "Equalization Tank (EQ)",
-          "note": "Collects all process wastewater in one place to even out flow rate and concentration before further treatment."
+        "o_wt_final": {
+          "name": "Final Sump",
+          "note": "Final holding sump of the wastewater treatment system, with two transfer pumps beside it."
         },
         "o_wt_eqpump": {
-          "name": "EQ Tank Transfer Pumps",
-          "note": "Two self-priming centrifugal pumps lifting wastewater from the EQ tank to the aeration tank via HDPE lines with gate valves."
+          "name": "Final Sump Transfer Pumps",
+          "note": "Two self-priming centrifugal pumps drawing from the Final Sump via HDPE lines with gate valves."
         },
         "o_wwtp_panel": {
           "name": "WWTP Control Panel",
           "note": "Controls the wastewater pumps and blower, with meters, status lamps and selector switches."
         },
-        "o_wt_aer": {
-          "name": "Aeration Tank",
+        "o_wt_sbr": {
+          "name": "SBR Aeration Tank",
           "note": "Core of the biological treatment: air is supplied so aerobic bacteria break down organic matter (BOD/COD)."
         },
         "o_wt_sand": {
           "name": "Sand Filter / Sludge Drying Bed",
           "note": "Sand filter: water passes through sand to remove fine suspended solids · Drying bed: thickened sludge is spread on sand to drain and sun-dry into dry cake."
         },
-        "o_wt_anae": {
-          "name": "Anaerobic Tank / Sludge Tank",
-          "note": "Covered tank where anaerobic bacteria digest organics/sludge, producing H₂S and methane; sealed to control odour and gas."
+        "o_wt_eq": {
+          "name": "Equalization Tank (EQ)",
+          "note": "Collects all process wastewater in one place to even out flow rate and concentration before further treatment."
         },
         "o_wh_wc": {
           "name": "Warehouse Restrooms",
@@ -2170,17 +2202,17 @@
         "pwtank": {
           "name": "Purified Water (PW tank + distribution loop)"
         },
-        "ww_eq": {
-          "name": "EQ tank — level"
+        "ww_final": {
+          "name": "Final Sump — level"
         },
-        "ww_aer": {
-          "name": "Aeration tank — DO"
+        "ww_sbr": {
+          "name": "SBR aeration tank — DO"
         },
         "ww_sand": {
           "name": "Sand filter — turbidity"
         },
-        "ww_anae": {
-          "name": "Sludge tank — sludge level"
+        "ww_eq": {
+          "name": "EQ tank — level"
         },
         "gen": {
           "name": "Generator (Bldg 5)"
@@ -2193,6 +2225,32 @@
         },
         "solar_wh": {
           "name": "Solar – warehouse roof"
+        }
+      },
+      "main_value": {
+        "energy": {
+          "name": "Energy (meter)"
+        },
+        "gen_fuel": {
+          "name": "Fuel level"
+        },
+        "water_meter": {
+          "name": "Water meter reading"
+        },
+        "level": {
+          "name": "Water level"
+        },
+        "do": {
+          "name": "Dissolved oxygen (DO)"
+        },
+        "turb": {
+          "name": "Turbidity"
+        },
+        "steam": {
+          "name": "Steam pressure"
+        },
+        "solar_kw": {
+          "name": "Output power"
         }
       },
       "water_fields": {
@@ -2302,22 +2360,19 @@
     },
     "wastewater_units": {
       "ww_units": {
-        "eq": {
-          "name": "Equalization Tank",
-          "short": "EQ",
+        "final": {
+          "name": "Final Sump",
+          "short": "Final Sump",
           "level": {
             "name": "Level"
-          },
-          "inflow": {
-            "name": "Inflow"
           },
           "ph": {
             "name": "pH"
           }
         },
         "eqpump": {
-          "name": "EQ Transfer Pumps",
-          "short": "EQ Pumps",
+          "name": "Final Sump Transfer Pumps",
+          "short": "Final Sump Pumps",
           "p1": {
             "name": "Pump 1"
           },
@@ -2331,9 +2386,9 @@
             "name": "Motor current (total)"
           }
         },
-        "aer": {
-          "name": "Aeration Tank",
-          "short": "Aeration",
+        "sbr": {
+          "name": "SBR Aeration Tank",
+          "short": "SBR Aeration",
           "do": {
             "name": "Dissolved O₂ (DO)"
           },
@@ -2350,14 +2405,14 @@
             "name": "Blower"
           }
         },
-        "anae": {
-          "name": "Anaerobic / Sludge Tank",
-          "short": "Sludge",
-          "sludge": {
-            "name": "Sludge level"
+        "eq": {
+          "name": "Equalization Tank",
+          "short": "EQ",
+          "level": {
+            "name": "Level"
           },
-          "h2s": {
-            "name": "H₂S gas"
+          "inflow": {
+            "name": "Inflow"
           },
           "ph": {
             "name": "pH"
@@ -3687,5 +3742,131 @@
     "move_up": "Move up",
     "move_down": "Move down",
     "drag": "Drag to reorder"
+  },
+  "alarm_center": {
+    "title": "Alarms",
+    "page_title": "All-System Alarms",
+    "bell_title": "{{n}} alarm(s) ({{u}} unacknowledged)",
+    "none": "No active alarms",
+    "unacked_n": "{{n}} unacknowledged",
+    "ack": "Ack",
+    "acked": "Acknowledged",
+    "ack_all": "Ack all",
+    "ack_all_title": "Acknowledge alarms",
+    "ack_all_text": "Acknowledge {{n}} alarm(s)?",
+    "sound_on": "Turn alarm sound on",
+    "sound_off": "Turn alarm sound off",
+    "sound_is_on": "Sound: on",
+    "sound_is_off": "Sound: off",
+    "sound_hint": "Alarm sound for this device only — repeats until acknowledged",
+    "more": "and {{n}} more",
+    "view_all": "View all alarms",
+    "load_failed": "Some alarm sources failed to load — showing the latest data available",
+    "tab_active": "Active",
+    "tab_history": "History",
+    "active_short": "active",
+    "normal": "Normal",
+    "system": "System",
+    "all_systems": "All systems",
+    "search_ph": "Search alarm / device / system",
+    "table_title": "Alarms ({{n}})",
+    "loading": "Loading…",
+    "rows_per_page": "Rows per page",
+    "open": "Open",
+    "view_on_map": "View on 3D map",
+    "cleared": "Cleared",
+    "mute_device": "Mute this device",
+    "unmute_device": "Unmute this device",
+    "device_sound_on": "This device: sound on",
+    "device_sound_off": "This device: muted",
+    "mute_hint": "Mute/unmute alarm sound on this device only — sound type and repeat are set in alarm notification settings",
+    "display_settings": "Notification settings",
+    "not_on_map": "This alarm's point was not found on the 3D map (not placed on the map, or its alarm display is off)"
+  },
+  "alarm_display": {
+    "title": "On-screen alarm notifications",
+    "subtitle": "Choose how each severity notifies — applies to every device, and only to alarms whose rule has \"Web notification\" on (set in each system's alarm threshold settings)",
+    "read_only": "Read only — the \"Alarm display settings\" permission is required to edit",
+    "sev_hint": {
+      "critical": "HH / LL / fault",
+      "warning": "H / L",
+      "info": "Informational"
+    },
+    "opt": {
+      "bell": "Show in bell",
+      "blink": "Blink bell red",
+      "map3d": "Show on 3D map",
+      "latch": "Latch until acknowledged",
+      "toast": "Corner popup",
+      "desktop": "Windows notification",
+      "sound": "Sound",
+      "stopOnClear": "Stop sound when the alarm clears"
+    },
+    "opt_hint": {
+      "bell": "Counted in the badge and listed",
+      "blink": "While unacknowledged",
+      "map3d": "ALARM / blink at the point (per fields chosen in \"click details\")",
+      "latch": "Stays after the alarm clears until acknowledged",
+      "toast": "Pops up for new alarms (critical stays until closed)",
+      "desktop": "Shows even when the browser is minimized — each device must allow it",
+      "sound": "Plays on new alarms and repeats until acknowledged",
+      "stopOnClear": "Stops as soon as the value is back in range, even if not yet acknowledged"
+    },
+    "sound_type": "Sound",
+    "preview": "Preview",
+    "play": "Play",
+    "stop": "Stop",
+    "play_hint": "Play this sound for {{n}} seconds (at the set volume)",
+    "volume": "Volume",
+    "repeat": "Repeat",
+    "repeat_once": "Once when raised",
+    "repeat_every": "Every {{n}} until acknowledged",
+    "unit_sec": "s",
+    "unit_min": "min",
+    "sounds": {
+      "siren": "Siren (wail)",
+      "klaxon": "Factory klaxon",
+      "beep2": "Two-tone beep",
+      "triple": "Triple fast beep",
+      "pulse": "Low pulse",
+      "chime": "3-note chime",
+      "bell": "Bell",
+      "ping": "Short ping",
+      "fire": "Fire alarm bell",
+      "evac": "Evacuation tone (Temporal-3)",
+      "whoop": "Whoop siren",
+      "hilo": "Hi-lo alarm",
+      "priority": "High-priority alarm (IEC 60601)",
+      "message": "Incoming message (ding-ding)",
+      "bubble": "Message pop"
+    },
+    "sound_groups": {
+      "alarm": "Alarm signals",
+      "general": "General alerts",
+      "message": "Message sounds (for info)"
+    },
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Alarm notification settings saved",
+    "save_failed": "Save failed",
+    "save_forbidden": "You don't have permission to edit these settings",
+    "discard": "Discard changes",
+    "reset_defaults": "Defaults",
+    "unsaved": "Unsaved changes",
+    "all_saved": "Matches the saved settings",
+    "device_title": "This device",
+    "device_hint": "Per device (not saved to the database) — e.g. sound on for the 24/7 monitor, muted on office PCs",
+    "device_sound": "Alarm sound on this device",
+    "audio_locked": "On — the browser starts playing sound after the first click on the page",
+    "desktop_perm": "Windows notifications",
+    "desktop_allow": "Allow",
+    "desktop_state": {
+      "granted": "Allowed",
+      "denied": "Blocked — enable it in the browser's site settings",
+      "default": "Not allowed yet",
+      "unsupported": "Not supported by this browser"
+    },
+    "desktop_test_title": "Test notification",
+    "desktop_test_body": "This device will receive alarm notifications as configured"
   }
 }

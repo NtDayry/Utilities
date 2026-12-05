@@ -102,6 +102,9 @@ volatile bool rs485_io_ok = false;
 // reconnect, outputs are reset to a safe all-off state.
 volatile bool rs485_output_synced = false;
 volatile bool sensor_rs485_ok = false;
+// Level sensor answers but its value failed the plausibility check (see doModbusPoll)
+volatile bool level_sensor_fault = false;
+volatile uint8_t level_fault_reason = 0;   // LevelCheck code of the last rejected reading
 
 // Pressure Transmitter (Slave ID 6, Reg 0, 0-6.00 bar)
 volatile float shared_pressure_bar = 0.0f;
@@ -179,6 +182,7 @@ static uint32_t alertHighSince = 0;
 static bool alertOutputOn = false;
 static uint32_t flowLowSince = 0;   // valve open + flow below SetFlowRateAlert since
 static bool flowAlertOn = false;    // flow alarm active (part of alertOutputOn)
+static bool levelFaultAlarmOn = false; // level sensor offline/implausible for LEVEL_FAULT_ALARM_MS (part of alertOutputOn)
 static bool lastRs485Ok = false;
 
 static float configuredLevelMaxCm();
@@ -187,6 +191,7 @@ static void set_rs485_output(uint8_t coil, bool on);
 static void update_pump_status_outputs();
 static void update_auto_pumps_from_pressure(float levelCm = -1.0f);
 static bool update_automatic_outputs(float levelCm);
+static const char *level_check_str(uint8_t code);
 
 static Pcf85063 rtc;
 static lv_obj_t *rtcClockLabel = nullptr;
@@ -1008,6 +1013,9 @@ static void publish_mqtt_data() {
     JsonObject levelObj = doc["water_level"].to<JsonObject>();
     levelObj["level_cm"] = serialized(String(level_cm, 1));
     levelObj["level_pct"] = serialized(String(level_pct, 1));
+    levelObj["sensor_fault"] = level_sensor_fault;   // value held at last good reading while true
+    levelObj["fault_reason"] = level_check_str(level_fault_reason);
+    levelObj["fault_alarm"] = levelFaultAlarmOn;
     levelObj["tank_capacity_cm"] = serialized(String(tank_capacity_cm, 1));
 
     // 1b. Flow meter (ASW-1 ultrasonic, Slave 1)
@@ -2618,6 +2626,95 @@ const char *getModbusErrorStr(uint8_t errCode) {
 // -----------------------------------------------------------------------------
 static uint8_t lastLoggedErr = 0xFF;
 
+// -----------------------------------------------------------------------------
+// Water-level plausibility check
+// -----------------------------------------------------------------------------
+enum LevelCheck : uint8_t { LEVEL_OK = 0, LEVEL_BAD_ZERO = 1, LEVEL_BAD_RANGE = 2, LEVEL_BAD_JUMP = 3 };
+
+static const char *level_check_str(uint8_t code) {
+    switch (code) {
+    case LEVEL_BAD_ZERO: return "zero";
+    case LEVEL_BAD_RANGE: return "out_of_range";
+    case LEVEL_BAD_JUMP: return "jump";
+    default: return "ok";
+    }
+}
+
+// refCm/dtMs: compare against a reference reading taken dtMs ago (refCm < 0 = no reference)
+static uint8_t level_check(uint16_t raw, float refCm, uint32_t dtMs) {
+#if LEVEL_ZERO_IS_FAULT
+    if (raw == 0) return LEVEL_BAD_ZERO;
+#endif
+    const float cm = (float)raw / 10.0f;
+    if (cm > configuredLevelMaxCm() * 1.2f + 10.0f) return LEVEL_BAD_RANGE;
+    if (refCm >= 0.0f) {
+        const float allowed = LEVEL_NOISE_CM + LEVEL_MAX_RATE_CM_PER_S * (float)dtMs / 1000.0f;
+        if (fabsf(cm - refCm) > allowed) return LEVEL_BAD_JUMP;
+    }
+    return LEVEL_OK;
+}
+
+// Returns true when raw may be published as the tank level.
+static bool level_accept_reading(uint16_t raw) {
+    static float lastGoodCm = -1.0f;   // -1 = no accepted reading yet
+    static uint32_t lastGoodMs = 0;
+    static uint8_t badCount = 0;
+    static uint8_t recoverCount = 0;
+    static float prevCandidateCm = -1.0f;
+    static uint32_t prevCandidateMs = 0;
+    const uint32_t now = millis();
+    const float cm = (float)raw / 10.0f;
+    char buf[128];
+
+    if (!level_sensor_fault) {
+        const uint8_t rc = level_check(raw, lastGoodCm, now - lastGoodMs);
+        if (rc == LEVEL_OK) {
+            badCount = 0;
+            level_fault_reason = LEVEL_OK;
+            lastGoodCm = cm;
+            lastGoodMs = now;
+            return true;
+        }
+        level_fault_reason = rc;
+        snprintf(buf, sizeof(buf), "[LEVEL REJECT] %.1f cm (%s), last good %.1f cm\n", cm, level_check_str(rc), lastGoodCm);
+        Serial.print(buf);
+        if (++badCount >= LEVEL_FAULT_CONFIRM_COUNT) {
+            level_sensor_fault = true;
+            recoverCount = 0;
+            prevCandidateCm = -1.0f;
+            snprintf(buf, sizeof(buf), "[LEVEL FAULT] %s - valve closed (auto)\n", level_check_str(rc));
+            logMsg(buf);
+        }
+        return false;
+    }
+
+    // Fault: clear only after LEVEL_RECOVER_COUNT valid readings that agree with each other
+    const uint8_t rc = level_check(raw, prevCandidateCm, now - prevCandidateMs);
+    if (rc == LEVEL_OK) {
+        recoverCount++;
+    } else {
+        level_fault_reason = rc;
+        recoverCount = (rc == LEVEL_BAD_JUMP) ? 1 : 0;   // a valid value that jumped starts a new streak
+    }
+    if (recoverCount > 0) {
+        prevCandidateCm = cm;
+        prevCandidateMs = now;
+    } else {
+        prevCandidateCm = -1.0f;
+    }
+    if (recoverCount >= LEVEL_RECOVER_COUNT) {
+        level_sensor_fault = false;
+        level_fault_reason = LEVEL_OK;
+        badCount = 0;
+        lastGoodCm = cm;
+        lastGoodMs = now;
+        snprintf(buf, sizeof(buf), "[LEVEL OK] recovered at %.1f cm\n", cm);
+        logMsg(buf);
+        return true;
+    }
+    return false;
+}
+
 void doModbusPoll() {
     static uint8_t levelFailCount = 0;
     modbus.begin(MODBUS_SLAVE_ID, Serial1);
@@ -2648,9 +2745,12 @@ void doModbusPoll() {
         uint8_t canData[8] = {0};
         uint16_t v0 = modbus.getResponseBuffer(0);
         uint16_t v1 = (MODBUS_REG_COUNT > 1) ? modbus.getResponseBuffer(1) : 0;
-        shared_reg0 = v0;
-        shared_reg1 = v1;
-        reg_data_updated = true;
+        // Modbus OK does not mean the value is right: only publish plausible levels
+        if (level_accept_reading(v0)) {
+            shared_reg0 = v0;
+            shared_reg1 = v1;
+            reg_data_updated = true;
+        }
         canData[0] = MODBUS_SLAVE_ID;
         canData[1] = (uint8_t)((v0 >> 8) & 0xFF);
         canData[2] = (uint8_t)(v0 & 0xFF);
@@ -3455,8 +3555,8 @@ void commTask(void *param) {
             doModbusPoll();
             // Valve / alarm control runs here on Core 0 so it cannot be stalled
             // by blocking network calls in loop() (MQTT connect, DNS).
-            if (sensor_rs485_ok)
-                update_automatic_outputs((float)shared_reg0 / 10.0f);
+            // Called even when the sensor is offline/faulty so the valve fails safe (closed).
+            update_automatic_outputs((float)shared_reg0 / 10.0f);
             service_outputs_between();
         }
 #endif
@@ -3664,7 +3764,23 @@ static bool update_automatic_outputs(float levelCm) {
     // the ui_ManualAuto switch writes (save_mode_settings) instead of the widget.
     const bool autoMode = waterSettings.autoMode;
 
-    if (autoMode && !manualValveOverride) {
+    // Level is usable only when the sensor communicates AND passes the plausibility check
+    static uint32_t levelInvalidSince = 0;
+    const bool levelValid = sensor_rs485_ok && !level_sensor_fault;
+    if (levelValid) {
+        levelInvalidSince = 0;
+    } else if (levelInvalidSince == 0) {
+        levelInvalidSince = now;
+    }
+    levelFaultAlarmOn = !levelValid && now - levelInvalidSince >= LEVEL_FAULT_ALARM_MS;
+
+    if (autoMode && !manualValveOverride && !levelValid) {
+        // Fail safe: unknown level -> close the refill valve to prevent overflow
+        valveOn = false;
+        valveLowSince = 0;
+        valveHighSince = 0;
+        set_rs485_output(valve_io_pin, false);
+    } else if (autoMode && !manualValveOverride) {
         if (!valveOn && levelCm <= waterSettings.valveOnCm) {
             if (valveLowSince == 0)
                 valveLowSince = now;
@@ -3690,8 +3806,9 @@ static bool update_automatic_outputs(float levelCm) {
 
     update_auto_pumps_from_pressure(levelCm);
 
-    const bool lowCondition = levelCm <= waterSettings.alertMinCm;
-    const bool highCondition = levelCm >= waterSettings.alertMaxCm;
+    // Level alarms judge only valid readings; an invalid level raises levelFaultAlarmOn instead
+    const bool lowCondition = levelValid && levelCm <= waterSettings.alertMinCm;
+    const bool highCondition = levelValid && levelCm >= waterSettings.alertMaxCm;
     if (lowCondition) {
         if (alertLowSince == 0)
             alertLowSince = now;
@@ -3727,7 +3844,7 @@ static bool update_automatic_outputs(float levelCm) {
     }
     flowAlertOn = flowLowSince != 0 && now - flowLowSince >= requiredMs;
 
-    alertOutputOn = timedOut || flowAlertOn;
+    alertOutputOn = timedOut || flowAlertOn || levelFaultAlarmOn;
     set_rs485_output(alarm_io_pin, alertOutputOn);
 
     update_pump_status_outputs();

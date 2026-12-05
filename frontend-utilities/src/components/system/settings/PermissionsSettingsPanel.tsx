@@ -357,7 +357,6 @@ export default function PermissionsSettingsPanel() {
       return on ? normalizePermissions([...base, ...keys]) : base.filter((value) => !keys.includes(value));
     });
   };
-  const toggleKey = (key: string) => setKeys([key], !isOn(key));
 
   const handleSelectAll = () => setSelectedPermissions([...available]);
   const handleClear = () => setSelectedPermissions([]);
@@ -684,7 +683,7 @@ export default function PermissionsSettingsPanel() {
 
       {/* ===================== แถบบันทึก (ลอยด้านล่างเมื่อมีการเปลี่ยนแปลง) ===================== */}
       {isDirty && canManagePermissions && (
-        <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-3 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
+        <div className="sticky bottom-4 z-[5] flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-3 shadow-theme-lg dark:border-gray-700 dark:bg-gray-900">
           <span className="size-2 rounded-full bg-warning-500" />
           <span className="flex-1 text-sm text-gray-700 dark:text-gray-300">
             {L.unsaved} · <b className="capitalize">{selectedRole}</b> ({changeCount} {L.changes})

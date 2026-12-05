@@ -368,7 +368,7 @@ export default function WaterSystemSettings({ system, points, levelRaw, onClose 
                     {key === 'level' ? (
                       <>
                         <Field label={t('water_systems.level_unit')} className="w-24">
-                          <select className={smallCls} value={cfg.levelUnit} onChange={(e) => patch({ levelUnit: e.target.value as LevelUnit })}>
+                          <select className={`custom-scrollbar ${smallCls}`} value={cfg.levelUnit} onChange={(e) => patch({ levelUnit: e.target.value as LevelUnit })}>
                             {LEVEL_UNITS.map((u) => (
                               <option key={u} value={u}>
                                 {u === 'percent' ? '%' : u}
@@ -385,7 +385,7 @@ export default function WaterSystemSettings({ system, points, levelRaw, onClose 
                         </Field>
                         {cfg.tanks.length > 1 && (
                           <Field label={t('water_systems.sensor_tank')} className="w-full sm:w-48">
-                            <select className={smallCls} value={cfg.sensorTank} onChange={(e) => patch({ sensorTank: Number(e.target.value) })}>
+                            <select className={`custom-scrollbar ${smallCls}`} value={cfg.sensorTank} onChange={(e) => patch({ sensorTank: Number(e.target.value) })}>
                               {cfg.tanks.map((x, i) => (
                                 <option key={i} value={i}>
                                   {x.name || `${unitWord} ${i + 1}`}

@@ -343,7 +343,7 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
 
       {/* ---------- แถบบันทึก ---------- */}
       {editable && dirty && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 lg:left-auto lg:right-6 lg:bottom-6 lg:rounded-2xl lg:border lg:shadow-theme-lg">
+        <div className="fixed inset-x-0 bottom-0 z-[9] border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 lg:left-auto lg:right-6 lg:bottom-6 lg:rounded-2xl lg:border lg:shadow-theme-lg">
           <div className="flex items-center justify-end gap-3">
             <span className="mr-auto text-sm text-gray-600 dark:text-gray-300 lg:mr-4">
               {errors.size ? <span className="text-error-600 dark:text-error-400">{t('utility_alarms.settings.has_errors', { n: errors.size })}</span> : t('utility_alarms.settings.unsaved')}
@@ -504,7 +504,7 @@ function GroupCard({ group, sensors, shown, rules, live, errors, isOpen, canEdit
                               disabled={dis}
                               value={r.stateSeverity}
                               onChange={(e) => update(s.key, { stateSeverity: e.target.value as AlarmSeverity })}
-                              className="h-7 rounded-md border border-gray-300 bg-transparent px-1.5 text-xs disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900"
+                              className="custom-scrollbar h-7 rounded-md border border-gray-300 bg-transparent px-1.5 text-xs disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900"
                             >
                               {(['critical', 'warning', 'info'] as AlarmSeverity[]).map((v) => (
                                 <option key={v} value={v}>{t(`utility_alarms.severity.${v}`)}</option>
@@ -577,7 +577,7 @@ function AdvancedForm({ sensor: s, rule: r, canEdit, isEn, onChange, onClose }: 
         ) : (
           <label className={field}>
             {t('utility_alarms.settings.trigger_on')}
-            <select className={inputCls} disabled={!canEdit} value={r.triggerOn} onChange={(e) => onChange({ triggerOn: Number(e.target.value) as 0 | 1 })}>
+            <select className={`custom-scrollbar ${inputCls}`} disabled={!canEdit} value={r.triggerOn} onChange={(e) => onChange({ triggerOn: Number(e.target.value) as 0 | 1 })}>
               <option value={1}>1 (ON / TRUE)</option>
               <option value={0}>0 (OFF / FALSE)</option>
             </select>

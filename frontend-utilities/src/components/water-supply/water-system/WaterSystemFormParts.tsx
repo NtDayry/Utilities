@@ -131,7 +131,7 @@ export function PathPicker({
     );
   }
   return (
-    <select className={cls} value={value} disabled={disabled} onChange={(e) => (e.target.value === CUSTOM ? setCustom(true) : onChange(e.target.value))}>
+    <select className={`custom-scrollbar ${cls}`} value={value} disabled={disabled} onChange={(e) => (e.target.value === CUSTOM ? setCustom(true) : onChange(e.target.value))}>
       <option value="">{t('water_systems.path.pick')}</option>
       {value && !listed && <option value={value}>{`${value}  (${t('water_systems.path.not_in_data')})`}</option>}
       {options.map((p) => (

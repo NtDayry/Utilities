@@ -16,12 +16,14 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 ALLOWED_KEYS = {
     "factory-sensors",  # store/factorySensorSettings.ts — เซ็นเซอร์/alarm ที่แสดงบนแผนผังโรงงาน
     "pump-station-tank",  # lib/tankCalculations.ts — ขนาดบ่อประปาหลัก (ใช้คำนวณปริมาตร)
+    "alarm-display",  # lib/alarmDisplay.ts — การแจ้งเตือนบนหน้าจอแยกตามความรุนแรง (กระดิ่ง / ผัง 3D / เสียง / popup)
 }
 MAX_BYTES = 64 * 1024
 # สิทธิ์แก้ไขของแต่ละ key
 EDIT_PERMS = {
     "factory-sensors": "factory_layout:settings",
     "pump-station-tank": "water:settings",
+    "alarm-display": "alarm:display_settings",
 }
 # ส่วนของ 'factory-sensors' ที่แก้ได้เฉพาะ super admin (เพิ่ม/ลบรายการช่องรายละเอียดของแต่ละจุด)
 SUPER_ADMIN_PARTS = {"factory-sensors": ("extraFields", "removedFields")}

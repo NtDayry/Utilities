@@ -20,11 +20,20 @@ import {
   fieldsWithCustom,
   extraFieldId,
   hiddenOf,
+  mainValueName,
   type DetailField,
   type SensorGroup,
   type SensorInfo,
 } from '@/lib/factorySensors';
-import { BUILDINGS, N, type FactoryBuilding } from '@/lib/factoryBuildings';
+import { BUILDINGS, N, OBJECTS, ROOMS, type FactoryBuilding } from '@/lib/factoryBuildings';
+
+/** รายการในตาราง "อาคาร": อาคาร (แก้ขนาดได้) + ห้อง/แผนก + ระบบ/สิ่งปลูกสร้างอื่น (ป้อม รปภ. ฯลฯ) — id เดียวกับที่คลิกบนแผนผัง */
+type Place = { id: string; name: string; en: string; parent?: string; building?: FactoryBuilding };
+const PLACE_GROUPS: { key: 'group_buildings' | 'group_rooms' | 'group_objects'; items: Place[] }[] = [
+  { key: 'group_buildings', items: BUILDINGS.map((b) => ({ id: b.id, name: b.name, en: b.en, building: b })) },
+  { key: 'group_rooms', items: ROOMS.map((r) => ({ id: r.id, name: r.name, en: r.en, parent: r.parent })) },
+  { key: 'group_objects', items: OBJECTS.map((o) => ({ id: o.id, name: o.name, en: o.en, parent: o.parent })) },
+];
 import { TR_KVA_DEFAULT } from '@/lib/electricalPoints';
 import { BuildingEditDialog, EditButton, FieldAddDialog, SensorEditDialog } from './FactoryLayoutSettingsDialogs';
 import HoverMarquee from '@/components/common/HoverMarquee';
@@ -108,7 +117,7 @@ function LinkSelect({
       onMouseLeave={() => setHover(false)}
       title={display}
     >
-      <div className="pointer-events-none flex h-full items-center gap-1 pl-2 pr-6 text-xs">
+      <div className="pointer-events-none flex h-full items-center gap-1 pl-2 pr-8 text-xs">
         <HoverMarquee
           active={hover && !disabled}
           className={missing ? 'text-red-500' : custom ? 'font-semibold text-sky-700 dark:text-sky-300' : 'text-gray-600 dark:text-gray-300'}
@@ -117,7 +126,7 @@ function LinkSelect({
         </HoverMarquee>
       </div>
       <svg
-        className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
+        className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
@@ -129,7 +138,7 @@ function LinkSelect({
         disabled={disabled}
         aria-label={labels.aria}
         onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        className="custom-scrollbar absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
       >
         <option value={LINK_DEFAULT}>{labels.def}</option>
         <option value={LINK_NONE}>{labels.none}</option>
@@ -167,6 +176,8 @@ export default function FactoryLayoutSettingsPage() {
     setNames,
     trKva,
     setTrKva,
+    mainField,
+    setMainField,
     buildings,
     setBuilding,
     setAlarms,
@@ -201,9 +212,9 @@ export default function FactoryLayoutSettingsPage() {
   };
   const { synced, loadError, saving, savedAt } = useSharedSettingsStatus();
   const [renaming, setRenaming] = useState<SensorInfo | null>(null);
-  const [editingBuilding, setEditingBuilding] = useState<FactoryBuilding | null>(null);
-  const buildingName = (b: FactoryBuilding) => locNameOf(buildings[b.id]?.name, i18n.language) ?? (i18n.language?.startsWith('th') ? b.name : b.en);
-  const buildingDetail = (b: FactoryBuilding) => locNameOf(buildings[b.id]?.detail, i18n.language);
+  const [editingBuilding, setEditingBuilding] = useState<Place | null>(null);
+  const buildingName = (b: { id: string; name: string; en: string }) => locNameOf(buildings[b.id]?.name, i18n.language) ?? (i18n.language?.startsWith('th') ? b.name : b.en);
+  const buildingDetail = (b: { id: string }) => locNameOf(buildings[b.id]?.detail, i18n.language);
   const kvaOf = (k: SensorInfo['key']) => trKva[k] ?? TR_KVA_DEFAULT[k];
   // ออกจากหน้า → บันทึกที่ค้างอยู่ลงฐานข้อมูลทันที
   useEffect(() => () => flushSharedSettings(), []);
@@ -453,7 +464,7 @@ export default function FactoryLayoutSettingsPage() {
 
                 {/* Table */}
                 <div className="max-w-full overflow-x-auto custom-scrollbar">
-                  <Table className="min-w-[1180px]">
+                  <Table className="min-w-[1280px]">
                     <TableHeader className="border-b border-gray-100 dark:border-gray-700">
                       <TableRow>
                         {HEADERS.map((h, i) => (
@@ -511,11 +522,46 @@ export default function FactoryLayoutSettingsPage() {
                               </div>
                             </TableCell>
 
-                            {/* หน่วยค่าหลัก */}
-                            <TableCell className="px-4 py-2 align-top text-center w-[110px]">
-                              <span className="text-xs font-mono px-2 py-1 rounded bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/20 inline-block min-w-[60px]">
-                                {s.unit}
-                              </span>
+                            {/* ค่าหลัก: ค่าตั้งต้น หรือเลือกจากช่องรายละเอียดของจุดนี้ (หน่วยตามช่องที่เลือก) */}
+                            <TableCell className="px-4 py-2 align-top text-center w-[210px]">
+                              {(() => {
+                                const opts = fields.filter((fd) => fd.id !== 'size'); // ขนาดหม้อแปลงเป็นข้อความ ไม่ใช่ค่าวัด
+                                const cur = mainField[s.key];
+                                const sel = cur ? opts.find((fd) => fd.id === cur) : undefined;
+                                const unit = sel ? sel.u : s.unit;
+                                return (
+                                  <div className="flex flex-col items-center gap-1">
+                                    <select
+                                      value={sel ? sel.id : ''}
+                                      disabled={!on}
+                                      onChange={(e) => setMainField(s.key, e.target.value ? (e.target.value as DetailField['id']) : undefined)}
+                                      aria-label={t('factory_layout3d.settings_page.main_value')}
+                                      title={t('factory_layout3d.settings_page.main_value_hint')}
+                                      className="custom-scrollbar h-8 w-full max-w-[190px] truncate rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                    >
+                                      <option value="">
+                                        {nameOf(mainValueName(s.key))}
+                                        {s.unit ? ` (${s.unit})` : ''}
+                                      </option>
+                                      {opts.map((fd) => (
+                                        <option key={fd.id} value={fd.id}>
+                                          {fieldName(s, fd)}
+                                          {fd.u ? ` (${fd.u})` : ''}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <span
+                                      className={`text-xs font-mono px-2 py-0.5 rounded font-semibold border inline-block min-w-[60px] ${
+                                        sel
+                                          ? 'bg-sky-500/10 text-sky-700 border-sky-500/20 dark:bg-sky-500/20 dark:text-sky-300'
+                                          : 'bg-amber-500/10 text-amber-700 border-amber-500/20 dark:bg-amber-500/20 dark:text-amber-300'
+                                      }`}
+                                    >
+                                      {unit || '-'}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </TableCell>
 
                             {/* แสดงไอคอนบนแผนผัง */}
@@ -696,9 +742,16 @@ export default function FactoryLayoutSettingsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
-                  {BUILDINGS.map((b) => {
+                  {PLACE_GROUPS.flatMap((g) => [
+                    <TableRow key={`g-${g.key}`} className="bg-gray-50/70 dark:bg-gray-900/40">
+                      <TableCell colSpan={3} className="px-4 py-2 text-start text-xs font-semibold text-gray-500 dark:text-gray-400">
+                        {t(`factory_layout3d.${g.key}`)} <span className="font-normal text-gray-400">({g.items.length})</span>
+                      </TableCell>
+                    </TableRow>,
+                    ...g.items.map((b) => {
                     const custom = buildings[b.id];
                     const detail = buildingDetail(b);
+                    const parent = b.parent ? BUILDINGS.find((x) => x.id === b.parent) : undefined;
                     return (
                       <TableRow key={b.id} className="hover:bg-primary/5 dark:hover:bg-gray-800/60 transition-colors">
                         <TableCell className="px-4 py-2.5 align-top text-start w-[300px]">
@@ -713,12 +766,15 @@ export default function FactoryLayoutSettingsPage() {
                               )}
                               <br />
                               <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">{b.id}</span>
+                              {parent && <span className="ml-2 text-[11px] text-gray-400 dark:text-gray-500">· {buildingName(parent)}</span>}
                             </div>
                           </div>
                         </TableCell>
                         <TableCell className="px-4 py-2.5 align-top text-start w-[250px]">
-                          {(() => {
-                            const d = buildingDims(b, custom);
+                          {!b.building ? (
+                            <span className="text-xs text-gray-400 font-mono">-</span>
+                          ) : (() => {
+                            const d = buildingDims(b.building, custom);
                             return (
                               <>
                                 <span
@@ -744,7 +800,8 @@ export default function FactoryLayoutSettingsPage() {
                         </TableCell>
                       </TableRow>
                     );
-                  })}
+                    }),
+                  ])}
                 </TableBody>
               </Table>
             </div>
@@ -787,7 +844,8 @@ export default function FactoryLayoutSettingsPage() {
       {editingBuilding && (
         <BuildingEditDialog
           key={editingBuilding.id}
-          building={editingBuilding}
+          place={editingBuilding}
+          building={editingBuilding.building}
           text={buildings[editingBuilding.id] ?? {}}
           onSave={(txt) => setBuilding(editingBuilding.id, txt)}
           onClose={() => setEditingBuilding(null)}

@@ -30,11 +30,25 @@ export function Badge({
   label,
   on,
   tone = 'green',
+  unknown = false,
 }: {
   label: string;
   on: boolean;
   tone?: 'green' | 'red';
+  /** ไม่ทราบสถานะ (ขาดการเชื่อมต่อกับตัวควบคุม) → แสดง "–" จุดเทา */
+  unknown?: boolean;
 }) {
+  if (unknown) {
+    return (
+      <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-white/[0.03] border border-gray-100 dark:border-gray-800">
+        <span className="font-medium text-gray-700 dark:text-gray-200">{label}</span>
+        <span className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-gray-400">–</span>
+          <span className="h-3 w-3 rounded-full bg-gray-300 dark:bg-gray-600" />
+        </span>
+      </div>
+    );
+  }
   const onCls = tone === 'red' ? 'bg-error-500 animate-pulse' : 'bg-success-500';
   return (
     <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-white/[0.03] border border-gray-100 dark:border-gray-800">

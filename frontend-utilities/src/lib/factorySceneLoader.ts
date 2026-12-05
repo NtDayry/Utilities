@@ -39,7 +39,7 @@ export function preloadFactoryScene(): () => void {
 /** isNew = true เมื่อสร้างฉากใหม่ (ใช้ค่าเริ่มต้นจาก opts) ; false = ใช้ฉากเดิม (ผู้เรียกต้องส่งสถานะปัจจุบันเข้าไปเอง) */
 export async function acquireFactoryScene(host: HTMLElement, opts: FactorySceneOptions): Promise<{ scene: FactorySceneApi; isNew: boolean }> {
   if (scene) {
-    scene.attach(host, { onSelect: opts.onSelect, onAutoRotateChange: opts.onAutoRotateChange });
+    scene.attach(host, { onSelect: opts.onSelect, onAutoRotateChange: opts.onAutoRotateChange, onUserCamera: opts.onUserCamera });
     currentHost = host;
     return { scene, isNew: false };
   }
@@ -60,7 +60,7 @@ export async function acquireFactoryScene(host: HTMLElement, opts: FactorySceneO
   // กำลังสร้างอยู่ (เช่น StrictMode mount ซ้ำ / กลับมาหน้าเดิมก่อนสร้างเสร็จ) → รอแล้วย้ายมาที่ host นี้
   const s = await sceneP;
   currentHost = host;
-  s.attach(host, { onSelect: opts.onSelect, onAutoRotateChange: opts.onAutoRotateChange });
+  s.attach(host, { onSelect: opts.onSelect, onAutoRotateChange: opts.onAutoRotateChange, onUserCamera: opts.onUserCamera });
   await s.ready;
   return { scene: s, isNew: false };
 }

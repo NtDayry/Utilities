@@ -14,6 +14,8 @@ export interface AlertEvent {
   acknowledged: boolean;
   acknowledged_by: number | null;
   acknowledged_at: string | null;
+  /** "แจ้งเตือนบนเว็บ" ของกฎ ณ ตอนเกิด (false = ไม่แสดงที่กระดิ่ง / ผัง 3D) — backend รุ่นเก่าไม่มีช่องนี้ */
+  notify_web?: boolean;
   created_at: string;
 }
 

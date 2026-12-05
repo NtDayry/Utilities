@@ -20,6 +20,31 @@ class Base(DeclarativeBase):
     pass
 
 
+async def wait_for_db(timeout: float = 300.0, interval: float = 3.0) -> bool:
+    """รอจน PostgreSQL รับ connection ได้ (เช่นช่วง recovery หลังเปิดเครื่อง) — คืน False ถ้าเกิน timeout"""
+    import asyncio
+    import time
+
+    deadline = time.monotonic() + timeout
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            if attempt > 1:
+                logger.info("database ready after %d attempt(s)", attempt)
+            return True
+        except Exception as exc:
+            reason = str(getattr(exc, "orig", exc)).splitlines()[0]
+            if time.monotonic() >= deadline:
+                logger.error("database still unavailable after %.0fs: %s", timeout, reason)
+                return False
+            if attempt == 1 or attempt % 10 == 0:
+                logger.warning("waiting for database (attempt %d): %s", attempt, reason)
+            await asyncio.sleep(interval)
+
+
 async def init_db() -> None:
     """สร้างตาราง database อัตโนมัติจาก SQLAlchemy models
 
@@ -69,6 +94,8 @@ async def init_db() -> None:
         # === Schema column migrations for existing tables ===
         await _step(conn, "alert_rules.save_alarm",
                     "ALTER TABLE purified_water.alert_rules ADD COLUMN IF NOT EXISTS save_alarm BOOLEAN DEFAULT TRUE")
+        await _step(conn, "alert_events.notify_web",
+                    "ALTER TABLE purified_water.alert_events ADD COLUMN IF NOT EXISTS notify_web BOOLEAN NOT NULL DEFAULT TRUE")
         await _step(conn, "support_team.sort_order",
                     "ALTER TABLE core.support_team ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0")
 

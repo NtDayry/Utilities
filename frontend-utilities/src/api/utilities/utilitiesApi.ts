@@ -161,6 +161,7 @@ export const getUtilityAlarmEvents = (params: {
   system?: UtilitySystem;
   group_id?: string;
   active?: boolean;
+  acknowledged?: boolean;
   start?: string;
   end?: string;
   limit?: number;
@@ -171,7 +172,7 @@ export const ackUtilityAlarmEvents = (ids: string[]): Promise<{ updated: number;
   api.post(`${U}/alarms/events/ack`, { ids }).then((r) => r.data);
 
 // ---------------- การตั้งค่าส่วนกลาง ----------------
-export type SharedSettingKey = 'factory-sensors' | 'pump-station-tank';
+export type SharedSettingKey = 'factory-sensors' | 'pump-station-tank' | 'alarm-display';
 // ไม่พาไปหน้า login เมื่อ 401 (เรียกตอนเปิดแอปพร้อมกับการ refresh session — ล้มได้โดยไม่รบกวนผู้ใช้)
 export const getSharedSettings = (): Promise<Partial<Record<SharedSettingKey, unknown>>> =>
   api.get(`${U}/settings`, { _skipAuthRedirect: true }).then((r) => r.data);

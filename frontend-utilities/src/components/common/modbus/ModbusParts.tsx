@@ -140,7 +140,7 @@ export function RegFields({
     <>
       <NumInput className={num} value={r.unit} min={0} disabled={disabled} title={t('points.modbus.unit')} aria-label={t('points.modbus.unit')} onChange={(n) => patch({ unit: Number.isFinite(n) ? Math.max(0, Math.min(255, Math.round(n))) : 0 })} />
       <NumInput className={num} value={r.addr} min={0} disabled={disabled} placeholder={t('points.modbus.addr')} title={t('points.modbus.addr')} aria-label={t('points.modbus.addr')} onChange={(n) => patch({ addr: Number.isFinite(n) ? Math.max(0, Math.min(65535, Math.round(n))) : NaN })} />
-      <select className={sel} value={kind} disabled={disabled} title={t(`points.modbus.kind_desc.${kind}`)} aria-label={t('points.modbus.type')} onChange={(e) => patch({ type: joinRegType(e.target.value as RegKind, opt) })}>
+      <select className={`custom-scrollbar ${sel}`} value={kind} disabled={disabled} title={t(`points.modbus.kind_desc.${kind}`)} aria-label={t('points.modbus.type')} onChange={(e) => patch({ type: joinRegType(e.target.value as RegKind, opt) })}>
         {KIND_GROUPS.filter((g) => allowRaw || g.key !== 'graw' || kind === 'r2').map((g) => (
           <optgroup key={g.key} label={t(`points.modbus.${g.key}`)}>
             {g.kinds.map((k) => (
@@ -151,10 +151,10 @@ export function RegFields({
           </optgroup>
         ))}
       </select>
-      <select className={sel} value={opt} disabled={disabled || opts.length === 0} title={t(kind === 'bN' ? 'points.modbus.bit_no' : 'points.modbus.order_hint')} aria-label={t('points.modbus.order')} onChange={(e) => patch({ type: joinRegType(kind, e.target.value) })}>
+      <select className={`custom-scrollbar ${sel}`} value={opt} disabled={disabled || opts.length === 0} title={t(kind === 'bN' ? 'points.modbus.bit_no' : 'points.modbus.order_hint')} aria-label={t('points.modbus.order')} onChange={(e) => patch({ type: joinRegType(kind, e.target.value) })}>
         {opts.length === 0 ? <option value="">—</option> : opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
-      <select className={sel} value={r.fn} disabled={disabled} title={t(`points.modbus.fn_desc.${r.fn}`)} aria-label={t('points.modbus.fn')} onChange={(e) => patch({ fn: Number(e.target.value) as ModbusFn })}>
+      <select className={`custom-scrollbar ${sel}`} value={r.fn} disabled={disabled} title={t(`points.modbus.fn_desc.${r.fn}`)} aria-label={t('points.modbus.fn')} onChange={(e) => patch({ fn: Number(e.target.value) as ModbusFn })}>
         {fnsOf(r.type).map((f) => (
           <option key={f} value={f} title={t(`points.modbus.fn_desc.${f}`)}>
             {FN_LABEL[f]}

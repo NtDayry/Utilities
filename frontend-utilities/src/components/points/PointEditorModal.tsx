@@ -775,7 +775,7 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
                             <input className={inputSm} value={f.nameEn ?? ''} onChange={(e) => setField(i, { nameEn: e.target.value })} placeholder="Dissolved O₂ (DO)" />
                           </Labeled>
                           <Labeled label={t('points.col.kind')}>
-                            <select className={inputSm} value={f.kind} onChange={(e) => setField(i, { kind: e.target.value as PointField['kind'] })}>
+                            <select className={`custom-scrollbar ${inputSm}`} value={f.kind} onChange={(e) => setField(i, { kind: e.target.value as PointField['kind'] })}>
                               {FIELD_KINDS.map((k) => (
                                 <option key={k} value={k}>
                                   {t(`points.kind.${k}`)}

@@ -2,8 +2,11 @@ import { useTranslation } from 'react-i18next';
 import { Cpu, Network } from 'lucide-react';
 import type { TankData } from '@/types/waterSupply.types';
 
-/** สถานะการสื่อสารของอุปกรณ์ภาคสนาม (เดิมมีพารามิเตอร์ PID/อินเวอร์เตอร์ด้วย — นำออกแล้ว) */
-export default function ControlParamsPanel({ data }: { data: TankData }) {
+/**
+ * สถานะการสื่อสารของอุปกรณ์ภาคสนาม (เดิมมีพารามิเตอร์ PID/อินเวอร์เตอร์ด้วย — นำออกแล้ว)
+ * offline = ไม่ได้รับข้อมูลใหม่จากตัวควบคุม → สถานะทุกตัวเป็น "ไม่ทราบสถานะ" (ไม่แสดงสถานะเก่าว่าปกติ)
+ */
+export default function ControlParamsPanel({ data, offline = false }: { data: TankData; offline?: boolean }) {
   const { t } = useTranslation();
   const s = data.system;
   const comms: { key: string; ok: boolean }[] = [
@@ -27,12 +30,14 @@ export default function ControlParamsPanel({ data }: { data: TankData }) {
           </h3>
           <span
             className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-              okCount === comms.length
+              offline
+                ? 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+                : okCount === comms.length
                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
                 : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
             }`}
           >
-            {okCount}/{comms.length}
+            {offline ? '–' : okCount}/{comms.length}
           </span>
         </div>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -42,10 +47,17 @@ export default function ControlParamsPanel({ data }: { data: TankData }) {
                 <Cpu className="h-3.5 w-3.5 text-gray-400" />
                 {t(`water_supply.scene3d.comm_${x.key}`)}
               </span>
-              <span className={`inline-flex items-center gap-1.5 font-bold ${x.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-error-600 dark:text-error-400'}`}>
-                <span className={`h-2 w-2 rounded-full ${x.ok ? 'bg-emerald-500' : 'bg-error-500'}`} />
-                {x.ok ? t('water_supply.sensor_normal') : t('water_supply.sensor_lost')}
-              </span>
+              {offline ? (
+                <span className="inline-flex items-center gap-1.5 font-bold text-gray-400 dark:text-gray-500">
+                  <span className="h-2 w-2 rounded-full bg-gray-400 dark:bg-gray-500" />
+                  {t('water_supply.status_unknown')}
+                </span>
+              ) : (
+                <span className={`inline-flex items-center gap-1.5 font-bold ${x.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-error-600 dark:text-error-400'}`}>
+                  <span className={`h-2 w-2 rounded-full ${x.ok ? 'bg-emerald-500' : 'bg-error-500'}`} />
+                  {x.ok ? t('water_supply.sensor_normal') : t('water_supply.sensor_lost')}
+                </span>
+              )}
             </li>
           ))}
         </ul>

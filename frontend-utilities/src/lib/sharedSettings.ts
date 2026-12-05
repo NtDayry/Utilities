@@ -14,6 +14,7 @@ import { canNow } from '@/hooks/usePermission';
 import { applyTankConfig, hasLocalTankConfig, loadTankConfig, parseTankConfig } from '@/lib/tankCalculations';
 import { useAuthStore } from '@/store/auth';
 import { applyTransformerSizes } from '@/lib/electricalPoints';
+import { applyAlarmDisplay } from '@/lib/alarmDisplay';
 
 interface SharedSettingsStatus {
   /** บันทึกการตั้งค่าแผนผังโรงงานขึ้น backend ไม่สำเร็จ (null = ปกติ) */
@@ -70,6 +71,9 @@ export async function syncSharedSettings(): Promise<void> {
   else if (canTank() && hasLocalTankConfig()) {
     await putSharedSetting('pump-station-tank', loadTankConfig()).catch((e) => console.warn('[shared-settings] migrate pump-station-tank failed:', e));
   }
+  // ---- การแจ้งเตือนบนหน้าจอแยกความรุนแรง (กระดิ่ง / เสียง / ผัง 3D) ----
+  const alarmDisplay = remote['alarm-display'];
+  if (alarmDisplay && typeof alarmDisplay === 'object') applyAlarmDisplay(alarmDisplay);
   useSharedSettingsStatus.setState({ synced: true, loadError: false });
 }
 

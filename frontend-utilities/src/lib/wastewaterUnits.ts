@@ -4,13 +4,13 @@
  * ⚠️ ค่าทั้งหมดเป็นข้อมูลจำลองแบบ deterministic (เวลาเดิม = ค่าเดิมทุกหน้า) จนกว่าจะติดตั้ง/เชื่อมเซนเซอร์จริง
  *
  * ความสัมพันธ์ของค่า (ตรวจไขว้กันได้):
- *   ปริมาตรบ่อ EQ = ปริมาตรตั้งต้น + ∫(น้ำเสียเข้า − น้ำที่สูบออก) → ระดับ %
+ *   ปริมาตรบ่อ Final Sump = ปริมาตรตั้งต้น + ∫(น้ำเสียเข้า − น้ำที่สูบออก) → ระดับ %
  *   น้ำเสียเข้า/น้ำที่ระบาย สะสม = อินทิเกรตเชิงวิเคราะห์ของอัตราการไหล (มิเตอร์เพิ่มขึ้นตลอด)
  */
 import { locEn, locTh } from '@/lib/locText';
 import { URL } from '@/api';
 
-export type WwUnitKey = 'eq' | 'eqpump' | 'aer' | 'anae' | 'sand' | 'pool' | 'panel';
+export type WwUnitKey = 'final' | 'eqpump' | 'sbr' | 'eq' | 'sand' | 'pool' | 'panel';
 
 /**
  * มาตรฐานควบคุมการระบายน้ำทิ้งจากโรงงาน (ประกาศกระทรวงอุตสาหกรรม พ.ศ. 2560) — ค่าอ้างอิงทั่วไป
@@ -68,7 +68,6 @@ const backwashOn = (ms: number) => {
   const h = hourOfDay(ms);
   return h >= 6 && h < 6 + 20 / 60; // ล้างย้อนทุกวัน 06:00–06:20
 };
-const sludgeLevel = (ms: number) => ((hrs(ms) / 24) % 21) / 21 * 85 + 5; // สะสม 21 วัน แล้วสูบตะกอนออก
 
 /** มิเตอร์สะสม (m³) สำหรับรายงาน: อ้างอิงเลขเริ่มต้นสมมติ */
 export const inflowMeterAt = (ms: number) => 8_500 + cumIn(ms) - cumIn(Date.UTC(2025, 0, 1));
@@ -107,11 +106,10 @@ export interface WwUnit {
 
 export const WW_UNITS: WwUnit[] = [
   {
-    key: 'eq', objectId: 'o_wt_eq', stage: 1, th: locTh('data.wastewater_units.ww_units.eq.name'), en: locEn('data.wastewater_units.ww_units.eq.name'), shortTh: locTh('data.wastewater_units.ww_units.eq.short'), shortEn: locEn('data.wastewater_units.ww_units.eq.short'),
+    key: 'final', objectId: 'o_wt_final', stage: 1, th: locTh('data.wastewater_units.ww_units.final.name'), en: locEn('data.wastewater_units.ww_units.final.name'), shortTh: locTh('data.wastewater_units.ww_units.final.short'), shortEn: locEn('data.wastewater_units.ww_units.final.short'),
     params: [
-      { id: 'level', th: locTh('data.wastewater_units.ww_units.eq.level.name'), en: locEn('data.wastewater_units.ww_units.eq.level.name'), unit: '%', dp: 1, fn: eqLevel, normal: { min: 20, max: 85 }, limit: { max: 95 }, chart: true },
-      { id: 'inflow', th: locTh('data.wastewater_units.ww_units.eq.inflow.name'), en: locEn('data.wastewater_units.ww_units.eq.inflow.name'), unit: 'm³/h', dp: 2, fn: qIn, chart: true },
-      { id: 'ph', th: locTh('data.wastewater_units.ww_units.eq.ph.name'), en: locEn('data.wastewater_units.ww_units.eq.ph.name'), unit: '', dp: 2, fn: (ms) => 7.1 + 0.5 * wob(ms, 3), normal: { min: 6, max: 9 }, chart: true },
+      { id: 'level', th: locTh('data.wastewater_units.ww_units.final.level.name'), en: locEn('data.wastewater_units.ww_units.final.level.name'), unit: '%', dp: 1, fn: eqLevel, normal: { min: 20, max: 85 }, limit: { max: 95 }, chart: true },
+      { id: 'ph', th: locTh('data.wastewater_units.ww_units.final.ph.name'), en: locEn('data.wastewater_units.ww_units.final.ph.name'), unit: '', dp: 2, fn: (ms) => 7.1 + 0.5 * wob(ms, 3), normal: { min: 6, max: 9 }, chart: true },
     ],
   },
   {
@@ -124,21 +122,21 @@ export const WW_UNITS: WwUnit[] = [
     ],
   },
   {
-    key: 'aer', objectId: 'o_wt_aer', stage: 3, th: locTh('data.wastewater_units.ww_units.aer.name'), en: locEn('data.wastewater_units.ww_units.aer.name'), shortTh: locTh('data.wastewater_units.ww_units.aer.short'), shortEn: locEn('data.wastewater_units.ww_units.aer.short'),
+    key: 'sbr', objectId: 'o_wt_sbr', stage: 3, th: locTh('data.wastewater_units.ww_units.sbr.name'), en: locEn('data.wastewater_units.ww_units.sbr.name'), shortTh: locTh('data.wastewater_units.ww_units.sbr.short'), shortEn: locEn('data.wastewater_units.ww_units.sbr.short'),
     params: [
-      { id: 'do', th: locTh('data.wastewater_units.ww_units.aer.do.name'), en: locEn('data.wastewater_units.ww_units.aer.do.name'), unit: 'mg/L', dp: 2, fn: (ms) => 2.7 - 0.25 * (qIn(ms) - 1.8) + 0.35 * wob(ms, 7), normal: { min: 2, max: 4 }, limit: { min: 1 }, chart: true },
-      { id: 'mlss', th: locTh('data.wastewater_units.ww_units.aer.mlss.name'), en: locEn('data.wastewater_units.ww_units.aer.mlss.name'), unit: 'mg/L', dp: 0, fn: (ms) => 3000 + 250 * wob(ms, 9), normal: { min: 2500, max: 3500 }, chart: true },
-      { id: 'ph', th: locTh('data.wastewater_units.ww_units.aer.ph.name'), en: locEn('data.wastewater_units.ww_units.aer.ph.name'), unit: '', dp: 2, fn: (ms) => 7.3 + 0.25 * wob(ms, 11), normal: { min: 6.5, max: 8.5 }, chart: true },
-      { id: 'temp', th: locTh('data.wastewater_units.ww_units.aer.temp.name'), en: locEn('data.wastewater_units.ww_units.aer.temp.name'), unit: '°C', dp: 1, fn: (ms) => 30.5 + 1.5 * Math.sin((TAU * (hourOfDay(ms) - 9)) / 24) + 0.3 * wob(ms, 13), normal: { max: 38 }, chart: true },
-      { id: 'blower', th: locTh('data.wastewater_units.ww_units.aer.blower.name'), en: locEn('data.wastewater_units.ww_units.aer.blower.name'), unit: '', dp: 0, kind: 'onoff', fn: () => 1 },
+      { id: 'do', th: locTh('data.wastewater_units.ww_units.sbr.do.name'), en: locEn('data.wastewater_units.ww_units.sbr.do.name'), unit: 'mg/L', dp: 2, fn: (ms) => 2.7 - 0.25 * (qIn(ms) - 1.8) + 0.35 * wob(ms, 7), normal: { min: 2, max: 4 }, limit: { min: 1 }, chart: true },
+      { id: 'mlss', th: locTh('data.wastewater_units.ww_units.sbr.mlss.name'), en: locEn('data.wastewater_units.ww_units.sbr.mlss.name'), unit: 'mg/L', dp: 0, fn: (ms) => 3000 + 250 * wob(ms, 9), normal: { min: 2500, max: 3500 }, chart: true },
+      { id: 'ph', th: locTh('data.wastewater_units.ww_units.sbr.ph.name'), en: locEn('data.wastewater_units.ww_units.sbr.ph.name'), unit: '', dp: 2, fn: (ms) => 7.3 + 0.25 * wob(ms, 11), normal: { min: 6.5, max: 8.5 }, chart: true },
+      { id: 'temp', th: locTh('data.wastewater_units.ww_units.sbr.temp.name'), en: locEn('data.wastewater_units.ww_units.sbr.temp.name'), unit: '°C', dp: 1, fn: (ms) => 30.5 + 1.5 * Math.sin((TAU * (hourOfDay(ms) - 9)) / 24) + 0.3 * wob(ms, 13), normal: { max: 38 }, chart: true },
+      { id: 'blower', th: locTh('data.wastewater_units.ww_units.sbr.blower.name'), en: locEn('data.wastewater_units.ww_units.sbr.blower.name'), unit: '', dp: 0, kind: 'onoff', fn: () => 1 },
     ],
   },
   {
-    key: 'anae', objectId: 'o_wt_anae', stage: 4, th: locTh('data.wastewater_units.ww_units.anae.name'), en: locEn('data.wastewater_units.ww_units.anae.name'), shortTh: locTh('data.wastewater_units.ww_units.anae.short'), shortEn: locEn('data.wastewater_units.ww_units.anae.short'),
+    key: 'eq', objectId: 'o_wt_eq', stage: 4, th: locTh('data.wastewater_units.ww_units.eq.name'), en: locEn('data.wastewater_units.ww_units.eq.name'), shortTh: locTh('data.wastewater_units.ww_units.eq.short'), shortEn: locEn('data.wastewater_units.ww_units.eq.short'),
     params: [
-      { id: 'sludge', th: locTh('data.wastewater_units.ww_units.anae.sludge.name'), en: locEn('data.wastewater_units.ww_units.anae.sludge.name'), unit: '%', dp: 1, fn: sludgeLevel, normal: { max: 75 }, limit: { max: 90 }, chart: true },
-      { id: 'h2s', th: locTh('data.wastewater_units.ww_units.anae.h2s.name'), en: locEn('data.wastewater_units.ww_units.anae.h2s.name'), unit: 'ppm', dp: 2, fn: (ms) => Math.max(0, 1.6 + 1.0 * wob(ms, 17)), normal: { max: 5 }, limit: { max: 10 }, chart: true },
-      { id: 'ph', th: locTh('data.wastewater_units.ww_units.anae.ph.name'), en: locEn('data.wastewater_units.ww_units.anae.ph.name'), unit: '', dp: 2, fn: (ms) => 7.0 + 0.2 * wob(ms, 19), normal: { min: 6.5, max: 7.5 }, chart: true },
+      { id: 'level', th: locTh('data.wastewater_units.ww_units.eq.level.name'), en: locEn('data.wastewater_units.ww_units.eq.level.name'), unit: '%', dp: 1, fn: eqLevel, normal: { min: 20, max: 85 }, limit: { max: 95 }, chart: true },
+      { id: 'inflow', th: locTh('data.wastewater_units.ww_units.eq.inflow.name'), en: locEn('data.wastewater_units.ww_units.eq.inflow.name'), unit: 'm³/h', dp: 2, fn: qIn, chart: true },
+      { id: 'ph', th: locTh('data.wastewater_units.ww_units.eq.ph.name'), en: locEn('data.wastewater_units.ww_units.eq.ph.name'), unit: '', dp: 2, fn: (ms) => 7.1 + 0.5 * wob(ms, 3), normal: { min: 6, max: 9 }, chart: true },
     ],
   },
   {

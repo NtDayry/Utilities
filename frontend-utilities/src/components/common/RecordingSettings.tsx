@@ -77,7 +77,7 @@ function SecSelect({
       <span className="mb-1.5 block text-xs font-semibold text-gray-600 dark:text-gray-300">{label}</span>
       <div className="flex gap-2">
         <select
-          className={field}
+          className={`custom-scrollbar ${field}`}
           value={mode}
           onChange={(e) => {
             const v = e.target.value;

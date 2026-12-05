@@ -164,8 +164,9 @@ export default function WaterSupplyDashboard() {
         : c.alarm_on || c.pump1_overload || c.pump2_overload
         ? 'alarm'
         : levelStatus(pct, site);
-      const pumpTone = (on: boolean, ol?: boolean): Tone => (ol ? 'error' : on ? 'run' : 'idle');
-      const pumpText = (on: boolean, ol?: boolean) => (ol ? 'OL' : on ? 'RUN' : 'STOP');
+      // ขาดการเชื่อมต่อ (stale) → สถานะปั๊ม/วาล์ว/อัตราการไหลไม่ทราบ แสดง "—" แทนค่าเก่า
+      const pumpTone = (on: boolean, ol?: boolean): Tone => (stale ? 'idle' : ol ? 'error' : on ? 'run' : 'idle');
+      const pumpText = (on: boolean, ol?: boolean) => (stale ? '—' : ol ? 'OL' : on ? 'RUN' : 'STOP');
       readings[site.key] = {
         status,
         percent: pct,
@@ -180,15 +181,15 @@ export default function WaterSupplyDashboard() {
             {/* อัตราการไหลจากมิเตอร์น้ำ — flow_alarm = แดง */}
             <InfoChip
               label={t('water_supply.flow_rate')}
-              value={`${d.water_level.flow_rate.toFixed(2)} m³/h`}
-              tone={d.flow_meter?.flow_alarm ? 'error' : 'info'}
+              value={stale || !d.system.meter_comm_ok ? '—' : `${d.water_level.flow_rate.toFixed(2)} m³/h`}
+              tone={stale ? 'idle' : d.flow_meter?.flow_alarm ? 'error' : 'info'}
             />
             <InfoChip label="P1" value={pumpText(c.pump1_on, c.pump1_overload)} tone={pumpTone(c.pump1_on, c.pump1_overload)} />
             <InfoChip label="P2" value={pumpText(c.pump2_on, c.pump2_overload)} tone={pumpTone(c.pump2_on, c.pump2_overload)} />
             <InfoChip
               label={t('water_supply.overview.valve')}
-              value={c.valve_on ? 'OPEN' : 'CLOSED'}
-              tone={c.valve_on ? 'info' : 'idle'}
+              value={stale ? '—' : c.valve_on ? 'OPEN' : 'CLOSED'}
+              tone={stale ? 'idle' : c.valve_on ? 'info' : 'idle'}
             />
           </>
         ),
@@ -331,7 +332,12 @@ export default function WaterSupplyDashboard() {
     ...FIXED_SITES.map((s) => ({ key: s.key as string, name: isEn ? s.en : s.th, r: readings[s.key] })),
     ...custom.map(({ sys, r }) => ({ key: `sys:${sys.id}`, name: sys.name, r })),
   ];
-  const liveSites = all.filter((x) => x.r.volume_m3 !== null);
+  // นับเป็น "จุดที่มีข้อมูล" เฉพาะจุดที่ยังได้รับข้อมูลสด — จุดที่ขาดการเชื่อมต่อมีแค่ค่าเก่า ไม่นำมารวม
+  const isLiveReading = (r: SiteReading) => r.volume_m3 !== null && r.status !== 'offline' && r.status !== 'connecting';
+  const liveSites = all.filter((x) => isLiveReading(x.r));
+  const offlineSites = all.filter((x) => x.r.status === 'offline');
+  // จุดที่มีค่าปริมาตร (เก่า) แต่ขาดการเชื่อมต่อ → แจ้งใต้ยอดรวมว่าไม่ได้นับ
+  const excludedSites = all.filter((x) => x.r.volume_m3 !== null && !isLiveReading(x.r));
   const noSensorCount = all.filter((x) => x.r.status === 'no-sensor').length;
   // มิเตอร์ไม่นับเป็นจุดเก็บน้ำ (ไม่มีปริมาตร/ความจุ) แต่ขาดการเชื่อมต่อแล้วต้องแจ้งด้วย
   const attention = [
@@ -344,7 +350,9 @@ export default function WaterSupplyDashboard() {
   const livePct = liveCapacity > 0 ? (liveVolume / liveCapacity) * 100 : 0;
   const totalCapacity = all.reduce((a, x) => a + x.r.capacity_m3, 0);
 
-  const c = supply.data?.controls;
+  // ปั๊มน้ำประปา: ขาดการเชื่อมต่อ = ไม่ทราบสถานะ (ไม่ใช้ค่าเก่า)
+  const supplyStale = supply.lastUpdate === null || now - supply.lastUpdate > WATER_STALE_MS;
+  const c = supplyStale ? undefined : supply.data?.controls;
   const pumpsOn = c ? Number(c.pump1_on) + Number(c.pump2_on) : 0;
   const overload = c ? Number(!!c.pump1_overload) + Number(!!c.pump2_overload) : 0;
 
@@ -386,6 +394,7 @@ export default function WaterSupplyDashboard() {
           unit={t('water_supply.overview.sites_unit')}
           sub={t('water_supply.overview.kpi_sites_sub', {
             live: liveSites.length,
+            offline: offlineSites.length,
             pending: noSensorCount,
           })}
         />
@@ -393,17 +402,29 @@ export default function WaterSupplyDashboard() {
           icon={<Droplets className="h-4.5 w-4.5" />}
           iconCls={ACCENT.tile}
           label={t('water_supply.overview.kpi_volume')}
-          value={liveVolume.toFixed(1)}
+          value={liveSites.length ? liveVolume.toFixed(1) : '—'}
           unit="m³"
-          sub={t('water_supply.overview.kpi_volume_sub', {
-            cap: liveCapacity.toFixed(1),
-            total: totalCapacity.toFixed(0),
-          })}
-          progress={livePct}
+          sub={
+            <>
+              {t('water_supply.overview.kpi_volume_sub', {
+                cap: liveCapacity.toFixed(1),
+                total: totalCapacity.toFixed(0),
+              })}
+              {excludedSites.length > 0 && (
+                <div className="mt-0.5 font-medium text-error-600 dark:text-error-400">
+                  {t('water_supply.overview.kpi_volume_excluded', {
+                    n: excludedSites.length,
+                    names: excludedSites.map((x) => x.name).join(', '),
+                  })}
+                </div>
+              )}
+            </>
+          }
+          progress={liveSites.length ? livePct : 0}
           progressCls="from-sky-500 to-cyan-400"
           badge={
             <span className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
-              {livePct.toFixed(1)}%
+              {liveSites.length ? `${livePct.toFixed(1)}%` : '—'}
             </span>
           }
         />
@@ -428,7 +449,9 @@ export default function WaterSupplyDashboard() {
           sub={
             c
               ? `${t('water_supply.mode')}: ${c.auto_mode ? t('water_supply.auto') : t('water_supply.manual')}`
-              : t('water_supply.connecting')
+              : supply.lastUpdate !== null
+                ? t('water_supply.controller_offline_short')
+                : t('water_supply.connecting')
           }
           badge={
             overload ? (
