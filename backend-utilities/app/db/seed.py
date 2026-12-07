@@ -405,6 +405,37 @@ async def _link_sensor_configs_to_sensors(conn: AsyncConnection) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Sequence sync
+# ---------------------------------------------------------------------------
+
+async def _sync_id_sequences(conn: AsyncConnection) -> None:
+    """ตั้ง sequence ของ id ให้ตรงกับค่าสูงสุดในตาราง
+
+    seed ใส่ id เองจาก CSV (roles / permissions / support_team) ซึ่งไม่ขยับ sequence
+    → ถ้าไม่ sync ตอนเพิ่มข้อมูลใหม่ผ่าน API จะได้ id ซ้ำ (duplicate key) เช่น
+    "Could not create support member" ; รันทุกครั้งตอน start เพื่อแก้ DB ที่ค้างอยู่ด้วย
+    """
+    for table_name, column in (
+        ("roles", "role_id"),
+        ("permissions", "permission_id"),
+        ("support_team", "id"),
+    ):
+        seq = await conn.scalar(
+            text("SELECT pg_get_serial_sequence(CAST(:t AS text), :c)"),
+            {"t": table_name, "c": column},
+        )
+        if not seq:
+            continue
+        await conn.execute(
+            text(
+                f'SELECT setval(CAST(:seq AS regclass), '
+                f'COALESCE((SELECT max("{column}") FROM {table_name}), 0) + 1, false)'
+            ),
+            {"seq": seq},
+        )
+
+
+# ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
 
@@ -424,4 +455,5 @@ async def seed_default_data(conn: AsyncConnection) -> None:
     await _seed_sensors(conn)
     await _seed_sensor_configs(conn)
     await _link_sensor_configs_to_sensors(conn)
+    await _sync_id_sequences(conn)
     logger.info("Default data seeding complete.")
