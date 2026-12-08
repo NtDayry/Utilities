@@ -679,10 +679,10 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
         </div>
 
         {/* ข้อมูลอาคารที่เลือก (ย่อ) — กว้างคงที่ 212px ทุกจุด (= กล่องของโซลาร์เซลล์หลังคาอาคารโรงงาน + เผื่อฟอนต์ต่างเครื่อง) ; ข้อความยาวขึ้นบรรทัดใหม่ */}
-        <div className={`pointer-events-none absolute right-3 ${hmi && hmiBarVisible ? 'top-[76px]' : 'top-3'} w-[212px] transition-[top] duration-300 ease-out break-words rounded-xl bg-black/45 px-3 py-2 text-white backdrop-blur-sm`}>
+        <div className={`pointer-events-none absolute right-3 ${hmi && hmiBarVisible ? 'top-[76px] max-h-[calc(100%-88px)]' : 'top-3 max-h-[calc(100%-24px)]'} flex w-[212px] flex-col transition-[top] duration-300 ease-out break-words rounded-xl bg-black/45 px-3 py-2 text-white backdrop-blur-sm`}>
           {showAlarmList ? (
             // มี alarm: เฉพาะชื่อจุด + ค่าที่ alarm (คลิกชื่อจุด → เลือกจุดนั้นบนผัง)
-            <div className="pointer-events-auto custom-scrollbar max-h-[min(60vh,420px)] space-y-1.5 overflow-y-auto">
+            <div className="pointer-events-auto custom-scrollbar -mr-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-2">
               {alarmList.map((p, i) => {
                 const objId = Object.entries(METER_OF).find(([, ks]) => ks.includes(p.key))?.[0];
                 return (
@@ -712,6 +712,8 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             </div>
           ) : room || obj ? (
             <>
+              {/* เนื้อหายาวเกินความสูงผัง → เลื่อน (scroll) ได้ในกล่อง ; ปุ่มดูรายละเอียดอยู่นอกส่วนเลื่อน (เห็นเสมอ) */}
+              <div className="pointer-events-auto custom-scrollbar -mr-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2">
               <div className="text-sm font-bold leading-tight">{placeName || customTitle || (isTh ? (room ?? obj)!.name : (room ?? obj)!.en)}</div>
               {(room || obj?.parent) && <div className="text-[11px] opacity-85">{nameOf(b)}</div>}
               {placeDetail ? (
@@ -784,11 +786,12 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                   ))}
                 </div>
               )}
+              </div>
               {detailPath && (
                 <button
                   type="button"
                   onClick={() => navigate(detailPath)}
-                  className="pointer-events-auto mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-white"
+                  className="pointer-events-auto mt-2 inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-white"
                 >
                   {t('factory_layout3d.view_details')}
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -796,14 +799,14 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
               )}
             </>
           ) : (
-            <>
+            <div className="pointer-events-auto custom-scrollbar -mr-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2">
               <div className="text-sm font-bold leading-tight">{nameOf(b)}</div>
               <div className="text-[11px] opacity-85 tabular-nums">
                 {bd.w} × {bd.l} {t('factory_layout3d.unit_m')} · {t('factory_layout3d.kpi_height_short')} {bd.h} {t('factory_layout3d.unit_m')} ·{' '}
                 {N(bd.gfa)} {t('factory_layout3d.unit_sqm')}
               </div>
               {buildingDetail && <div className="mt-1 whitespace-pre-line text-[11px] leading-snug opacity-90">{buildingDetail}</div>}
-            </>
+            </div>
           )}
         </div>
         {focusMiss && (
