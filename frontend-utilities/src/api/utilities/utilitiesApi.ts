@@ -177,6 +177,11 @@ export type SharedSettingKey = 'factory-sensors' | 'pump-station-tank' | 'alarm-
 export const getSharedSettings = (): Promise<Partial<Record<SharedSettingKey, unknown>>> =>
   api.get(`${U}/settings`, { _skipAuthRedirect: true }).then((r) => r.data);
 export const putSharedSetting = (key: SharedSettingKey, data: object): Promise<void> => api.put(`${U}/settings/${key}`, data).then(() => undefined);
+// การตั้งค่าส่วนตัวของผู้ใช้ที่ login (แยกตามผู้ใช้ ; ลบผู้ใช้ = ลบค่าเหล่านี้ด้วย)
+export type UserSettingKey = 'scene-view';
+export const getMySettings = (): Promise<Partial<Record<UserSettingKey, unknown>>> =>
+  api.get(`${U}/settings/me`, { _skipAuthRedirect: true }).then((r) => r.data);
+export const putMySetting = (key: UserSettingKey, data: object): Promise<void> => api.put(`${U}/settings/me/${key}`, data).then(() => undefined);
 
 // ---------------- บ่อน้ำประปาโรงงาน + ระบบปั๊ม (คอนโทรลเลอร์ WaterLevel) ----------------
 /** systemId ของ /ws/utilities/mqtt สำหรับคอนโทรลเลอร์ประปา (backend ใช้ topic / broker ที่ตั้งไว้) */

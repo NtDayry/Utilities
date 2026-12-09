@@ -29,6 +29,46 @@ EDIT_PERMS = {
 SUPER_ADMIN_PARTS = {"factory-sensors": ("extraFields", "removedFields")}
 
 
+# การตั้งค่าส่วนตัว (แยกตามผู้ใช้ที่ login) — ทุกคนแก้ของตัวเองได้ ; ลบผู้ใช้ = ลบค่าเหล่านี้ด้วย
+USER_KEYS = {
+    "scene-view",  # store/factorySensorSettings.ts scene — ภูมิทัศน์ / แสงอาทิตย์ / ความเร็วหมุนของฉาก 3 มิติ
+}
+USER_MAX_BYTES = 8 * 1024
+
+
+async def _user_id(user: User) -> int:
+    uid = await pool().fetchval("SELECT id FROM core.users WHERE username = $1", user.username)
+    if uid is None:
+        raise HTTPException(404, "user not found")
+    return uid
+
+
+def _check_user_key(key: str) -> None:
+    if key not in USER_KEYS:
+        raise HTTPException(404, f"unknown user setting: {key}")
+
+
+@router.get("/me")
+async def my_settings(user: User = Depends(current_user)) -> dict:
+    uid = await _user_id(user)
+    rows = await pool().fetch("SELECT key, data FROM core.user_settings WHERE user_id = $1 AND key = ANY($2::text[])", uid, list(USER_KEYS))
+    return {r["key"]: r["data"] for r in rows}
+
+
+@router.put("/me/{key}")
+async def put_my_setting(key: str, data: dict = Body(...), user: User = Depends(current_user)) -> dict:
+    _check_user_key(key)
+    if len(json.dumps(data)) > USER_MAX_BYTES:
+        raise HTTPException(413, "setting too large")
+    uid = await _user_id(user)
+    await pool().execute(
+        """INSERT INTO core.user_settings (user_id, key, data) VALUES ($1, $2, $3)
+           ON CONFLICT (user_id, key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()""",
+        uid, key, data,
+    )
+    return data
+
+
 def _check(key: str) -> None:
     if key not in ALLOWED_KEYS:
         raise HTTPException(404, f"unknown setting: {key}")

@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import select, func, asc, desc, or_
+from sqlalchemy import select, func, asc, desc, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password, verify_password, create_access_token
 from app.core.audit_log import create_audit_log
@@ -724,6 +724,13 @@ async def delete_user(
         old_data=old_data,
         new_data={"deleted": True},
     )
+
+    # การตั้งค่าส่วนตัวของผู้ใช้ (มุมมองฉาก 3 มิติ ฯลฯ) — ลบไปพร้อมผู้ใช้ (FK CASCADE ก็ลบให้ด้วย ; ลบตรงนี้เผื่อฐานข้อมูลเก่าที่ยังไม่มี FK)
+    try:
+        async with db.begin_nested():
+            await db.execute(text("DELETE FROM core.user_settings WHERE user_id = :uid"), {"uid": user.id})
+    except Exception:  # ตารางยังไม่ถูกสร้าง (ระบบ utilities ยังไม่เริ่ม) — ไม่ขวางการลบผู้ใช้
+        pass
 
     await db.delete(user)
 

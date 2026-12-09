@@ -8,9 +8,9 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import Button from '@/components/ui/button/Button';
 import { DuoSettingsIcon } from '@/icons';
 import { URL } from '@/api';
-import { useFactorySensorSettings, useIsSuperAdmin, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
+import { useFactorySensorSettings, useIsSuperAdmin, type SceneView, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
 import { builtinMetrics, useFactoryMetricCatalog } from '@/lib/factoryLive';
-import { Plus, X } from 'lucide-react';
+import { Building2, Camera, Check, Factory, Mountain, Plus, RotateCw, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
 import { flushSharedSettings, retrySharedSettings, useSharedSettingsStatus } from '@/lib/sharedSettings';
 import {
   SENSORS,
@@ -57,6 +57,171 @@ type LinkGroup = { label: string; options: { value: string; label: string }[] };
 const GROUP_COLOR: Record<SensorGroup, string> = { power: '#f59e0b', transformer: '#f97316', water: '#60a5fa', pw: '#818cf8', wastewater: '#7c9a2e', boiler: '#ef5a2f', solar: '#eab308' };
 
 // สวิตช์แบบเดียวกับหน้า Sensor Calibration (checkbox + peer) — tone: เขียว = แสดงผล, แดง = alarm
+const hhmm = (h: number) => {
+  const m = Math.round(h * 60);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+const fromHhmm = (v: string) => {
+  const [h, m] = v.split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h + m / 60 : NaN;
+};
+
+/** มุมมองฉาก 3 มิติ: ภูมิทัศน์รอบโรงงาน + แสงอาทิตย์ (ความแรง, เวลาขึ้น-ตก) + ความเร็วหมุนอัตโนมัติ */
+function SceneViewCard() {
+  const { t } = useTranslation();
+  const scene = useFactorySensorSettings((s) => s.scene);
+  const setScene = useFactorySensorSettings((s) => s.setScene);
+  const k = (x: string) => t(`factory_layout3d.settings_page.scene_view.${x}`);
+  const opts: { id: SceneView['landscape']; label: string; hint: string; Icon: typeof Building2 }[] = [
+    { id: 'city', label: k('city'), hint: k('city_hint'), Icon: Building2 },
+    { id: 'nature', label: k('nature'), hint: k('nature_hint'), Icon: Mountain },
+    { id: 'mixed', label: k('mixed'), hint: k('mixed_hint'), Icon: Trees },
+    { id: 'factory', label: k('factory'), hint: k('factory_hint'), Icon: Factory },
+  ];
+  const panel = 'rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-white/[0.02]';
+  const head = (Icon: typeof Sun, text: string, tone: string) => (
+    <div className="mb-3 flex items-center gap-2">
+      <Icon className={`h-4 w-4 ${tone}`} />
+      <span className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">{text}</span>
+    </div>
+  );
+  // แถบเลื่อน: ชื่อ + ค่าปัจจุบัน (ขวา) / แถบ / ป้ายช้า-เร็ว + ปุ่มคืนค่า
+  const slider = (o: { label: string; value: number; shown: string; min: number; max: number; step: number; onChange: (v: number) => void; left: string; right: string; reset: () => void; resetLabel: string; accent: string; tone: string }) => (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-semibold text-gray-700 dark:text-gray-200">{o.label}</span>
+        <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${o.tone}`}>{o.shown}</span>
+      </div>
+      <input type="range" min={o.min} max={o.max} step={o.step} value={o.value} onChange={(e) => o.onChange(Number(e.target.value))} className={`w-full ${o.accent}`} />
+      <div className="flex items-center justify-between text-[11px] text-gray-400">
+        <span>{o.left}</span>
+        <button type="button" className="rounded px-1.5 py-0.5 hover:bg-gray-200/70 hover:text-gray-600 dark:hover:bg-white/10" onClick={o.reset}>
+          {o.resetLabel}
+        </button>
+        <span>{o.right}</span>
+      </div>
+    </div>
+  );
+  const time = (key: 'sunrise' | 'sunset', lo: number, hi: number, Icon: typeof Sun) => (
+    <label className="flex flex-col gap-1.5">
+      <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 dark:text-gray-200">
+        <Icon className="h-4 w-4 text-amber-500" />
+        {k(key)}
+      </span>
+      <input
+        type="time"
+        step={60}
+        min={hhmm(lo)}
+        max={hhmm(hi)}
+        value={hhmm(scene[key])}
+        onChange={(e) => {
+          const v = fromHhmm(e.target.value);
+          if (Number.isFinite(v) && v >= lo && v <= hi) setScene({ [key]: v });
+        }}
+        className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+      />
+      <span className="text-[11px] text-gray-400">
+        {hhmm(lo)} – {hhmm(hi)}
+      </span>
+    </label>
+  );
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03] overflow-hidden shadow-sm">
+      <div className="flex items-center gap-3 px-5 py-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-800">
+        <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+          <Camera className="h-5 w-5" />
+        </span>
+        <div>
+          <span className="text-sm font-bold text-gray-900 dark:text-white block leading-tight">{k('title')}</span>
+          <span className="text-[11px] text-gray-400">{k('subtitle')}</span>
+        </div>
+      </div>
+      <div className="flex flex-col gap-4 px-5 py-5 md:px-6">
+        {/* ภูมิทัศน์: การ์ดเลือก 4 แบบ */}
+        <div>
+          {head(Mountain, k('landscape'), 'text-emerald-500')}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="radiogroup" aria-label={k('landscape')}>
+            {opts.map(({ id, label, hint, Icon }) => {
+              const on = scene.landscape === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setScene({ landscape: id })}
+                  className={`relative flex flex-col items-start gap-2 rounded-xl border-2 p-3 text-left transition ${
+                    on
+                      ? 'border-brand-500 bg-brand-50 shadow-sm dark:bg-brand-500/10'
+                      : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-transparent dark:hover:bg-white/5'
+                  }`}
+                >
+                  {on && (
+                    <span className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-white">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                  <span className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${on ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-gray-300'}`}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className={`text-sm font-bold ${on ? 'text-brand-700 dark:text-brand-300' : 'text-gray-800 dark:text-gray-100'}`}>{label}</span>
+                  <span className="text-[11px] leading-snug text-gray-500 dark:text-gray-400">{hint}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {/* แสงอาทิตย์: ความแรง + เวลาขึ้น-ตก */}
+          <div className={`${panel} lg:col-span-2`}>
+            {head(Sun, k('section_light'), 'text-amber-500')}
+            <div className="grid gap-5 md:grid-cols-2">
+              {slider({
+                label: k('sun'),
+                value: Math.round(scene.sun * 100),
+                shown: `${Math.round(scene.sun * 100)}%`,
+                min: 30,
+                max: 200,
+                step: 5,
+                onChange: (v) => setScene({ sun: v / 100 }),
+                left: '30%',
+                right: '200%',
+                reset: () => setScene({ sun: 1 }),
+                resetLabel: `${k('reset')} 100%`,
+                accent: 'accent-amber-500',
+                tone: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+              })}
+              <div className="grid grid-cols-2 gap-3">
+                {time('sunrise', 4, 9, Sunrise)}
+                {time('sunset', 15, 21, Sunset)}
+              </div>
+            </div>
+          </div>
+          {/* กล้อง: ความเร็วหมุนอัตโนมัติ */}
+          <div className={panel}>
+            {head(RotateCw, k('section_camera'), 'text-brand-500')}
+            {slider({
+              label: k('rotate'),
+              value: scene.rotate,
+              shown: `${scene.rotate.toFixed(1)}×`,
+              min: 0.2,
+              max: 4,
+              step: 0.1,
+              onChange: (v) => setScene({ rotate: v }),
+              left: k('rotate_slow'),
+              right: k('rotate_fast'),
+              reset: () => setScene({ rotate: 1 }),
+              resetLabel: `${k('reset')} 1×`,
+              accent: 'accent-brand-500',
+              tone: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Toggle({
   on,
   onChange,
@@ -437,6 +602,8 @@ export default function FactoryLayoutSettingsPage() {
               </div>
             </div>
           </div>
+
+          <SceneViewCard />
 
           {SENSOR_GROUPS.map((g) => {
             const list = SENSORS.filter((s) => s.group === g.id);

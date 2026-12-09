@@ -27,6 +27,9 @@ interface FactorySensorSettings {
   // มุมกล้อง "ภาพรวม" ของแผนผัง 3 มิติ (admin บันทึกจากหน้าแผนผัง) — null = มุมตั้งต้นของฉาก
   overviewCam: CamPose | null;
   setOverviewCam: (v: CamPose | null) => void;
+  // มุมมองฉาก 3 มิติ: ภูมิทัศน์ (เมือง/ป่าเขา) + ความแรงแสงอาทิตย์ + เวลาอาทิตย์ขึ้น-ตก (ชั่วโมงทศนิยม)
+  scene: SceneView;
+  setScene: (v: Partial<SceneView>) => void;
   setTrKva: (k: MeterKey, kva: number | undefined) => void;
   // ชื่อ/รายละเอียดอาคาร (id อาคารใน lib/factoryBuildings) — แก้เฉพาะข้อความที่แสดง ไม่เปลี่ยนโมเดล 3 มิติ
   buildings: Record<string, BuildingText>;
@@ -164,6 +167,20 @@ export function cleanCamPose(v: unknown): CamPose | null {
   if (!p || !t || Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]) < 1) return null;
   return { p, t };
 }
+export type SceneView = { landscape: 'city' | 'nature' | 'factory' | 'mixed'; sun: number; sunrise: number; sunset: number; rotate: number };
+export const DEFAULT_SCENE_VIEW: SceneView = { landscape: 'city', sun: 1, sunrise: 6.25, sunset: 17.72, rotate: 1 };
+const clampN = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : d);
+/** ตรวจค่ามุมมองฉาก — ค่าผิด/ไม่มี = ค่าตั้งต้น ; ช่วงอาทิตย์ขึ้น-ตกต้องห่างกันอย่างน้อย 6 ชม. */
+export function cleanSceneView(v: unknown): SceneView {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const d = DEFAULT_SCENE_VIEW;
+  let sunrise = clampN(o.sunrise, 4, 9, d.sunrise), sunset = clampN(o.sunset, 15, 21, d.sunset);
+  if (sunset - sunrise < 6) {
+    sunrise = d.sunrise;
+    sunset = d.sunset;
+  }
+  return { landscape: o.landscape === 'nature' || o.landscape === 'factory' || o.landscape === 'mixed' ? o.landscape : 'city', sun: clampN(o.sun, 0.3, 2, d.sun), sunrise, sunset, rotate: clampN(o.rotate, 0.2, 4, d.rotate) };
+}
 export type FactorySettingsData = Pick<
   FactorySensorSettings,
   'disabled' | 'hiddenFields' | 'alarms' | 'alarmOff' | 'detailLinks' | 'names' | 'fieldNames' | 'trKva' | 'buildings' | 'extraFields' | 'removedFields' | 'mainField' | 'overviewCam'
@@ -281,6 +298,8 @@ export const useFactorySensorSettings = create<FactorySensorSettings>()(
         }),
       overviewCam: null,
       setOverviewCam: (v) => set({ overviewCam: cleanCamPose(v) }),
+      scene: DEFAULT_SCENE_VIEW,
+      setScene: (v) => set((st) => ({ scene: cleanSceneView({ ...st.scene, ...v }) })),
       mainField: {},
       setMainField: (k, id) =>
         set((s) => {
@@ -368,7 +387,11 @@ export const useFactorySensorSettings = create<FactorySensorSettings>()(
         }),
       reset: () => set({ disabled: [], hiddenFields: {}, alarms: true, alarmOff: [], detailLinks: {} }), // ชื่อที่ตั้งเองไม่ถูกล้าง (คืนค่าได้ในหน้าต่างแก้ไขชื่อของแต่ละจุด)
     }),
-    { name: FACTORY_SETTINGS_STORAGE_KEY }
+    {
+      name: FACTORY_SETTINGS_STORAGE_KEY,
+      // มุมมองฉาก 3 มิติ (scene) เป็นค่าส่วนตัวของแต่ละผู้ใช้ — ไม่เก็บรวมในค่าส่วนกลาง (lib/sharedSettings.ts โหลด/บันทึกแยกตามผู้ใช้)
+      partialize: (s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'scene')) as Partial<FactorySensorSettings>,
+    }
   )
 );
 

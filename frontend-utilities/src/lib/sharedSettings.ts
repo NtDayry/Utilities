@@ -8,8 +8,8 @@
  * - admin แก้การตั้งค่าแผนผังโรงงาน → ส่งขึ้น backend อัตโนมัติ (หน่วง 0.6 วินาที รวมการคลิกต่อเนื่อง)
  */
 import { create } from 'zustand';
-import { getSharedSettings, putSharedSetting } from '@/api/utilities/utilitiesApi';
-import { FACTORY_SETTINGS_STORAGE_KEY, pickFactorySettings, useFactorySensorSettings } from '@/store/factorySensorSettings';
+import { getMySettings, getSharedSettings, putMySetting, putSharedSetting } from '@/api/utilities/utilitiesApi';
+import { cleanSceneView, FACTORY_SETTINGS_STORAGE_KEY, pickFactorySettings, useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { canNow } from '@/hooks/usePermission';
 import { applyTankConfig, hasLocalTankConfig, loadTankConfig, parseTankConfig } from '@/lib/tankCalculations';
 import { useAuthStore } from '@/store/auth';
@@ -40,6 +40,7 @@ const canTank = () => canNow('water:settings');
 
 /** โหลดการตั้งค่าส่วนกลางจาก backend (เรียกหลัง login — ซ้ำได้ ทำจริงครั้งเดียวต่อผู้ใช้) */
 export async function syncSharedSettings(): Promise<void> {
+  void syncSceneView();
   const username = useAuthStore.getState().username;
   if (!username || syncedFor === username) return;
   syncedFor = username;
@@ -123,9 +124,66 @@ useFactorySensorSettings.subscribe((s, prev) => {
   if (s.trKva !== prev.trKva) applyTransformerSizes(s.trKva);
 });
 
+// ---- การตั้งค่าส่วนตัว: มุมมองฉาก 3 มิติ (ภูมิทัศน์ / แสงอาทิตย์ / ความเร็วหมุน) แยกตามผู้ใช้ ----
+// เก็บในฐานข้อมูลตามผู้ใช้ (/settings/me/scene-view) + สำเนาใน localStorage ต่อผู้ใช้ (เปิดหน้าแล้วได้ค่าทันที ไม่ต้องสร้างฉากซ้ำ)
+const sceneCacheKey = (u: string) => `factory-scene-view:${u}`;
+let sceneFor: string | null = null;
+let sceneApplying = false;
+let sceneTimer: ReturnType<typeof setTimeout> | null = null;
+function applySceneView(v: unknown): void {
+  sceneApplying = true;
+  useFactorySensorSettings.setState({ scene: cleanSceneView(v) });
+  sceneApplying = false;
+}
+function cachedSceneView(u: string | null): unknown {
+  if (!u) return null;
+  try {
+    const c = localStorage.getItem(sceneCacheKey(u));
+    return c ? JSON.parse(c) : null;
+  } catch {
+    return null;
+  }
+}
+async function syncSceneView(): Promise<void> {
+  const u = useAuthStore.getState().username;
+  if (!u || sceneFor === u) return;
+  sceneFor = u;
+  try {
+    const remote = (await getMySettings())['scene-view'];
+    if (useAuthStore.getState().username !== u) return;
+    if (remote && typeof remote === 'object') {
+      applySceneView(remote);
+      localStorage.setItem(sceneCacheKey(u), JSON.stringify(useFactorySensorSettings.getState().scene));
+    }
+  } catch (err) {
+    sceneFor = null; // ลองใหม่ครั้งหน้า
+    console.warn('[scene-view] load failed — using values cached in this browser:', err);
+  }
+}
+applySceneView(cachedSceneView(useAuthStore.getState().username)); // เปิดแอป: ใช้สำเนาของผู้ใช้คนนี้ก่อน
+// ผู้ใช้ปรับมุมมองฉาก → บันทึกของตัวเอง (ไม่ต้องมีสิทธิ์ admin)
+useFactorySensorSettings.subscribe((s, prev) => {
+  if (sceneApplying || s.scene === prev.scene) return;
+  const u = useAuthStore.getState().username;
+  if (!u) return;
+  localStorage.setItem(sceneCacheKey(u), JSON.stringify(s.scene));
+  if (sceneTimer) clearTimeout(sceneTimer);
+  sceneTimer = setTimeout(() => {
+    sceneTimer = null;
+    putMySetting('scene-view', useFactorySensorSettings.getState().scene).catch((e) => console.warn('[scene-view] save failed:', e));
+  }, 500);
+});
+
 // เปลี่ยนผู้ใช้ → โหลดใหม่ตามสิทธิ์ของผู้ใช้คนใหม่
 useAuthStore.subscribe((s, prev) => {
   if (s.username !== prev.username) {
+    if (sceneTimer) {
+      clearTimeout(sceneTimer); // ค่าที่ค้างของผู้ใช้คนก่อน — สำเนาใน localStorage มีแล้ว
+      sceneTimer = null;
+    }
+    sceneFor = null;
+    applySceneView(cachedSceneView(s.username)); // ผู้ใช้คนใหม่: สำเนาของตัวเอง / ค่าตั้งต้น
+    void syncSceneView();
     syncedFor = null;
     useSharedSettingsStatus.setState({ synced: false, saveError: null, loadError: false, saving: false, savedAt: null });
   }

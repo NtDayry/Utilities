@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Camera, Clock, Gauge, Pause, RotateCw, Settings, Trees } from 'lucide-react';
+import { ArrowRight, Camera, Clock, Gauge, Pause, RotateCw, Settings } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { API_URL } from '@/api/connection/apiURL';
 // ข้อมูลอาคารโหลดทันที (ไฟล์เล็ก ไม่มี three.js) ส่วนฉาก 3 มิติโหลดแยกภายหลังเมื่อหน้าเว็บแสดงผลเสร็จ
@@ -161,7 +161,6 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   // ค่าเริ่มต้นเมื่อเปิดหน้า: หมุนอัตโนมัติ + ซ่อนป้ายชื่อ
   const [auto, setAuto] = useState(true);
   const [icons, setIcons] = useState(true); // แสดงไอคอน + ตัวเลขมิเตอร์
-  const [surround, setSurround] = useState(true); // แสดงธรรมชาติรอบนอก (ภูเขา ป่า ลำธาร)
   const [time, setTime] = useState(() => siteHours(0));
   // live = เวลาเดินตามเวลาเซิร์ฟเวอร์อัตโนมัติ; เมื่อผู้ใช้เลื่อนเองจะหยุดตาม จนกดปุ่ม "เวลาปัจจุบัน"
   const [live, setLive] = useState(true);
@@ -392,8 +391,19 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
     sceneRef.current?.setHiddenIcons(disabledRef.current); // เซ็นเซอร์ที่ปิดใช้งาน (หน้าตั้งค่า) → ซ่อนไอคอน
   }, [offSig]);
 
-  const stateRef = useRef({ auto, time, selected, icons, surround, overviewCam });
-  stateRef.current = { auto, time, selected, icons, surround, overviewCam };
+  // ภูมิทัศน์ + แสงอาทิตย์จากหน้าตั้งค่า (ใช้ร่วมกันทุกเครื่อง)
+  const sceneView = useFactorySensorSettings((s) => s.scene);
+  const landscape = sceneView.landscape;
+  const sun = useMemo(() => ({ intensity: sceneView.sun, sunrise: sceneView.sunrise, sunset: sceneView.sunset }), [sceneView.sun, sceneView.sunrise, sceneView.sunset]);
+  const rotate = sceneView.rotate;
+  const stateRef = useRef({ auto, time, selected, icons, overviewCam, sun, rotate });
+  stateRef.current = { auto, time, selected, icons, overviewCam, sun, rotate };
+  useEffect(() => {
+    sceneRef.current?.setRotateSpeed(rotate); // ความเร็วหมุนอัตโนมัติจากหน้าตั้งค่า
+  }, [rotate]);
+  useEffect(() => {
+    sceneRef.current?.setSun(sun); // ปรับแสง/เวลาอาทิตย์ขึ้น-ตกได้ทันทีไม่ต้องสร้างฉากใหม่
+  }, [sun]);
   useEffect(() => {
     sceneRef.current?.setOverview(overviewCam ?? null); // มุมภาพรวมที่บันทึก (โหลดจากฐานข้อมูล / admin บันทึกใหม่)
   }, [overviewCam]);
@@ -401,6 +411,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   useEffect(() => {
     let cancelled = false;
     const host = hostRef.current;
+    setLoading(true); // เปลี่ยนภูมิทัศน์ = สร้างฉากใหม่
     let idleId: number | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const raf = requestAnimationFrame(() =>
@@ -418,6 +429,9 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             initialLabels: false,
             initialAutoRotate: st0.auto,
             initialOverview: st0.overviewCam,
+            landscape,
+            initialSun: st0.sun,
+            initialRotateSpeed: st0.rotate,
           })
             .then(({ scene, isNew }) => {
               if (cancelled) {
@@ -427,13 +441,15 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
               }
               const st = stateRef.current;
               scene.setOverview(st.overviewCam ?? null);
+              scene.setSun(st.sun);
+              scene.setRotateSpeed(st.rotate);
               if (!isNew) {
                 // ฉากเดิม: ส่งสถานะของหน้านี้เข้าไปแทนค่าที่ค้างจากครั้งก่อน (มุมกล้องคงเดิม)
                 scene.select(st.selected, false);
                 scene.setAutoRotate(st.auto);
                 scene.setTime(st.time);
                 scene.setIcons(st.icons);
-                scene.setSurroundings(st.surround);
+                scene.setSurroundings(true); // ภูมิทัศน์เลือกในหน้าตั้งค่าแล้ว (ปุ่มเปิด/ปิดธรรมชาติเอาออก)
               } else {
                 // ระหว่างคอมไพล์ shader ผู้ใช้อาจกดปุ่มไว้แล้ว
                 if (st.selected !== st0.selected) scene.select(st.selected, false);
@@ -446,7 +462,6 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
               sentRef.current.clear();
               pushMeters(scene, ALL_METER_KEYS, viewRef.current, sentRef.current);
               if (!st.icons) scene.setIcons(false);
-              if (!st.surround) scene.setSurroundings(false);
               scene.setHiddenIcons(disabledRef.current);
             })
             .catch((err) => {
@@ -471,7 +486,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
       releaseFactoryScene(host); // ถอดฉากออกจากหน้า + หยุดวาดภาพ (ไม่ทำลาย — ใช้ซ้ำเมื่อกลับมา)
       sceneRef.current = null;
     };
-  }, []);
+  }, [landscape]);
 
   const isTh = i18n.language?.startsWith('th');
   const room = ROOMS.find((x) => x.id === shownId);
@@ -635,19 +650,6 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
           >
             <Gauge className="h-3.5 w-3.5" />
             <span className="hidden md:inline">{t('factory_layout3d.icons')}</span>
-          </button>
-          <button
-            type="button"
-            className={iconBtn(surround)}
-            title={t('factory_layout3d.surroundings')}
-            aria-pressed={surround}
-            onClick={() => {
-              sceneRef.current?.setSurroundings(!surround);
-              setSurround(!surround);
-            }}
-          >
-            <Trees className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{t('factory_layout3d.surroundings')}</span>
           </button>
           {isAdmin && (
             <button

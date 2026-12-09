@@ -131,6 +131,24 @@ CREATE TABLE IF NOT EXISTS core.app_settings (
     updated_by  TEXT
 );
 
+-- การตั้งค่าส่วนตัวของผู้ใช้แต่ละคน (เช่นมุมมองฉาก 3 มิติ) — key ที่อนุญาตอยู่ใน routes/settings.py USER_KEYS
+-- ลบผู้ใช้ = ลบการตั้งค่าของผู้ใช้นั้นด้วย (FK ON DELETE CASCADE + ลบซ้ำใน routes/users.py delete_user)
+CREATE TABLE IF NOT EXISTS core.user_settings (
+    user_id     INTEGER NOT NULL,
+    key         TEXT NOT NULL,
+    data        JSONB NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, key)
+);
+DO $$ BEGIN
+    IF to_regclass('core.users') IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_settings_user_fk') THEN
+        DELETE FROM core.user_settings s WHERE NOT EXISTS (SELECT 1 FROM core.users u WHERE u.id = s.user_id);
+        ALTER TABLE core.user_settings ADD CONSTRAINT user_settings_user_fk
+            FOREIGN KEY (user_id) REFERENCES core.users (id) ON DELETE CASCADE;
+    END IF;
+END $$;
+
 -- เหตุการณ์แจ้งเตือน (โครงสร้างตาม UtilityAlarmEvent ของ frontend)
 CREATE TABLE IF NOT EXISTS core.alarm_events (
     id            TEXT PRIMARY KEY,

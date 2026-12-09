@@ -37,6 +37,7 @@ TABLE_SCHEMA: dict[str, str] = {
     "support_team": CORE,
     "notification_settings": CORE,  # ค่า LINE / Email กลาง
     "app_settings": CORE,  # การตั้งค่าส่วนกลางของหน้าเว็บ (แผนผังโรงงาน ฯลฯ)
+    "user_settings": CORE,  # การตั้งค่าส่วนตัวของผู้ใช้แต่ละคน (มุมมองฉาก 3 มิติ ฯลฯ) — ลบตามผู้ใช้
     "alarm_settings": CORE,  # กฎ/ผู้รับแจ้งของ water / electrical / wastewater (แยกด้วยคอลัมน์ system)
     "alarm_events": CORE,  # เหตุการณ์แจ้งเตือนของ water / electrical / wastewater (แยกด้วยคอลัมน์ system)
     "mqtt_messages": CORE,  # log ข้อความ MQTT ดิบจากทุก broker / topic
