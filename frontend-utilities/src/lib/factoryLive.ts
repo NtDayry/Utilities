@@ -50,6 +50,18 @@ export interface LiveValue {
   alarmKeys: string[];
   /** ความรุนแรงสูงสุดของ alarm: main = ค่าหลักตั้งต้น, comm = ขาดการสื่อสาร, field = รายช่อง (ใช้เลือกสี แดง / เหลืองอำพัน / ฟ้า) */
   sev: { main?: AlarmSeverity; comm?: AlarmSeverity; field: Partial<Record<DetailId, AlarmSeverity>> };
+  /** ทิศของ alarm: hi = สูงกว่าค่าที่กำหนด (H/HH), lo = ต่ำกว่า (L/LL) — ใช้แสดงลูกศร ▲/▼ หน้าค่าในป้ายรายละเอียด */
+  dir: { main?: AlarmDir; field: Partial<Record<DetailId, AlarmDir>> };
+}
+
+export type AlarmDir = 'hi' | 'lo';
+/** ทิศของ alarm จากระดับ (H/HH/L/LL) หรือเทียบค่ากับเกณฑ์ (Purified Water ไม่มีระดับ) ; STATE/COMM → ไม่มีทิศ */
+export function alarmDir(e: CenterAlarm): AlarmDir | undefined {
+  if (e.level === 'H' || e.level === 'HH') return 'hi';
+  if (e.level === 'L' || e.level === 'LL') return 'lo';
+  if (e.level === 'STATE' || e.level === 'COMM') return undefined;
+  if (e.value !== null && e.limit !== null && e.value !== e.limit) return e.value > e.limit ? 'hi' : 'lo';
+  return undefined;
 }
 
 const SEV_RANK: Record<AlarmSeverity, number> = { critical: 3, warning: 2, info: 1 };
@@ -58,7 +70,7 @@ export const maxSev = (a?: AlarmSeverity, b?: AlarmSeverity): AlarmSeverity | un
 export type LiveValues = Record<MeterKey, LiveValue>;
 
 const ALL_KEYS: MeterKey[] = SENSORS.flatMap(sensorKeys);
-const EMPTY: LiveValue = { value: null, unit: '', dp: 1, details: {}, alarm: false, comm: false, fieldAlarm: {}, stale: false, alarmKeys: [], sev: { field: {} } };
+const EMPTY: LiveValue = { value: null, unit: '', dp: 1, details: {}, alarm: false, comm: false, fieldAlarm: {}, stale: false, alarmKeys: [], sev: { field: {} }, dir: { field: {} } };
 const COMM_METRIC = 'comm';
 /** id วัตถุบนแผนผัง → key */
 const KEY_OF_OBJECT: Record<string, MeterKey> = Object.fromEntries(Object.entries(METER_OF).map(([o, ks]) => [o, ks[0]]));
@@ -112,10 +124,12 @@ function applyAlarms(k: MeterKey, v: LiveValue, events: CenterAlarm[] | undefine
     if (b.main.includes(m) || mainToo.includes(m)) {
       v.alarm = true;
       v.sev.main = maxSev(v.sev.main, ev.severity);
+      v.dir.main ??= alarmDir(ev);
     }
     for (const id of full[m] ?? []) {
       v.fieldAlarm[id] = true;
       v.sev.field[id] = maxSev(v.sev.field[id], ev.severity);
+      v.dir.field[id] ??= alarmDir(ev);
     }
   }
 }
@@ -260,7 +274,7 @@ export function useFactoryLive(): LiveValues {
   return useMemo(() => {
   const latest: Record<PointDomain | 'water', Record<string, PointLatest>> = { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo };
   const out = {} as LiveValues;
-  for (const k of ALL_KEYS) out[k] = { ...EMPTY, details: {}, fieldAlarm: {}, alarmKeys: [], sev: { field: {} }, unit: SENSORS.find((s) => s.key === k)?.unit ?? '' };
+  for (const k of ALL_KEYS) out[k] = { ...EMPTY, details: {}, fieldAlarm: {}, alarmKeys: [], sev: { field: {} }, dir: { field: {} }, unit: SENSORS.find((s) => s.key === k)?.unit ?? '' };
   const stale = (l: PointLatest | undefined) => !!l?.at && l.stale;
 
   // ---------------- ระบบไฟฟ้า (มิเตอร์ / หม้อแปลง / Chiller / CDA / เครื่องปั่นไฟ)
@@ -413,17 +427,24 @@ export function useFactoryLive(): LiveValues {
     const sevOf = (device: string, metric: string) =>
       pwEvs.filter((e) => e.ref === device && e.metric === metric).reduce<AlarmSeverity | undefined>((a, e) => maxSev(a, e.severity), undefined);
     const bad = (device: string, metric: string) => sevOf(device, metric) !== undefined;
+    const dirOf = (device: string, metric: string) => {
+      for (const e of pwEvs) if (e.ref === device && e.metric === metric) { const d = alarmDir(e); if (d) return d; }
+      return undefined;
+    };
     v.alarm = bad('distribution_loop', 'water_level');
     v.sev.main = sevOf('distribution_loop', 'water_level');
+    v.dir.main = dirOf('distribution_loop', 'water_level');
     v.comm = s.has('water_level') && PW_COMM.includes(s.sensorStatus('distribution_loop', 'water_level'));
     if (v.comm) v.sev.comm = 'warning';
     v.fieldAlarm = { flow: bad('flow_metrics', 'fluid_velocity') };
     v.sev.field = { flow: sevOf('flow_metrics', 'fluid_velocity') };
+    v.dir.field = { flow: dirOf('flow_metrics', 'fluid_velocity') };
     // ค่าทุกตัวของระบบ PW (ช่องละเซนเซอร์)
     for (const d of pwDefs.length ? pwDefs : PW_DEFAULT_DEFS) {
       v.details[d.id] = f(s.value(d.metric), d.dp);
       v.fieldAlarm[d.id] = bad(d.device, d.metric);
       v.sev.field[d.id] = sevOf(d.device, d.metric);
+      v.dir.field[d.id] = dirOf(d.device, d.metric);
     }
     v.stale = pwStatus === 'offline';
     // รายการที่เพิ่มเอง
@@ -432,6 +453,7 @@ export function useFactoryLive(): LiveValues {
       const dev = (pwDefs.find((d) => d.metric === x.metric) ?? { device: 'distribution_loop' }).device;
       v.fieldAlarm[x.id] = bad(dev, x.metric);
       v.sev.field[x.id] = sevOf(dev, x.metric);
+      v.dir.field[x.id] = dirOf(dev, x.metric);
     }
   }
 
@@ -450,6 +472,7 @@ export function useFactoryLive(): LiveValues {
           if (e.metric !== x.metric) continue;
           v.fieldAlarm[x.id] = true;
           v.sev.field[x.id] = maxSev(v.sev.field[x.id], e.severity);
+          v.dir.field[x.id] ??= alarmDir(e);
         }
       }
     }

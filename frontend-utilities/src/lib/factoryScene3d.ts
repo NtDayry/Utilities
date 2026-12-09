@@ -114,13 +114,14 @@ const TUN={XC:330,RC:120};TUN.XS=TUN.XC+TUN.RC;TUN.Z0=MRZ+TUN.RC;TUN.ZP=MRZ+260;
   if(z<z8+80&&ax<70)h=Math.min(h,17+(z-z8)*1.1+Math.max(0,ax-20)*1.4);                                              // ลาดเขาไม่ยื่นบังหน้าปากอุโมงค์
   if(ax<25)h=Math.max(h,17);return h}}                                                                               // ดินคลุมตัวอุโมงค์ (สูงกว่าหลังอุโมงค์)
 const PO={x0:-252,x1:-198,z0:MRZ+MRH+.15+1.5+.3,z1:MRZ+52};   // ที่ทำการไปรษณีย์บางพลี: ฝั่งตรงข้ามถนน เลยหน้าโรงงานไปทางเหนือ 5 เสาไฟ (เสาไฟฝั่งตรงข้ามเยื้องหน้าโรงงานอยู่ที่ x ≈ -52.5, ห่างกันต้นละ 35 ม.)
+const CITY={x0:-1000,x1:120,z0:MRZ+MRH+2,z1:MRZ+720},CITY2={x0:120,x1:300,z0:MRZ+MRH+2,z1:MRZ+235},CITY3={x0:-1350,x1:-1000,z0:MRZ+MRH+2,z1:MRZ+520},CITY4={x0:-1000,x1:60,z0:MRZ+720,z1:MRZ+1120};let CITYM=null,AVL2=null,AVLS=null;const RSGN=[];   // CITY3/4 = ส่วนขยาย (ทิศเหนือเลยทางแยกต่างระดับ / ลึกเข้าไปถึงก่อนสนามบิน)let CITYM=null;   // ชุมชนเมืองฝั่งตรงข้ามโรงงาน (CITY2 = ช่วงใกล้หัวโค้ง เว้นภูเขาอุโมงค์)
 const MALL={x0:-535,x1:-285,z0:MRZ+MRH+.15+1.5+.3,z1:MRZ+300};   // ห้างสรรพสินค้า: ฝั่งตรงข้ามถนน ถัดไปรษณีย์ไปทางเหนือ (เว้นระยะจากทางลาดสะพานต่างระดับ)
 // สนามบิน (แบบอย่างสุวรรณภูมิ) ฝั่งตรงข้ามโรงงาน: XA = แนวถนนเข้าสนามบิน/กึ่งกลางอาคารผู้โดยสาร, ZR = แนวกึ่งกลางทางวิ่ง ; R = กรอบพื้นที่ปรับราบ (ไกลจากภูเขาอุโมงค์ > 450 ม.) ; INT = กรอบสะพานต่างระดับ
 const AP={XA:-700,XT:-1100,ZT0:MRZ+1700,RZ0:MRZ+1450,RZ1:MRZ+3650,INT:{x0:-850,x1:-550,z0:MRZ-140,z1:MRZ+180},road:[],upd:null,lt:null,ltB:null,glass:null};
-AP.R={x0:AP.XT-1050,x1:AP.XT+1050,z0:AP.ZT0-260,z1:AP.RZ1+150};                                                           // กรอบพื้นที่ปรับราบ (ห่างภูเขาอุโมงค์ > 500 ม.)
-{const P=AP.road,XA=AP.XA,XT=AP.XT,Z=AP.ZT0;for(let z=MRZ-58;z<MRZ+1150;z+=8)P.push([XA,z]);                              // ถนนเข้าสนามบิน: ตรงจากสะพานต่างระดับ → โค้ง S → ตรง → เลี้ยวเข้าถนนหน้าอาคาร
- const b=[[XA,MRZ+1150],[XA,MRZ+1350],[XT-260,Z-460],[XT-260,Z-260]];for(let i=1;i<=40;i++){const t=i/40,u=1-t;P.push([u*u*u*b[0][0]+3*u*u*t*b[1][0]+3*u*t*t*b[2][0]+t*t*t*b[3][0],u*u*u*b[0][1]+3*u*u*t*b[1][1]+3*u*t*t*b[2][1]+t*t*t*b[3][1]])}
- for(let z=Z-252;z<Z-70;z+=8)P.push([XT-260,z]);for(let i=0;i<=12;i++){const a=i/12*Math.PI/2;P.push([XT-210-50*Math.cos(a),Z-70+50*Math.sin(a)])}P.push([XT-160,Z-19])
+AP.R={x0:AP.XT-1050,x1:AP.XT+1050,z0:AP.ZT0-640,z1:AP.RZ1+150};                                                           // กรอบพื้นที่ปรับราบ (ห่างภูเขาอุโมงค์ > 500 ม.)
+{const P=AP.road,XA=AP.XA,XT=AP.XT,Z=AP.ZT0;for(let z=MRZ-58;z<Z-900;z+=8)P.push([XA,z]);                              // ถนนเข้าสนามบิน: ตรงจากสะพานต่างระดับ → โค้ง S → ตรง → เลี้ยวเข้าถนนหน้าอาคาร
+ const b=[[XA,Z-900],[XA,Z-760],[XT,Z-700],[XT,Z-560]];for(let i=1;i<=40;i++){const t=i/40,u=1-t;P.push([u*u*u*b[0][0]+3*u*u*t*b[1][0]+3*u*t*t*b[2][0]+t*t*t*b[3][0],u*u*u*b[0][1]+3*u*u*t*b[1][1]+3*u*t*t*b[2][1]+t*t*t*b[3][1]])}
+ for(let z=Z-556;z<=Z-419;z+=8)P.push([XT,z]);                                                                   // ตรงเข้าแกนอาคาร → จุดแยกวงหยดน้ำ
  let bx0=1e9,bz0=1e9,bx1=-1e9,bz1=-1e9;for(const [x,z] of P){bx0=Math.min(bx0,x);bx1=Math.max(bx1,x);bz0=Math.min(bz0,z);bz1=Math.max(bz1,z)}
  AP.rd=(x,z)=>{if(x<bx0-80||x>bx1+80||z<bz0-80||z>bz1+80)return 1e9;let m=1e9;for(let k=1;k<P.length;k++){const [ax,az]=P[k-1],[cx,cz]=P[k],dx=cx-ax,dz=cz-az,t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz||1)));m=Math.min(m,Math.hypot(ax+dx*t-x,az+dz*t-z))}return m}}
 const WAT={cx:TUN.XC+60*Math.SQRT1_2,cz:MRZ+TUN.RC-60*Math.SQRT1_2,yaw:-Math.PI/4,x0:315,x1:430,z0:MRZ+20,z1:MRZ+135};   // วัดบางพลีใหญ่ใน (วัดหลวงพ่อโต): ตรงหัวโค้ง (กึ่งกลางโค้ง 45°) ด้านในโค้ง ฝั่งตรงข้ามโรงงาน
@@ -1438,6 +1439,13 @@ function drawGlyph(g,kind,c,cy){
   label({name:'ป้ายชื่อบริษัท',w:.5,l:L,h:SH,cz:sz,lx:cx})}
  mesh(Bx(.8,2.6,.8),wl,xR-.2,1.3,zW);mesh(Bx(.95,.12,.95),cap,xR-.2,2.66,zW);mesh(Bx(.82,.4,.82),bs,xR-.2,.2,zW,false);   // เสาประตูฝั่งซ้าย
  mesh(new THREE.SphereGeometry(.18,14,10),M(0xffffff,{emissive:0xfff1c8,emissiveIntensity:.35,roughness:.3}),xR-.2,2.9,zW)}   // โคมหัวเสา
+// ===== กำแพงล้อมรอบโรงงาน (ต่อจากกำแพงหน้าโรงงานทั้งสองฝั่ง): ด้านข้างซ้าย-ขวาไปจนด้านหลัง ; แบบเดียวกับกำแพงหน้า (ผนังขาว ทับหลังเทา ฐานน้ำเงิน เสาทุก 3 ม.) + ลวดหนามบนสันกำแพง =====
+{const zW=TOTAL+14.7,xL=-38.15,xE=rdX+rdW/2+8.6,zB=-58.3,H=1.8,Bx=(a,c,d)=>new THREE.BoxGeometry(a,c,d),wl=M(0xeeeeea,{roughness:.85}),cap=M(0xc9ccd0,{roughness:.7}),bs=M(0x2f5fb8,{roughness:.6}),wr=M(0x6d737b,{metalness:.6,roughness:.4});
+ const seg=(x0,z0,x1,z1)=>{const L=Math.hypot(x1-x0,z1-z0),cx=(x0+x1)/2,cz=(z0+z1)/2,alongX=Math.abs(x1-x0)>Math.abs(z1-z0),B3=(l,h,t)=>alongX?Bx(l,h,t):Bx(t,h,l);
+  mesh(B3(L,H,.22),wl,cx,H/2,cz);mesh(B3(L,.08,.32),cap,cx,H+.04,cz,false);mesh(B3(L+.01,.35,.24),bs,cx,.175,cz,false);
+  for(const o of[-.1,.1])mesh(B3(L,.03,.03),wr,cx+(alongX?0:o),H+.38+(o>0?.18:0),cz+(alongX?o:0),false);                                  // ลวดหนาม 2 เส้น
+  for(let d=0;d<=L+.01;d+=3){const t=d/L,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;mesh(Bx(.4,H+.15,.4),wl,x,(H+.15)/2,z);mesh(Bx(.04,.55,.04),wr,x,H+.4,z,false)}};   // เสากำแพง + เสาลวดหนาม
+ seg(xL,zW,xL,zB);seg(xL,zB,xE,zB);seg(xE,zB,xE,zW)}
 // ===== ทางเท้าริมถนนหลัก (มองจากหน้าบริษัท): แนวหญ้าริมรั้ว + ฟุตบาทอิฐตัวหนอนสีส้ม กว้าง 1.5 ม. + ขอบคันหิน ตลอดแนวสองข้างทาง เว้นช่องทางเข้า =====
 {const zF=TOTAL+14.7+.11,vD=.8,fD=1.5,z1=zF+vD,z2=z1+fD,yT=.24,Bx=(a,c,d)=>new THREE.BoxGeometry(a,c,d),gL=rdX-rdW/2,gR=rdX+rdW/2,
   pv=cv(256,256,(g,w,h)=>{g.fillStyle='#c8623a';g.fillRect(0,0,w,h);const u=w/4;                                   // อิฐตัวหนอน (ขอบหยัก) สลับสีส้มเข้ม/อ่อน
@@ -1453,9 +1461,10 @@ function drawGlyph(g,kind,c,cy){
   mesh(Bx(L,yT+.06,.15),cM,cx,(yT+.06)/2,z2+.075,false)};                                                                            // ขอบคันหินขาว (ฝั่งถนน)
  // ปากทางเข้า: ฟุตบาทเว้นกว้างกว่าถนนเข้าข้างละ ~1.8 ม. (ผายปากทางให้รถบรรทุกเลี้ยวเข้า-ออกได้ไม่ทับขอบคันหิน)
  const wP=gL-2.1,eP=gR+1.8;
- verge(-38,gL-.35);path(-2140,wP);verge(gR+.3,40);path(eP,GAS.x0+3);path(GAS.x0+17,GAS.x1-17);path(GAS.x1-3,TUN.XC);   // เว้นช่องทางเข้า-ออกปั๊มน้ำมัน                                                              // ฝั่งโรงงาน: ตลอดแนวจนสุดแผนที่
+ verge(-38,gL-.35);path(-2140,AP.XA-54);path(AP.XA-4,wP);verge(gR+.3,40);path(eP,GAS.x0+3);path(GAS.x0+17,GAS.x1-17);path(GAS.x1-3,TUN.XC);   // เว้นช่องทางเข้า-ออกปั๊มน้ำมัน                                                              // ฝั่งโรงงาน: ตลอดแนวจนสุดแผนที่
  {const zA=MRZ+MRH,t=pv.clone();t.needsUpdate=true;t.repeat.set((GR+TUN.XC)/.9,fD/.9);                                                   // ฝั่งตรงข้ามถนน: คันหิน + ฟุตบาท ตลอดแนว
-  mesh(Bx(GR+TUN.XC,yT+.06,.15),cM,(TUN.XC-GR)/2,(yT+.06)/2,zA+.075,false);mesh(Bx(GR+TUN.XC,yT,fD),[M(0xb85a35),M(0xb85a35),new THREE.MeshStandardMaterial({map:t,roughness:.9}),M(0xb85a35),M(0xb85a35),M(0xb85a35)],(TUN.XC-GR)/2,yT/2,zA+.15+fD/2,false)}
+  for(const [a,b] of[[-GR,AP.XA+98],[AP.XA+156,TUN.XC]]){const tt=t.clone();tt.needsUpdate=true;tt.repeat.set((b-a)/.9,fD/.9);         // เว้นช่องทางลาดสนามบิน
+   mesh(Bx(b-a,yT+.06,.15),cM,(a+b)/2,(yT+.06)/2,zA+.075,false);mesh(Bx(b-a,yT,fD),[M(0xb85a35),M(0xb85a35),new THREE.MeshStandardMaterial({map:tt,roughness:.9}),M(0xb85a35),M(0xb85a35),M(0xb85a35)],(a+b)/2,yT/2,zA+.15+fD/2,false)}}
  {const L=ROADCL_L,t=pv.clone();t.needsUpdate=true;t.repeat.set(3/.9,fD/.9);                                          // ฟุตบาท + คันหิน สองฝั่งตามทางโค้งจนถึงปากอุโมงค์ (ต่อเป็นท่อน ๆ ละ ~3 ม.)
   const pM=[M(0xb85a35),M(0xb85a35),new THREE.MeshStandardMaterial({map:t,roughness:.9}),M(0xb85a35),M(0xb85a35),M(0xb85a35)];
   for(const sd of[-1,1]){const oP=MRH+.15+fD/2,oC=MRH+.075,R0=TUN.RC-sd*oP,La=TUN.RC*Math.PI/2;                        // sd -1 = ฝั่งนอกโค้ง (ฝั่งโรงงาน) · 1 = ฝั่งในโค้ง
@@ -1979,63 +1988,125 @@ const RLHALO=new THREE.SpriteMaterial(_add({map:_soft([[0,.5],[.12,.32],[.3,.13]
    for(let i=0;i<3;i++)mesh(new THREE.SphereGeometry(.75,10,8),M(0x3f7f37,{roughness:.9}),cx+sd*(gW/2+2.6),.7,zC+4+i*3,false)}   // ไม้พุ่มริมทาง
   mesh(Bx(.18,.02,L-1),M(0xf2f2ee),cx,.33,(zG+zC)/2+.3,false)}                                                         // เส้นแบ่งช่องเข้า-ออก
  {const grp=new THREE.Group();grp.name='wat';for(const o of scene.children.slice(_n0))grp.add(o);grp.rotation.y=WAT.yaw;grp.position.set(WAT.cx,0,WAT.cz);scene.add(grp)}}
-// ===== ห้างสรรพสินค้าขนาดใหญ่ (ฝั่งตรงข้ามถนน ถัดจากที่ทำการไปรษณีย์ไปทางเหนือ) — แบบห้างชานเมืองทั่วไป (ชื่อสมมติ) =====
-//   ลานจอดรถหน้าห้าง + เสาไฟลานจอด ; อาคารหลัก 4 ชั้นผนังแผงอลูมิเนียม + โถงกระจกโค้งกลาง + หลังคาครอบ ; ห้างสรรพสินค้าหัวท้าย (ทิศเหนือ) + โรงภาพยนตร์จอ LED (ทิศใต้)
-//   ป้ายตั้งสูงริมถนน ; อาคารจอดรถ 6 ชั้นด้านหลัง ; ตอนกลางคืน กระจก/ป้าย/แถบไฟ LED สว่าง
-{const P=MALL,Bx=(a,b,c)=>new THREE.BoxGeometry(a,b,c),cx=(P.x0+P.x1)/2,asp=M(0x45484e,{roughness:.9}),con=M(0xb5b7bb,{roughness:.92}),wl=M(0x4a4d53,{roughness:.9});
- const cl=M(0xe8e6e1,{roughness:.55,metalness:.15}),cl2=M(0xc9ccd1,{roughness:.45,metalness:.35}),
-  gl=new THREE.MeshStandardMaterial({color:0x5a8aa6,metalness:.55,roughness:.08,emissive:0xfff0d0,emissiveIntensity:.08}),led=new THREE.MeshStandardMaterial({color:0x2ad0ff,emissive:0x2ad0ff,emissiveIntensity:.3});GAS.signs.push(gl,led);
+// ===== ห้างสรรพสินค้าขนาดใหญ่ (ฝั่งตรงข้ามถนน ถัดจากที่ทำการไปรษณีย์ไปทางเหนือ) — แบบศูนย์การค้าชานเมืองขนาดใหญ่ (อ้างอิงภาพมุมสูงที่ผู้ใช้ส่ง ; ชื่อ/ป้ายสมมติ)
+//   ห้างแนวยาวชั้นเตี้ย หลังคาขาวแบน + สกายไลต์หลังคาแหลมสีขาวเรียงบนหลังคา ; ปลายทิศเหนือเป็นอาคารกล่องสีน้ำเงินขนาดใหญ่ (ร้านเฟอร์นิเจอร์)
+//   อาคารจอดรถทรงกระบอกหลายชั้น 2 หลัง ; ลานจอดรถกว้างหน้าห้างมีแนวต้นไม้ ; ซุ้มทางเข้าหลังคาผ้าใบทรงแหลมสีขาวหน้าห้าง ; ป้ายตั้งสูงริมถนน
+{const P=MALL,Bx=(a,b,c)=>new THREE.BoxGeometry(a,b,c),cx=(P.x0+P.x1)/2,asp=M(0x45484e,{roughness:.9}),con=M(0xb5b7bb,{roughness:.92});
+ const wh=M(0xf4f5f6,{roughness:.5}),cl=M(0xe3e4e2,{roughness:.6,metalness:.1}),cl2=M(0xc9ccd1,{roughness:.45,metalness:.35}),bl=M(0x1f4fa8,{roughness:.55}),bl2=M(0x2f6cc4,{roughness:.5}),
+  gl=new THREE.MeshStandardMaterial({color:0x5a8aa6,metalness:.55,roughness:.08,emissive:0xfff0d0,emissiveIntensity:.08}),led=new THREE.MeshStandardMaterial({color:0x2ad0ff,emissive:0x2ad0ff,emissiveIntensity:.3}),
+  tent=new THREE.MeshStandardMaterial({color:0xf7f7f5,roughness:.45,side:THREE.DoubleSide,emissive:0xfff3dc,emissiveIntensity:.05});GAS.signs.push(gl,led,tent);
  mesh(Bx(P.x1-P.x0,.2,P.z1-P.z0),con,cx,.1,(P.z0+P.z1)/2,false);
- // ลานจอดรถหน้าห้าง + เส้นช่องจอด + รถ (InstancedMesh สีต่างกัน)
- const zL0=P.z0+3,zF=P.z0+100,zL1=zF-1,BW=220,BD=140;mesh(Bx(P.x1-P.x0-8,.04,zL1-zL0),asp,cx,.22,(zL0+zL1)/2,false);
- const rows=[zL0+8,zL0+24,zL0+41,zL0+57],cars=[];
- {const ln=[];for(const rz of rows)for(let x=P.x0+10;x<=P.x1-10;x+=2.7)ln.push(Bx(.12,.02,5).translate(x,.25,rz));mesh(mergeGeometries(ln,false),M(0xf2f2f0),0,0,0,false);
-  let sd=5;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};for(const rz of rows)for(let x=P.x0+11.35;x<P.x1-10;x+=2.7)if(rr()<.62)cars.push([x,rz,rr()])}
+ const zF=P.z0+108,zL0=P.z0+3,zL1=zF-16;
+ // ผังอาคาร: กล่องน้ำเงิน (ทิศเหนือ = −X) | ห้างแนวยาว | อาคารจอดรถทรงกระบอกหน้ากล่องน้ำเงิน + ปลายทิศใต้
+ const BX0=P.x0+8,BX1=BX0+84,MX0=BX1+4,MX1=P.x1-48,MD=118,NF=6;
+ // อาคารจอดรถสี่เหลี่ยม 6 ชั้น + ทางวนทรงกระบอกติดปลายอาคาร เป็นคู่ (แบบเมกาบางนา): CPB หน้ากล่องน้ำเงิน / CPA ปลายทิศใต้ข้างห้าง
+ const CPB=[BX0,BX0+64,zF-40,zF-10],CPA=[P.x1-46,P.x1-8,zF+6,zF+96],G1=[BX0+20,CPB[2]-18,15],G2=[P.x1-27,CPA[3]+18,15];
+ // ---- ลานจอดรถ + เส้นช่องจอด + รถ + แนวต้นไม้ ----
+ mesh(Bx(P.x1-P.x0-8,.04,zL1-zL0+12),asp,cx,.22,(zL0+zL1+12)/2,false);
+ const inG=(x,z,m)=>[G1,G2].some(([gx,gz,r])=>Math.hypot(x-gx,z-gz)<r+m)||[CPB,CPA].some(([a,b,c,d])=>x>a-m&&x<b+m&&z>c-m&&z<d+m)||(Math.abs(x-G1[0])<4.5+m&&z>G1[1]&&z<CPB[2]);
+ const rows=[zL0+10,zL0+26,zL0+44,zL0+60,zL0+76],cars=[],trs=[];
+ {const ln=[];let sd=5;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+  for(const rz of rows){for(let x=P.x0+10;x<=P.x1-10;x+=2.7)if(!inG(x,rz,4))ln.push(Bx(.12,.02,5).translate(x,.25,rz));
+   for(let x=P.x0+11.35;x<P.x1-10;x+=2.7)if(!inG(x,rz,5)&&rr()<.66)cars.push([x,rz,rr()])}
+  for(const rz of[zL0+18,zL0+52])for(let x=P.x0+16;x<P.x1-12;x+=13)if(!inG(x,rz,5))trs.push([x,rz]);   // แนวเกาะต้นไม้กลางลานจอด
+  mesh(mergeGeometries(ln,false),M(0xf2f2f0),0,0,0,false)}
  {const n=cars.length,cm=new THREE.MeshStandardMaterial({color:0xffffff,metalness:.45,roughness:.32}),gm=M(0x26313b,{roughness:.2}),CC=[0xf2f2f0,0x2b2f36,0xb3242b,0x9aa0a6,0x2f4f7a,0x6d6f72,0xe0e2e4,0x1d2024];
   const b=new THREE.InstancedMesh(Bx(1.76,.65,4.4),cm,n),c=new THREE.InstancedMesh(Bx(1.6,.55,2.2),gm,n),m4=new THREE.Matrix4(),col=new THREE.Color();
   cars.forEach(([x,z,r],i)=>{b.setMatrixAt(i,m4.makeTranslation(x,.75,z));c.setMatrixAt(i,m4.makeTranslation(x,1.35,z+(r<.5?.3:-.3)));b.setColorAt(i,col.setHex(CC[(r*97|0)%CC.length]))});
   for(const o of[b,c]){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;scene.add(o)}}
- for(let i=0;i<5;i++)for(const z of[zL0+16,zL0+49]){const x=P.x0+25+i*(P.x1-P.x0-50)/4;mesh(new THREE.CylinderGeometry(.18,.28,14,8),M(0x9aa0a6,{metalness:.55,roughness:.45}),x,7,z);   // เสาไฟลานจอด
-  mesh(Bx(2.4,.5,1.2),M(0x4a4f57),x,14.1,z,false);mesh(Bx(2.2,.06,1),lampM,x,13.83,z,false);const p=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),RLPOOL);p.position.set(x,.3,z);p.scale.set(48,1,48);p.renderOrder=1;scene.add(p);
+ for(const [x,z] of trs){mesh(Bx(3,.3,3),M(0x6aa34e,{roughness:1}),x,.35,z,false);mesh(new THREE.CylinderGeometry(.15,.22,2.4,6),M(0x5e4330),x,1.5,z,false);mesh(new THREE.IcosahedronGeometry(1.8,0),M(0x3f7d37,{roughness:.9}),x,3.6,z)}
+ for(let i=0;i<6;i++)for(const z of[zL0+35,zL0+68]){const x=P.x0+22+i*(P.x1-P.x0-44)/5;if(inG(x,z,3))continue;mesh(new THREE.CylinderGeometry(.18,.28,14,8),M(0x9aa0a6,{metalness:.55,roughness:.45}),x,7,z);   // เสาไฟลานจอด
+  mesh(Bx(2.4,.5,1.2),M(0x4a4f57),x,14.1,z,false);mesh(Bx(2.2,.06,1),lampM,x,13.83,z,false);const p=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),RLPOOL);p.position.set(x,.3,z);p.scale.set(46,1,46);p.renderOrder=1;scene.add(p);
   const h=new THREE.Sprite(RLHALO);h.position.set(x,13.7,z);h.scale.set(9,9,1);h.renderOrder=3;scene.add(h)}
- for(const dx of[P.x0+40,P.x1-40]){mesh(Bx(14,.08,2.3),con,dx,.28,P.z0-1.15,false);mesh(Bx(14,.05,zL0-P.z0+1),asp,dx,.23,(P.z0+zL0)/2,false)}   // ทางรถเข้า-ออก 2 จุด (ทับฟุตบาท)
- // อาคารหลัก 4 ชั้น (สูง 24 ม.) + แถบแบ่งชั้น + ครีบแนวตั้งด้านหน้า + แถบไฟ LED ขอบหลังคา
- const zC=zF+BD/2;mesh(Bx(BW,24,BD),cl,cx,12,zC);for(const y of[6.2,12.2,18.2])mesh(Bx(BW+.3,.7,BD+.3),cl2,cx,y,zC,false);
- for(let x=cx-BW/2+4;x<=cx+BW/2-4;x+=4){if(Math.abs(x-cx)<34)continue;mesh(Bx(.5,23,.8),cl2,x,11.7,zF-.35,false)}
- for(const y of[3,9,15])mesh(Bx(BW-8,2.6,.1),gl,cx,y,zF-.06,false);
- mesh(Bx(BW+.6,.45,BD+.6),led,cx,24.1,zC,false);
- // โถงกระจกโค้งกลาง (ยื่นออกหน้า) + หลังคาครอบรูปพัด + กันสาดทางเข้า + เสา
- {const R=42,a=.78,zc=zF+R*Math.cos(a);const g=mesh(new THREE.CylinderGeometry(R,R,30,40,1,true,Math.PI-a,2*a),gl,cx,15.2,zc,false);g.material.side=THREE.DoubleSide;
-  for(let k=0;k<=12;k++){const t=Math.PI-a+2*a*k/12;mesh(Bx(.5,30,.5),cl2,cx+R*Math.sin(t),15.2,zc+R*Math.cos(t),false)}
-  mesh(new THREE.CylinderGeometry(R+2,R+2,1.2,40,1,false,Math.PI-a-.03,2*a+.06),cl,cx,30.8,zc);mesh(new THREE.CylinderGeometry(R+2.05,R+2.05,.5,40,1,true,Math.PI-a-.03,2*a+.06),led,cx,30.1,zc,false);
-  const zx=zc-R-7;mesh(Bx(36,.7,12),cl,cx,6.2,zx);for(const dx of[-16,-6,6,16])mesh(new THREE.CylinderGeometry(.35,.35,5.9,10),cl2,cx+dx,3,zx-4.5)}
- // ป้ายชื่อหน้าอาคาร
- const sign=(w,h,f)=>{const t=cv(w,h,f);t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const m=new THREE.MeshStandardMaterial({map:t,roughness:.5,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.3});GAS.signs.push(m);return m};
- const sM=sign(1024,256,(g,w,h)=>{g.clearRect(0,0,w,h);g.fillStyle='#d0202c';g.fillRect(0,0,w,h);g.fillStyle='#ffffff';g.textAlign='center';g.font='bold 120px sans-serif';g.fillText('GRAND MALL',w/2,128);g.font='bold 58px sans-serif';g.fillText('แกรนด์ มอลล์ บางพลี',w/2,212)});
- {const p=mesh(new THREE.PlaneGeometry(34,8.5),sM,cx,27.5,zF-14,false);p.rotation.y=Math.PI}
- // ห้างสรรพสินค้าหัวท้าย (ทิศเหนือ = -X) สูงกว่า สีหินทราย + ป้าย
- {const ax=cx-BW/2+28;const az=zF+45;mesh(Bx(56,32,100),M(0xcdb998,{roughness:.8}),ax,16,az);mesh(Bx(56.3,.6,100.3),cl2,ax,32.2,az,false);mesh(Bx(40,10,.1),gl,ax,9,az-50.06,false);
-  const m=sign(512,256,(g,w,h)=>{g.fillStyle='#1f3b6e';g.fillRect(0,0,w,h);g.fillStyle='#ffffff';g.textAlign='center';g.font='bold 92px sans-serif';g.fillText('DEPT.',w/2,118);g.font='bold 60px sans-serif';g.fillText('STORE',w/2,200)});
-  const p=mesh(new THREE.PlaneGeometry(16,8),m,ax,24,az-50.08,false);p.rotation.y=Math.PI}
- // โรงภาพยนตร์ (ทิศใต้ = +X) ผนังเข้ม + จอ LED โฆษณา
- {const bx=cx+BW/2-26;const bz=zF+37;mesh(Bx(52,30,84),M(0x2c3440,{roughness:.6}),bx,15,bz);
-  const m=sign(512,512,(g,w,h)=>{const gr=g.createLinearGradient(0,0,w,h);gr.addColorStop(0,'#ff4f8b');gr.addColorStop(.5,'#7b2ff7');gr.addColorStop(1,'#1fb6ff');g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#fff';g.textAlign='center';g.font='bold 110px sans-serif';g.fillText('CINEMA',w/2,230);g.font='bold 56px sans-serif';g.fillText('NOW SHOWING',w/2,330)});
-  const p=mesh(new THREE.PlaneGeometry(22,22),m,bx,17,bz-42.08,false);p.rotation.y=Math.PI}
- // หลังคา: ช่องแสงกระจกตามแนวทางเดินในห้าง + เครื่องปรับอากาศ
- for(let i=0;i<3;i++)mesh(Bx(110,1.2,6),gl,cx+10,24.6,zC-40+i*40,false);
- {let sd=9;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};for(let i=0;i<26;i++)mesh(Bx(4+rr()*3,2,3+rr()*2),M(0x9fa3a8,{metalness:.4,roughness:.5}),cx-60+rr()*130,25.1,zC-60+rr()*120)}
- // อาคารจอดรถ 6 ชั้นด้านหลังห้าง
- {const px=cx+40,pz=zF+BD+26;for(let f=0;f<7;f++){mesh(Bx(120,.5,44),con,px,f*3.1+.3,pz);if(f)for(const s of[-1,1])mesh(Bx(120,1,.25),M(0xd9dbdf),px,f*3.1+1,pz+s*22,false)}
-  for(let i=0;i<7;i++)for(const s of[-1,1])mesh(Bx(.8,18.6,.8),con,px-57+i*19,9.3,pz+s*19)}
- // ป้ายตั้งสูงริมถนน (เสาคู่ + ป้ายสองหน้า)
- {const sx=P.x1-22,sz=P.z0+6;for(const s of[-1,1])mesh(Bx(1.4,30,1.4),cl2,sx+s*5,15,sz);mesh(Bx(14,8,1.2),cl,sx,27,sz);
-  for(const f of[-1,1]){const p=mesh(new THREE.PlaneGeometry(13,6.4),sM,sx,27,sz+f*.62,false);if(f<0)p.rotation.y=Math.PI}}}
+ for(const dx of[P.x0+40,P.x1-40]){mesh(Bx(14,.08,2.3),con,dx,.28,P.z0-1.15,false);mesh(Bx(14,.05,zL0-P.z0+1),asp,dx,.23,(P.z0+zL0)/2,false)}   // ทางรถเข้า-ออก 2 จุด
+ // ---- อาคารกล่องสีน้ำเงิน (ร้านเฟอร์นิเจอร์/ของแต่งบ้าน) สูง 26 ม. + แถบสีฟ้าอ่อน + ป้าย ----
+ {const bcx=(BX0+BX1)/2,bcz=zF+56,BW=BX1-BX0,BD=112;mesh(Bx(BW,26,BD),bl,bcx,13,bcz);mesh(Bx(BW+.4,.8,BD+.4),wh,bcx,26.4,bcz,false);mesh(Bx(BW+.2,1.2,BD+.2),bl2,bcx,4,bcz,false);
+  mesh(Bx(18,5,.1),gl,bcx-20,2.6,bcz-BD/2-.06,false);
+  const t=cv(1024,256,(g,w,h)=>{g.fillStyle='#1f4fa8';g.fillRect(0,0,w,h);g.fillStyle='#ffffff';g.textAlign='center';g.font='bold 130px sans-serif';g.fillText('HOME & LIVING',w/2,165)});t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+  const sm=new THREE.MeshStandardMaterial({map:t,roughness:.5,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.3});GAS.signs.push(sm);
+  for(const [x,z,ry] of[[bcx+8,bcz-BD/2-.08,Math.PI],[BX0-.08,bcz,-Math.PI/2]]){const p=mesh(new THREE.PlaneGeometry(40,10),sm,x,19,z,false);p.rotation.y=ry}}
+ // ---- ห้างแนวยาว: ตัวอาคาร 3 ชั้น (18 ม.) ผนังขาวเทา + กระจกชั้นล่าง + แถบ LED ; หลังคาขาวแบน + สกายไลต์ทรงแหลมเรียงแถว + เครื่องปรับอากาศ ----
+ {const mcx=(MX0+MX1)/2,MW=MX1-MX0,mcz=zF+MD/2;mesh(Bx(MW,18,MD),cl,mcx,9,mcz);mesh(Bx(MW+1.2,1,MD+1.2),wh,mcx,18.5,mcz,false);mesh(Bx(MW+.3,.4,MD+.3),led,mcx,17.6,mcz,false);
+  mesh(Bx(MW-6,5,.1),gl,mcx,3.4,zF-.06,false);for(let x=MX0+6;x<MX1-4;x+=6)mesh(Bx(.4,17.5,.6),cl2,x,9,zF-.3,false);
+  const pyr=(x,z,w,d,h,y)=>mesh(new THREE.ConeGeometry(.7071,1,4).rotateY(Math.PI/4).scale(w,h,d),tent,x,y+h/2,z);
+  for(let i=0;i<7;i++)pyr(MX0+12+i*(MW-24)/6,mcz-20,11,11,5,19);for(let i=0;i<5;i++)pyr(MX0+22+i*(MW-44)/4,mcz+24,14,14,6,19);   // สกายไลต์ทรงแหลมสีขาว
+  for(let i=0;i<3;i++)mesh(Bx(MW-30,1.4,5),gl,mcx,19.2,mcz-2+i*14-14,false);
+  let sd=9;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};for(let i=0;i<18;i++)mesh(Bx(4+rr()*3,2,3+rr()*2),M(0x9fa3a8,{metalness:.4,roughness:.5}),MX0+8+rr()*(MW-16),20,zF+70+rr()*(MD-78))}
+ // ---- ซุ้มทางเข้าหลังคาผ้าใบทรงแหลมสีขาว หน้าห้าง (ซุ้มหลัก 2 ยอด + ซุ้มรอง) ----
+ {const tz=zF-9,tp=(x,w,h)=>{const g=new THREE.ConeGeometry(w*.7071,h,4,1,true).rotateY(Math.PI/4);mesh(g,tent,x,7+h/2,tz);for(const dx of[-1,1])for(const dz of[-1,1])mesh(new THREE.CylinderGeometry(.18,.18,7,8),cl2,x+dx*(w/2-.6),3.5,tz+dz*(w/2-.6));mesh(new THREE.CylinderGeometry(.08,.08,3,6),cl2,x,7+h+1.4,tz,false)};
+  const mx=(MX0+MX1)/2;tp(mx-9,14,9);tp(mx+9,14,9);tp(MX0+20,11,7);tp(MX1-20,11,7);tp(BX1-10,10,6)}
+ // ---- อาคารจอดรถสี่เหลี่ยม NF ชั้น (พื้นคอนกรีต + ราวกันตกขาวรอบทุกชั้น + เสากริด + รถบนดาดฟ้า) ----
+ {const sl=[],pr=[],co=[],rc=[];let sd=21;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+  for(const [a,b,c,d] of[CPB,CPA]){const w=b-a,dd=d-c,x=(a+b)/2,z=(c+d)/2;
+   for(let f=0;f<=NF;f++){const y=f*3.1;sl.push(Bx(w,.45,dd).translate(x,y+.3,z));if(f){pr.push(Bx(w+.1,1.1,.2).translate(x,y+.9,c),Bx(w+.1,1.1,.2).translate(x,y+.9,d),Bx(.2,1.1,dd).translate(a,y+.9,z),Bx(.2,1.1,dd).translate(b,y+.9,z))}}
+   for(let xx=a+1;xx<=b-1+1e-6;xx+=(w-2)/Math.round((w-2)/8))for(let zz=c+1;zz<=d-1+1e-6;zz+=(dd-2)/Math.round((dd-2)/8))co.push(Bx(.7,NF*3.1,.7).translate(xx,NF*3.1/2+.3,zz));
+   for(let xx=a+3;xx<b-3;xx+=2.7)for(const zz of[c+5,d-5])if(rr()<.55)rc.push(Bx(1.76,1.1,4.4).translate(xx,NF*3.1+1.1,zz))}   // รถจอดบนดาดฟ้า
+  for(const [arr,m,sh] of[[sl,con,true],[pr,wh,false],[co,con,true],[rc,M(0x8a9099,{metalness:.45,roughness:.35}),true]]){const o=new THREE.Mesh(mergeGeometries(arr,false),m);o.castShadow=sh;o.receiveShadow=true;scene.add(o)}
+  for(const [a,b,c,d] of[CPB,CPA])mesh(Bx(b-a+.4,.35,d-c+.4),led,(a+b)/2,NF*3.1+1.6,(c+d)/2,false)}   // แถบไฟ LED ขอบดาดฟ้า
+ // ---- ทางวนทรงกระบอก (ทางรถขึ้น-ลง) ติดอาคารจอดรถ + สะพานเชื่อมทุกชั้น ----
+ for(const [gx,gz,r,cz] of[[...G1,CPB[2]],[...G2,CPA[3]]]){const H=NF*3.1+.7;for(let f=0;f<=NF;f++){const y=f*3.1;mesh(new THREE.CylinderGeometry(r,r,.45,40),con,gx,y+.3,gz);if(f)mesh(new THREE.CylinderGeometry(r+.05,r+.05,1.1,40,1,true),wh,gx,y+.9,gz,false)
+   const bz0=gz+Math.sign(cz-gz)*(r-1),L=Math.abs(cz-bz0)+.6,bz=(bz0+cz)/2;mesh(Bx(8,.45,L),con,gx,y+.3,bz,false);if(f)for(const sx of[-1,1])mesh(Bx(.2,1.1,L),wh,gx+sx*4,y+.9,bz,false)}   // สะพานเชื่อมเข้าอาคารจอดรถ
+  mesh(new THREE.CylinderGeometry(r*.3,r*.3,H,20),cl2,gx,H/2,gz);for(let i=0;i<16;i++){const a=i/16*Math.PI*2;mesh(Bx(.6,H,.6),con,gx+Math.cos(a)*(r-1.2),H/2,gz+Math.sin(a)*(r-1.2),false)}
+  mesh(new THREE.CylinderGeometry(r+.3,r+.3,.8,40,1,true),led,gx,H+.5,gz,false)}
+ // ---- ป้ายตั้งสูงริมถนน (เสาคู่ + ป้ายสองหน้า) ----
+ {const t=cv(1024,256,(g,w,h)=>{g.fillStyle='#d0202c';g.fillRect(0,0,w,h);g.fillStyle='#ffffff';g.textAlign='center';g.font='bold 120px sans-serif';g.fillText('GRAND MALL',w/2,128);g.font='bold 58px sans-serif';g.fillText('แกรนด์ มอลล์ บางพลี',w/2,212)});
+  t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const sM=new THREE.MeshStandardMaterial({map:t,roughness:.5,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.3});GAS.signs.push(sM);
+  const sx=P.x1-22,sz=P.z0+6;for(const s of[-1,1])mesh(Bx(1.4,34,1.4),cl2,sx+s*5,17,sz);mesh(Bx(14,8,1.2),cl,sx,31,sz);
+  for(const f of[-1,1]){const p=mesh(new THREE.PlaneGeometry(13,6.4),sM,sx,31,sz+f*.62,false);if(f<0)p.rotation.y=Math.PI}
+  const p=mesh(new THREE.PlaneGeometry(30,7.5),sM,(MX0+MX1)/2,15,zF-.12,false);p.rotation.y=Math.PI}}
+// ===== ป้ายบอกทาง (แบบป้ายทางหลวง: พื้นเขียว ตัวหนังสือขาว ขอบขาว ไทย + อังกฤษ + ลูกศร + ระยะทาง) =====
+//   ป้ายแขวนบนแขนยื่น (cantilever) เหนือช่องจราจร + ป้ายเสาคู่ริมทาง ; หันหน้าเข้าหารถที่วิ่งมา ; กลางคืนสะท้อนแสงไฟรถ (emissive ต่ำใน setTime)
+{const PX=96,gM=M(0x9aa0a6,{metalness:.55,roughness:.45}),bk=M(0x8d939a,{metalness:.4,roughness:.55});
+ const arrow=(g,x,y,sz,deg)=>{g.save();g.translate(x,y);g.rotate(deg*Math.PI/180);g.fillStyle='#fff';g.beginPath();
+  g.moveTo(0,-sz*.5);g.lineTo(sz*.36,-sz*.08);g.lineTo(sz*.12,-sz*.08);g.lineTo(sz*.12,sz*.5);g.lineTo(-sz*.12,sz*.5);g.lineTo(-sz*.12,-sz*.08);g.lineTo(-sz*.36,-sz*.08);g.closePath();g.fill();g.restore()};
+ // rows: [ไทย, อังกฤษ, มุมลูกศร (0=ตรงไป, -45=ชิดซ้ายเฉียง, -90=ซ้าย, 90=ขวา ; null=ไม่มี), ระยะ]
+ const tex=(rows,W,H,head)=>cv(Math.round(W*PX),Math.round(H*PX),(g,w,h)=>{g.fillStyle='#0b6b3a';g.fillRect(0,0,w,h);
+   const r=PX*.18,b=PX*.09;g.strokeStyle='#fff';g.lineWidth=b;g.beginPath();g.roundRect?g.roundRect(b,b,w-2*b,h-2*b,r):g.rect(b,b,w-2*b,h-2*b);g.stroke();
+   let y0=PX*.25;if(head){g.fillStyle='#fff';g.fillRect(PX*.25,y0,w-PX*.5,PX*.62);g.fillStyle='#0b6b3a';g.textAlign='center';g.font=`bold ${PX*.46}px sans-serif`;g.fillText(head,w/2,y0+PX*.48);y0+=PX*.78}
+   const rh=(h-y0-PX*.2)/rows.length;
+   rows.forEach(([th,en,ad,km],i)=>{const cy=y0+rh*i+rh/2,ax=PX*.75;g.textAlign='left';g.fillStyle='#fff';
+    if(ad!==null&&ad!==undefined)arrow(g,ad>0?w-ax:ax,cy,Math.min(rh*.85,PX*1.1),ad);
+    const tx=ad!==null&&ad!==undefined&&ad<=0?PX*1.45:PX*.45,kx=ad>0?w-PX*1.5:w-PX*.4;
+    g.font=`bold ${rh*.4}px sans-serif`;g.fillText(th,tx,cy-rh*.04);g.font=`bold ${rh*.27}px sans-serif`;g.fillText(en,tx,cy+rh*.32);
+    if(km){g.textAlign='right';g.font=`bold ${rh*.36}px sans-serif`;g.fillText(km,kx,cy+rh*.12)}
+    if(i)g.fillStyle='rgba(255,255,255,.85)',g.fillRect(PX*.3,y0+rh*i-PX*.03,w-PX*.6,PX*.05)})});
+ const board=(t,W,H,x,y,z,yaw)=>{const sm=new THREE.MeshStandardMaterial({map:t,roughness:.6,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.04});t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;RSGN.push(sm);
+  const o=mesh(new THREE.BoxGeometry(W,H,.12),[bk,bk,bk,bk,sm,bk],x,y,z);o.rotation.y=yaw;
+  const fr=mesh(new THREE.BoxGeometry(W*.9,.12,.12),gM,x,y+H*.25,z,false);fr.rotation.y=yaw;const f2=fr.clone();f2.position.y=y-H*.25;scene.add(f2);   // คานยึดหลังป้าย
+  const dx=-Math.sin(yaw)*.13,dz=-Math.cos(yaw)*.13;fr.position.x+=dx;fr.position.z+=dz;f2.position.x+=dx;f2.position.z+=dz;return o};
+ // ป้ายเสาคู่ริมทาง: (x,z) = กึ่งกลาง, yaw หันหน้าป้าย
+ const post=(rows,W,H,x,z,yaw,head)=>{const y=2.4+H/2,c=Math.cos(yaw),s_=Math.sin(yaw);board(tex(rows,W,H,head),W,H,x,y,z,yaw);
+  for(const k of[-1,1]){const px=x+c*k*W*.32,pz=z-s_*k*W*.32;mesh(new THREE.CylinderGeometry(.09,.11,y+H/2,10),gM,px-s_*.2,(y+H/2)/2,pz-c*.2)}};
+ // ป้ายแขนยื่นเหนือช่องจราจร: เสาที่ (x,zp), แขนยื่นไปทิศ dz (±1 ตามแกน z) ยาว L, ป้ายกึ่งกลางที่ระยะ off จากเสา, หน้าป้ายหันทิศ yaw
+ const cant=(rows,W,H,x,zp,dz,L,off,yaw,head)=>{const yb=6.2+H/2,ya=yb+H/2-.35,y0=.24;
+  mesh(new THREE.CylinderGeometry(.22,.3,ya+.4-y0,14),gM,x,y0+(ya+.4-y0)/2,zp);mesh(new THREE.BoxGeometry(.9,.25,.9),gM,x,y0+.12,zp,false);
+  for(const yy of[ya,ya-H+.7])mesh(new THREE.BoxGeometry(.16,.16,L),gM,x+.25,yy,zp+dz*L/2,false);                 // แขนคู่ (โครงถัก)
+  for(let u=1.2;u<L;u+=1.4)mesh(new THREE.BoxGeometry(.06,H-.7,.06),gM,x+.25,ya-(H-.7)/2,zp+dz*u,false);
+  board(tex(rows,W,H,head),W,H,x+(Math.sin(yaw)>0?.45:.05),yb,zp+dz*off,yaw)};
+ // แขนข้ามถนนเต็มความกว้าง (gantry) สำหรับถนนแนว z (ถนนเข้าสนามบิน): เสาสองข้างที่ x0/x1, ป้ายหลายแผ่น [rows,W,H,x,yaw,head]
+ const gan=(z,x0,x1,y0,boards)=>{const H0=8.4;for(const x of[x0,x1])mesh(new THREE.CylinderGeometry(.25,.32,H0,14),gM,x,y0+H0/2,z);
+  for(const yy of[H0-.3,H0-2.1])mesh(new THREE.BoxGeometry(x1-x0,.18,.18),gM,(x0+x1)/2,y0+yy,z+.25,false);
+  for(const [rows,W,H,bx,yaw,head] of boards)board(tex(rows,W,H,head),W,H,bx,y0+H0-.2-H/2,z+(yaw===0?.45:.05),yaw)};
+ const E=-Math.PI/2,Wd=Math.PI/2,zO=MRZ+MRH+1.05,zF=MRZ-MRH-1.05;   // E = ป้ายหันไป −X (รถขาไป +X ฝั่งโรงงาน) · Wd = หันไป +X (รถขาไป −X ฝั่งตรงข้าม)
+ // --- ขาไป −X (ฝั่งตรงข้ามโรงงาน) : มุ่งหน้าสนามบิน/ห้าง ---
+ cant([['สนามบิน','AIRPORT',0,'1.2 กม.'],['ห้างแกรนด์ มอลล์','Grand Mall',0,'800 ม.'],['ไปรษณีย์บางพลี','Bang Phli Post Office',0,'400 ม.']],7.6,4.2,150,zO,-1,8.2,4.4,Wd);
+ cant([['สนามบิน','AIRPORT',-45,''],['ทางออก 500 ม.','EXIT 500 m',null,'']],6.4,3.2,-110,zO,-1,8.2,4.4,Wd,'ทางออก  EXIT 1');
+ post([['ห้างแกรนด์ มอลล์','Grand Mall',-45,'']],4.6,1.5,-262,zO+.55,Wd);
+ post([['สนามบิน','AIRPORT',-45,''],['ทางออก','EXIT',null,'']],4.2,2.4,-538,zO+1.4,Wd);
+ // --- ขาไป +X (ฝั่งโรงงาน) : มุ่งหน้าวัด/อุโมงค์ ---
+ cant([['บางพลี','Bang Phli',0,'1 กม.'],['วัดบางพลีใหญ่ใน','Wat Bang Phli Yai Nai',0,'1.2 กม.'],['อุโมงค์','Tunnel',0,'1.5 กม.']],7.6,4.2,-980,zF,1,8.2,4.4,E);
+ post([['วัดบางพลีใหญ่ใน','Wat Bang Phli Yai Nai',0,'500 ม.'],['อุโมงค์','Tunnel',0,'700 ม.']],5.4,2.6,-150,zF-.55,E);
+ post([['วัดบางพลีใหญ่ใน','Wat Bang Phli Yai Nai',90,'']],5.2,1.5,TUN.XC-25,zF-.55,E);
+ // --- ถนนเข้าสนามบิน: ขาเข้า (ฝั่ง +X ชิดซ้าย) หันไป −Z ; ขาออก (ฝั่ง −X) หันไป +Z ---
+ gan(MRZ+330,AP.XA-13.5,AP.XA+13.5,.2,[[[['ผู้โดยสารขาออก','Departures',0,''],['ผู้โดยสารขาเข้า','Arrivals',0,'']],7.4,3.2,AP.XA+6.5,Math.PI,'สนามบิน  AIRPORT'],
+  [[['บางพลี','Bang Phli',-45,''],['ห้าง / วัด','Mall / Temple',45,'']],7.4,3.2,AP.XA-6.5,0,'ถนนหลัก  MAIN ROAD']]);
+ console.log('[factoryScene3d] direction signs:',RSGN.length)}
 // ===== ไฟส่องสว่างข้างทางถนนหลัก: เสาเหล็กกัลวาไนซ์สูง 9 ม. + แขนยื่นเข้าถนน 2.2 ม. (เชิดขึ้นเล็กน้อย) + โคม LED =====
 //   ทุก 35 ม. สลับฟันปลาสองฝั่ง ยาวข้างละ 420 ม. ; ตั้งบนฟุตบาทชิดคันหิน
 //   เว้นปากทางเข้าโรงงาน ทางม้าลาย/ป้ายทางข้าม และเสาไฟฟ้าหน้าโรงงาน (เลื่อนต้นที่ชนไป ±6 ม.)
 //   สว่างตามเวลามืด: หน้าโคม lampM (ชุดเดียวกับไฟถนนในโรงงาน) + แสงฟุ้ง RLHALO / RLCORE / RLPOOL ; เสา/แขน/โคม/แสงบนพื้นเป็น InstancedMesh (วาดครั้งเดียวต่อชิ้นส่วน)
 {const SP=35,XL=420,PH=9,AR=2.2,TL=.08,yB=.24,gL0=rdX-rdW/2-2.1-1.2,gR0=rdX+rdW/2+1.8+1.2,pxE=32+RXS,list=[];
- const skip=x=>(x>gL0&&x<gR0)||Math.abs(x-MALL.x0-40)<10||Math.abs(x-MALL.x1+40)<10||Math.abs(x-MALL.x1+22)<7||(x>AP.XA-16&&x<AP.XA+150)||(x>GAS.x0-4&&x<GAS.x1+4)||Math.abs(x-ZBX)<ZBW/2+2.5||Math.abs(x-pxE)<3;
+ const skip=x=>(x>gL0&&x<gR0)||Math.abs(x-MALL.x0-40)<10||Math.abs(x-MALL.x1+40)<10||Math.abs(x-MALL.x1+22)<7||(x>AP.XA-56&&x<AP.XA+160)||(x>GAS.x0-4&&x<GAS.x1+4)||Math.abs(x-ZBX)<ZBW/2+2.5||Math.abs(x-pxE)<3;
  for(const [side,z0,off] of[[-1,MRZ-MRH-.55,0],[1,MRZ+MRH+.55,SP/2]])                                // side -1 = ฝั่งโรงงาน (แขนยื่นไป +Z) · 1 = ฝั่งตรงข้าม
   for(let x=-2100+off;x<=TUN.XC-12;x+=SP){let xx=x;if(skip(xx))xx=x+6;if(skip(xx))xx=x-6;if(skip(xx))continue;list.push([xx,z0,side<0?0:Math.PI])}   // ช่วงตรง: ตลอดถนนจากต้นทางตะวันตก
  for(const [side,off] of[[-1,0],[1,SP/2]])for(let u0=8+off;u0<ROADCL_L-6;u0+=SP){const UW=TUN.RC*Math.PI/4,u=side>0&&Math.abs(u0-UW)<9?UW+9*Math.sign(u0-UW||1):u0,c=roadCL(u),nx=-Math.sin(c.th),nz=Math.cos(c.th),o=MRH+.55;   // ช่วงโค้ง + ช่วงตรงถึงปากอุโมงค์
@@ -2383,7 +2454,7 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
   const hill=fbm(x/230,z/230)*16*sstep(70,320,ds);                                                                 // เนินเตี้ยในทุ่งรอบโรงงาน
   const mtn=sstep(1100,2600,ds)*(45+ridge(x/1200,z/1200)*420);   // ภูเขาเริ่มไกลขึ้น (~1.1 กม. จากโรงงาน)                                                        // เทือกเขาโอบรอบ (เริ่มห่างโรงงาน ~300 ม.)
   const sea=1-sstep(-560,-200,SEA.k(x,z));                                                                         // ฝั่งทะเล: ภูเขาค่อย ๆ หายไป
-  const rd=R=>Math.hypot(Math.max(R.x0-x,0,x-R.x1),Math.max(R.z0-z,0,z-R.z1)),gs=sstep(10,60,rd(GAS))*sstep(10,60,rd(PO))*sstep(10,60,rd(WAT))*sstep(10,60,rd(MALL))*sstep(BR.W/2+3,45,BR.d(x,z))*sstep(30,400,rd(AP.R))*sstep(10,60,rd(AP.INT))*sstep(16,80,AP.rd(x,z));   // + สนามบิน (ตีนเขาเริ่มห่างขอบพื้นที่ ~200 ม.) + สะพานต่างระดับ   // + แนวถนนลงหาด   // พื้นราบรอบปั๊มน้ำมัน / ไปรษณีย์                  // พื้นราบรอบปั๊มน้ำมัน
+  const rd=R=>Math.hypot(Math.max(R.x0-x,0,x-R.x1),Math.max(R.z0-z,0,z-R.z1)),gs=sstep(10,60,rd(GAS))*sstep(10,60,rd(PO))*sstep(10,60,rd(WAT))*sstep(10,60,rd(MALL))*sstep(10,60,rd(CITY))*sstep(10,60,rd(CITY2))*sstep(10,60,rd(CITY3))*sstep(10,60,rd(CITY4))*sstep(BR.W/2+3,45,BR.d(x,z))*sstep(30,400,rd(AP.R))*sstep(10,60,rd(AP.INT))*sstep(16,80,AP.rd(x,z));   // + สนามบิน (ตีนเขาเริ่มห่างขอบพื้นที่ ~200 ม.) + สะพานต่างระดับ   // + แนวถนนลงหาด   // พื้นราบรอบปั๊มน้ำมัน / ไปรษณีย์                  // พื้นราบรอบปั๊มน้ำมัน
   return TUN.fix(x,z,Math.max((hill+mtn)*sea,TUN.bump(x,z))*flat*TUN.cor(x,z)*gs)};                                   // + ภูเขาอุโมงค์ / ร่องถนนโค้ง
  let RIVER_M=null;
  const beach=k=>k<-100?.8*sstep(-160,-110,k):k<-20?.8-.45*(k+100)/80:.35-2.85*Math.min(1,(k+20)/120);          // เนินทราย 0.8 ม. → ลาดลงทะเล (ผิวน้ำ y = 0.25)
@@ -2459,14 +2530,24 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
  for(let n=0;n<160000;n++){const r=Math.sqrt(rr())*(GR-120),t=rr()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r;
   const ds=dSite(x,z);if(ds<14||Math.abs(z-MRZ)<MRH+10)continue;
   const s=dStr(x,z);if(s<wOf(x,z)/2+4)continue;
-  if(SEA.k(x,z)>-150)continue;if(z<TUN.ZB+5&&TUN.dc(x,z)<MRH+12)continue;if(x>GAS.x0-12&&x<GAS.x1+12&&z>GAS.z0-12&&z<GAS.z1+4)continue;if(x>PO.x0-10&&x<PO.x1+10&&z>PO.z0-4&&z<PO.z1+10)continue;if(x>MALL.x0-8&&x<MALL.x1+8&&z>MALL.z0-4&&z<MALL.z1+8)continue;if(x>WAT.x0-8&&x<WAT.x1+8&&z>WAT.z0-4&&z<WAT.z1+8)continue;if(BR.d(x,z)<BR.W/2+8)continue;if(x>AP.R.x0-30&&x<AP.R.x1+30&&z>AP.R.z0-30&&z<AP.R.z1+40)continue;if(AP.rd(x,z)<30)continue;if(x>AP.INT.x0&&x<AP.INT.x1&&z>AP.INT.z0&&z<AP.INT.z1)continue;                                                                                   // ไม่มีต้นไม้บนหาด/ในทะเล
+  if(SEA.k(x,z)>-150)continue;if(z<TUN.ZB+5&&TUN.dc(x,z)<MRH+12)continue;if(x>GAS.x0-12&&x<GAS.x1+12&&z>GAS.z0-12&&z<GAS.z1+4)continue;if(x>PO.x0-10&&x<PO.x1+10&&z>PO.z0-4&&z<PO.z1+10)continue;if(x>MALL.x0-8&&x<MALL.x1+8&&z>MALL.z0-4&&z<MALL.z1+8)continue;if(x>CITY.x0-6&&x<CITY.x1&&z>CITY.z0-4&&z<CITY.z1+6)continue;if(x>=CITY2.x0&&x<CITY2.x1&&z>CITY2.z0-4&&z<CITY2.z1+6)continue;if(x>CITY3.x0-6&&x<CITY3.x1&&z>CITY3.z0-4&&z<CITY3.z1+6)continue;if(x>CITY4.x0-6&&x<CITY4.x1+6&&z>CITY4.z0-6&&z<CITY4.z1+6)continue;if(x>WAT.x0-8&&x<WAT.x1+8&&z>WAT.z0-4&&z<WAT.z1+8)continue;if(BR.d(x,z)<BR.W/2+8)continue;if(x>AP.R.x0-30&&x<AP.R.x1+30&&z>AP.R.z0-30&&z<AP.R.z1+40)continue;if(AP.rd(x,z)<30)continue;if(x>AP.INT.x0&&x<AP.INT.x1&&z>AP.INT.z0&&z<AP.INT.z1)continue;                                                                                   // ไม่มีต้นไม้บนหาด/ในทะเล
   const h=H(x,z);if(h>360)continue;
   let p=ds<220?.7:.9;if(fbm(x/170,z/170,3)<.36)p*=.25;if(h>300)p*=.4;                                               // ป่าทึบ มีทุ่งโล่งเป็นหย่อม / ยอดเขาโปร่ง
   if(rr()>p)continue;
   const coni=h>70?rr()<.7:rr()<.15,ht=coni?10+rr()*10:7+rr()*8;
   (coni?conif:broad).push([x,z,h,ht,Math.floor(rr()*5)])}
+ // ป่าดิบชื้นเขียวขจีฝั่งโรงงาน (z < ถนนหลัก): เติมต้นไม้ใบกว้างหนาแน่นอีกชั้น ทุ่งโล่งน้อย ต้นสูงใหญ่กว่า
+ for(let n=0;n<150000;n++){const r=Math.sqrt(rr())*2900,t=rr()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r;if(z>MRZ-MRH-10)continue;
+  const ds=dSite(x,z);if(ds<14||Math.abs(z-MRZ)<MRH+10)continue;
+  const s=dStr(x,z);if(s<wOf(x,z)/2+4)continue;
+  if(SEA.k(x,z)>-150)continue;if(z<TUN.ZB+5&&TUN.dc(x,z)<MRH+12)continue;if(x>GAS.x0-12&&x<GAS.x1+12&&z>GAS.z0-12&&z<GAS.z1+4)continue;if(x>PO.x0-10&&x<PO.x1+10&&z>PO.z0-4&&z<PO.z1+10)continue;if(x>MALL.x0-8&&x<MALL.x1+8&&z>MALL.z0-4&&z<MALL.z1+8)continue;if(x>CITY.x0-6&&x<CITY.x1&&z>CITY.z0-4&&z<CITY.z1+6)continue;if(x>=CITY2.x0&&x<CITY2.x1&&z>CITY2.z0-4&&z<CITY2.z1+6)continue;if(x>CITY3.x0-6&&x<CITY3.x1&&z>CITY3.z0-4&&z<CITY3.z1+6)continue;if(x>CITY4.x0-6&&x<CITY4.x1+6&&z>CITY4.z0-6&&z<CITY4.z1+6)continue;if(x>WAT.x0-8&&x<WAT.x1+8&&z>WAT.z0-4&&z<WAT.z1+8)continue;if(BR.d(x,z)<BR.W/2+8)continue;if(x>AP.R.x0-30&&x<AP.R.x1+30&&z>AP.R.z0-30&&z<AP.R.z1+40)continue;if(AP.rd(x,z)<30)continue;if(x>AP.INT.x0&&x<AP.INT.x1&&z>AP.INT.z0&&z<AP.INT.z1)continue;                                                                                   // ไม่มีต้นไม้บนหาด/ในทะเล
+  const h=H(x,z);if(h>360)continue;
+  let p=ds<40?.55:.97;if(fbm(x/170,z/170,3)<.22)p*=.5;if(h>300)p*=.5;                                               // ป่าทึบ มีทุ่งโล่งเป็นหย่อม / ยอดเขาโปร่ง
+  if(rr()>p)continue;
+  const coni=h>120?rr()<.5:rr()<.06,ht=coni?10+rr()*10:8+rr()*11;
+  (coni?conif:broad).push([x,z,h,ht,Math.floor(rr()*5)])}
  const trunkG=new THREE.CylinderGeometry(.16,.26,1,5).translate(0,.5,0),crownG=new THREE.IcosahedronGeometry(1,0),coneG=new THREE.ConeGeometry(1,1,7).translate(0,.5,0);
- const greens=[0x2f6b2f,0x3c7d36,0x4a8c3c,0x2e5e34,0x568f3a],pines=[0x24502c,0x2c5e33,0x1f4a2a,0x33673a,0x28563a];
+ const greens=[0x2f7a2f,0x3c8f36,0x4fa040,0x2e6e34,0x62a83f],pines=[0x24502c,0x2c5e33,0x1f4a2a,0x33673a,0x28563a];
  const all=[...broad,...conif];
  inst(trunkG,all,t=>{_q.identity();_p.set(t[0],t[2]-.2,t[1]);_s.set(1,t[3]*.45,1)},()=>0x5e4330);
  inst(crownG,broad,t=>{_q.setFromAxisAngle(_y,t[0]*.37);_p.set(t[0],t[2]+t[3]*.62,t[1]);_s.set(t[3]*.33,t[3]*.36,t[3]*.33)},t=>greens[t[4]]);
@@ -2488,24 +2569,202 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
    const pl=new THREE.Mesh(poleG,poleM);pl.position.y=1.2;gp.add(pl);const cn=new THREE.Mesh(canG,new THREE.MeshStandardMaterial({color:c,roughness:.6}));cn.position.y=2.55;gp.add(cn);
    const tw=new THREE.Mesh(new THREE.BoxGeometry(.7,.12,1.9),new THREE.MeshStandardMaterial({color:cols[(i+3)%cols.length],roughness:.8}));tw.position.set(1.1,.25,.2);tw.rotation.z=-.12;gp.add(tw);   // เก้าอี้ผ้าใบ
    SURR_BLD.add(gp)}}
- // ----- ฟาร์มกังหันลมผลิตไฟฟ้า 10 ต้น บนเขาฝั่งลำน้ำ -----
+ // ----- เสาสัญญาณโทรศัพท์มือถือ (โครงถักเหล็ก 4 ขา) + ไฟเตือนอากาศยานสีแดงกะพริบบนยอดเสาและยอดตึกสูง (AVL2/AVLS กะพริบใน loop) -----
+ AVL2=new THREE.MeshBasicMaterial({color:0x3a0606});AVLS=new THREE.SpriteMaterial({map:RLHALO.map,color:0xff2a2a,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false,opacity:0});
+ const TWG=[],TWA=[],AVP=[];
+ const beam=(a,b,r)=>{const d=new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]),L=d.length(),g=new THREE.CylinderGeometry(r,r,L,4);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()));g.translate((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);TWG.push(g)};
+ const tower=(x,y0,z,H,yaw)=>{const lv=6,cr=k=>{const t=k/lv,h=y0+H*t,q=3.2-2.5*t;return [[x-q,h,z-q],[x+q,h,z-q],[x+q,h,z+q],[x-q,h,z+q]]};
+  for(let k=0;k<lv;k++){const A=cr(k),B=cr(k+1);for(let i=0;i<4;i++){const j=(i+1)%4;beam(A[i],B[i],.32);beam(A[i],B[j],.14);beam(A[j],B[i],.14);beam(B[i],B[j],.16)}}
+  const yt=y0+H;beam([x,yt,z],[x,yt+5,z],.08);TWG.push(new THREE.BoxGeometry(2.4,.15,2.4).translate(x,yt-.1,z));
+  for(let q=0;q<3;q++){const a=yaw+q*TAU/3;for(const dy of[-1.4,-4.6])TWA.push(new THREE.BoxGeometry(.5,2.4,.16).rotateY(Math.PI/2-a).translate(x+Math.cos(a)*1.35,yt+dy,z+Math.sin(a)*1.35))}   // แผงเสาอากาศ 3 ทิศ × 2 ชั้น
+  TWA.push(new THREE.CylinderGeometry(.6,.6,.2,16).rotateZ(Math.PI/2).rotateY(-(yaw+.9)).translate(x+Math.cos(yaw+.9)*1.2,yt-8,z+Math.sin(yaw+.9)*1.2));   // จานไมโครเวฟ
+  TWA.push(new THREE.BoxGeometry(2.4,2.4,1.6).translate(x+4.6,y0+1.2,z));AVP.push([x,yt+5.3,z,12])};                   // ตู้อุปกรณ์ฐานเสา + ไฟแดงยอดเสา
+ // ----- ชุมชนเมืองฝั่งตรงข้ามโรงงาน: ซอยหลัก/ซอยย่อยคดเคี้ยวออกจากถนนหลัก + ตรอกแยกเชื่อมกัน ; ตึกแถวริมถนน อพาร์ทเม้นท์ คอนโด บ้านชุมชนอัดแน่นเต็มพื้นที่ -----
+ //  วางบนตาราง occupancy 2 ม. (กันทับถนน/อาคารอื่น/พื้นที่ต้องเว้น: ไปรษณีย์ ห้าง วัด ทางด่วนสนามบิน อุโมงค์) ; อาคารทั้งหมดรวมเป็น 2 mesh (ผนังมีลายหน้าต่าง + หลังคา) เพื่อความเร็ว
+ //  กลางคืน: หน้าต่างบางบานเปิดไฟ (CITYM.emissiveIntensity ใน setTime) + ไฟซอย
+ {const tC=performance.now(),RA=[CITY,CITY2,CITY3,CITY4];let s5=777;const r5=()=>(s5=(s5*16807)%2147483647)/2147483647;
+  const CS=2,X0=CITY3.x0,Z0=CITY.z0,GW=Math.ceil((CITY2.x1-X0)/CS),GH=Math.ceil((CITY4.z1-Z0)/CS),occ=new Uint8Array(GW*GH);   // 0 ว่าง 1 ห้าม 2 ถนน 3 อาคาร/ต้นไม้
+  const inRA=(x,z)=>RA.some(R=>x>R.x0&&x<R.x1&&z>R.z0&&z<R.z1),inR=(R,x,z,m)=>x>R.x0-m&&x<R.x1+m&&z>R.z0-m&&z<R.z1+m;
+  const banF=(x,z)=>!inRA(x,z)||z<MRZ+MRH+3||inR(PO,x,z,5)||inR(MALL,x,z,6)||inR(WAT,x,z,10)||Math.abs(x-AP.XA)<42||(x>-875&&x<-525&&z<MRZ+200)||AP.rd(x,z)<28
+   ||Math.hypot(x-TUN.XS,z-(TUN.ZP+220))<340||TUN.dc(x,z)<28||dStr(x,z)<60||SEA.k(x,z)>-220||BR.d(x,z)<16;
+  for(let j=0;j<GH;j++)for(let i=0;i<GW;i++)if(banF(X0+(i+.5)*CS,Z0+(j+.5)*CS))occ[j*GW+i]=1;
+  const cell=(x,z)=>{const i=Math.floor((x-X0)/CS),j=Math.floor((z-Z0)/CS);return i<0||j<0||i>=GW||j>=GH?1:occ[j*GW+i]};
+  const rect=(cx,cz,w,d,th,m,set)=>{const ca=Math.cos(th),sa=Math.sin(th),hw=w/2+m,hd=d/2+m,ex=Math.abs(ca)*hw+Math.abs(sa)*hd,ez=Math.abs(sa)*hw+Math.abs(ca)*hd;
+   const i0=Math.floor((cx-ex-X0)/CS),i1=Math.floor((cx+ex-X0)/CS),j0=Math.floor((cz-ez-Z0)/CS),j1=Math.floor((cz+ez-Z0)/CS);
+   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const x=X0+(i+.5)*CS-cx,z=Z0+(j+.5)*CS-cz,lx=x*ca+z*sa,lz=-x*sa+z*ca;if(Math.abs(lx)>hw||Math.abs(lz)>hd)continue;
+    if(i<0||j<0||i>=GW||j>=GH){if(!set)return false;continue}const k=j*GW+i;if(set)occ[k]=set;else if(occ[k])return false}return true};
+  // ---- ถนน: ซอยออกจากถนนหลัก (ปากซอยอยู่กึ่งกลางระหว่างเสาไฟถนนหลักฝั่งนี้) ----
+  const roads=[],lx0=-2100+17.5;
+  for(let k=Math.ceil((X0+25-lx0-17.5)/35);;k+=2+Math.floor(r5()*3)){const sx=lx0+17.5+35*k;if(sx>CITY2.x1-12)break;if(cell(sx,MRZ+MRH+6)===1||cell(sx,MRZ+30)===1)continue;
+   const main=r5()<.32,hw=main?4.5:3,L=main?480+r5()*260:160+r5()*420,pts=[[sx,MRZ+MRH]];let x=sx,z=MRZ+MRH+6,a=Math.PI/2,da=0;pts.push([x,z]);
+   for(let d=0;d<L;d+=6){da+=(r5()-.5)*.06;da*=.92;a=Math.max(Math.PI/2-.4,Math.min(Math.PI/2+.4,a+da));const nx=x+Math.cos(a)*6,nz=z+Math.sin(a)*6;if(cell(nx,nz)===1)break;x=nx;z=nz;pts.push([x,z])}
+   if(pts.length>5)roads.push({pts,hw,kind:main?2:1,y0:.15})}
+  for(let z=MRZ+260;z<MRZ+1100;z+=80+r5()*60)for(const s of[-1,1]){if(r5()<.2)continue;const sx=AP.XA+s*44;if(cell(sx+s*6,z)===1)continue;   // ซอยแยกจากถนนเข้าสนามบิน (ออกซ้าย/ขวา)
+   const main=r5()<.3,hw=main?4.5:3,L=220+r5()*420,a0=s>0?0:Math.PI,pts=[[AP.XA+s*11,z],[sx,z]];let x=sx,zz=z,a=a0,da=0;
+   for(let d=0;d<L;d+=6){da+=(r5()-.5)*.06;da*=.92;a=Math.max(a0-.4,Math.min(a0+.4,a+da));const nx=x+Math.cos(a)*6,nz=zz+Math.sin(a)*6;if(cell(nx,nz)===1)break;x=nx;zz=nz;pts.push([x,zz])}
+   if(pts.length>5)roads.push({pts,hw,kind:main?2:1,y0:.21})}
+  const RAw=RA.map(R=>(R.x1-R.x0)*(R.z1-R.z0)),RAs=RAw.reduce((a,b)=>a+b),pickR=()=>{let t=r5()*RAs;for(let i=0;i<RA.length;i++){t-=RAw[i];if(t<=0)return RA[i]}return RA[0]};
+  const prep=r=>{const c=[0];for(let i=1;i<r.pts.length;i++)c.push(c[i-1]+Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1]));r.cum=c;r.L=c[c.length-1]};
+  const pose=(r,d)=>{let i=1;while(i<r.cum.length-1&&r.cum[i]<d)i++;const a=r.pts[i-1],b=r.pts[i],t=Math.max(0,Math.min(1,(d-r.cum[i-1])/((r.cum[i]-r.cum[i-1])||1))),dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz)||1;return [a[0]+dx*t,a[1]+dz*t,dx/L,dz/L]};
+  const markRoad=r=>{for(let i=1;i<r.pts.length;i++){const [ax,az]=r.pts[i-1],[bx,bz]=r.pts[i],L=Math.hypot(bx-ax,bz-az)||1;rect((ax+bx)/2,(az+bz)/2,L+r.hw,r.hw*2+1,Math.atan2(bz-az,bx-ax),0,2)}};
+  roads.forEach(r=>{prep(r);markRoad(r)});
+  // ---- ตรอก/ซอยย่อยแยกจากซอย (กว้าง 3.6 ม.) คดเล็กน้อย ชนซอยข้างเคียงได้ ----
+  const nS=roads.length;for(let q=0;q<nS;q++){const r=roads[q];for(let d=30+r5()*20;d<r.L-15;d+=32+r5()*34){if(r5()<.6)continue;const s=r5()<.5?-1:1,[px,pz,tx,tz]=pose(r,d);
+    let a=Math.atan2(tz,tx)+s*(Math.PI/2+(r5()-.5)*.3),x=px-tz*s*r.hw,z=pz+tx*s*r.hw,da=0;const pts=[[x,z]],L=25+r5()*110;
+    for(let e=0;e<L;e+=4){da+=(r5()-.5)*.08;da*=.9;a+=da;const nx=x+Math.cos(a)*4,nz=z+Math.sin(a)*4,c=cell(nx,nz);if(c===1||c===3)break;x=nx;z=nz;pts.push([x,z]);if(c===2&&e>6)break}
+    if(pts.length>4){const al={pts,hw:1.8,kind:3};prep(al);markRoad(al);roads.push(al)}}}
+  // ---- ผิวถนน (ribbon รวม mesh) ----
+  {const mk=(list,y,m)=>{const pos=[];for(const r of list){const P=r.pts,nr=i=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [-(b[1]-a[1])/L*r.hw,(b[0]-a[0])/L*r.hw]};
+     for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],na=nr(i-1),nb=nr(i);pos.push(a[0]+na[0],y,a[1]+na[1],b[0]-nb[0],y,b[1]-nb[1],b[0]+nb[0],y,b[1]+nb[1], a[0]+na[0],y,a[1]+na[1],a[0]-na[0],y,a[1]-na[1],b[0]-nb[0],y,b[1]-nb[1])}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_,i)=>i%3===1?1:0),3));
+    const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:m,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));o.receiveShadow=true;SURR_BLD.add(o)};
+   mk(roads.filter(r=>r.kind<3),.27,0x45484f);mk(roads.filter(r=>r.kind===3),.268,0x45484f)}   // สีเดียวกับถนนหลัก
+  // ปากซอย: ขอบโค้งรับมุม (curb return รัศมี 4.5 ม.) + ลาดจากระดับผิวถนนหลักขึ้นข้ามแนวฟุตบาท ให้รอยต่อเนียน
+  {const pos=[],RC2=4.5,N=10;for(const r of roads){if(r.kind===3||r.y0===undefined)continue;const [ax,az]=r.pts[0],[bx,bz]=r.pts[1],L=Math.hypot(bx-ax,bz-az)||1,ux=(bx-ax)/L,uz=(bz-az)/L,nx=-uz,nz=ux;
+    const row=k=>{const t=k/N*RC2,e=RC2-Math.sqrt(Math.max(0,RC2*RC2-(RC2-t)*(RC2-t))),h=r.hw+e,y=t<.6?r.y0+(.27-r.y0)*t/.6:.27,cx=ax+ux*t,cz=az+uz*t;return [[cx-nx*h,y,cz-nz*h],[cx+nx*h,y,cz+nz*h]]};
+    for(let k=0;k<N;k++){const [a,b]=row(k),[c,d]=row(k+1);pos.push(...a,...b,...d,...a,...d,...c)}}
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+   const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x45484f,roughness:.92,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));o.receiveShadow=true;SURR_BLD.add(o)}
+  // เส้นจราจร: ซอย = เส้นประขาวกึ่งกลาง (ยาว 3 ม. เว้น 5 ม.) ; ซอยหลัก = + เส้นขอบทางทึบ ; ทุกซอย = เส้นหยุดขาวที่ปากซอย
+  {const pos=[],strip=(r,d0,d1,lat,w)=>{for(let d=d0;d<d1-.01;d+=2){const e=Math.min(d1,d+2),[ax,az,atx,atz]=pose(r,d),[bx,bz,btx,btz]=pose(r,e),y=.285,
+     A=[ax-atz*(lat-w/2),y,az+atx*(lat-w/2)],B=[ax-atz*(lat+w/2),y,az+atx*(lat+w/2)],C2=[bx-btz*(lat+w/2),y,bz+btx*(lat+w/2)],D=[bx-btz*(lat-w/2),y,bz+btx*(lat-w/2)];pos.push(...A,...B,...C2,...A,...C2,...D)}};
+   for(const r of roads){if(r.kind===3)continue;const st=r.y0!==undefined?6:2;for(let d=st+2;d<r.L-3;d+=8)strip(r,d,Math.min(d+3,r.L-3),0,.15);
+    if(r.kind===2)for(const sd of[-1,1])strip(r,st,r.L-1,sd*(r.hw-.35),.15);
+    if(r.y0!==undefined){const [x,z,tx,tz]=pose(r,st),y=.286,hw=r.hw-.2;pos.push(x-tz*-hw,y,z+tx*-hw, x-tz*hw,y,z+tx*hw, x-tz*hw+tx*.4,y,z+tx*hw+tz*.4, x-tz*-hw,y,z+tx*-hw, x-tz*hw+tx*.4,y,z+tx*hw+tz*.4, x-tz*-hw+tx*.4,y,z+tx*-hw+tz*.4)}}   // เส้นหยุด
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_,i)=>i%3===1?1:0),3));
+   SURR_BLD.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4})))}
+  // ---- เครื่องมือสร้างอาคาร (สะสม vertex แล้วรวมเป็น mesh เดียว) ----
+  const W={p:[],n:[],u:[],c:[]},R={p:[],n:[],u:[],c:[]},cl=new THREE.Color();let PUB=0;
+  const tri=(B,a,b,c,k,ua,ub,uc)=>{const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const L=Math.hypot(nx,ny,nz)||1;
+   for(const [p,uv] of[[a,ua],[b,ub],[c,uc]]){B.p.push(p[0],p[1],p[2]);B.n.push(nx/L,ny/L,nz/L);B.u.push(uv[0],uv[1]);B.c.push(k.r,k.g,k.b)}};
+  const quad=(B,a,b,c,d,k,ua=[0,0],ub=[0,0],uc=[0,0],ud=[0,0])=>{tri(B,a,b,c,k,ua,ub,uc);tri(B,a,c,d,k,ua,uc,ud)};
+  const U0=[.004,.004],FH=3.1;
+  const box=(cx,cz,y0,w,d,h,th,wc,rc,plain)=>{const ca=Math.cos(th),sa=Math.sin(th),P=(lx,y,lz)=>[cx+lx*ca-lz*sa,y,cz+lx*sa+lz*ca],c=[[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]];
+   const wk=cl.clone().setHex(wc),rk=new THREE.Color(rc),fl=Math.max(1,Math.round(h/FH))/8,uo=Math.floor(r5()*8)/8,vo=Math.floor(r5()*8)/8;
+   for(let i=0;i<4;i++){const a=c[i],b=c[(i+1)%4],u1=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/3.4))/8;
+    if(plain)quad(R,P(b[0],y0,b[1]),P(a[0],y0,a[1]),P(a[0],y0+h,a[1]),P(b[0],y0+h,b[1]),wk);
+    else quad(W,P(b[0],y0,b[1]),P(a[0],y0,a[1]),P(a[0],y0+h,a[1]),P(b[0],y0+h,b[1]),wk,[uo,vo],[uo+u1,vo],[uo+u1,vo+fl],[uo,vo+fl])}
+   if(rc!==null)quad(R,P(-w/2,y0+h,-d/2),P(-w/2,y0+h,d/2),P(w/2,y0+h,d/2),P(w/2,y0+h,-d/2),rk)};
+  const gable=(cx,cz,y0,w,d,rh,th,wc,rc)=>{const ca=Math.cos(th),sa=Math.sin(th),P=(lx,y,lz)=>[cx+lx*ca-lz*sa,y,cz+lx*sa+lz*ca],o=.45,X=w/2+o,Z=d/2+o,wk=new THREE.Color(wc),rk=new THREE.Color(rc);
+   quad(R,P(X,y0,-Z),P(-X,y0,-Z),P(-X,y0+rh,0),P(X,y0+rh,0),rk);quad(R,P(-X,y0,Z),P(X,y0,Z),P(X,y0+rh,0),P(-X,y0+rh,0),rk);
+   tri(W,P(w/2,y0,d/2),P(w/2,y0,-d/2),P(w/2,y0+rh,0),wk,U0,U0,U0);tri(W,P(-w/2,y0,-d/2),P(-w/2,y0,d/2),P(-w/2,y0+rh,0),wk,U0,U0,U0)};
+  const HW=[0xf3eee4,0xe8dcc6,0xdfe7e9,0xf2e2cf,0xe4e9dc,0xf7f1e6,0xe9d7c9,0xd9e2ea,0xf0e6b8,0xcfe0d0],HR=[0x9b3d2b,0x3f5f86,0x8a8f96,0xb86a2e,0x6f7a5a,0x7d4a3a,0x5a6470,0xa8a49c],
+   SW=[0xf1e3c8,0xe5ece6,0xf3d9c4,0xe9e4f0,0xf4efd8,0xd8e6ef,0xefd3d3,0xe2e8d4],AW=[0xf2ece0,0xe6dccb,0xdde5ea,0xf1e1d2,0xe9eee6],CW=[0xf4f5f6,0xdfe8ef,0xb9ccdb,0xe9e4dc,0xcfd8de],RC=()=>[0xa3a29d,0x9b9a94,0xb0aea7,0x8f8e89][(r5()*4)|0];
+  const pk=a=>a[(r5()*a.length)|0];let nB=0;
+  const house=(cx,cz,w,d,th)=>{const f=r5()<.45?2:1,h=f*FH+.2,wc=pk(HW);if(r5()<.78){box(cx,cz,0,w,d,h,th,wc,null);gable(cx,cz,h,w,d,1+r5()*.9,th,wc,pk(HR))}else box(cx,cz,0,w,d,h,th,wc,RC());nB++};
+  const TY={house:()=>({k:'house',w:6+r5()*3.5,d:7+r5()*3.5,sb:3+r5()*3,gap:6+r5()*8,m:2.5}),
+   shop:()=>{const n=4+((r5()*7)|0);return {k:'shop',n,w:n*4.2,d:14,sb:1.5,gap:14+r5()*18,m:1.5,f:3+((r5()*2)|0)}},
+   apt:()=>({k:'apt',w:18+r5()*18,d:12+r5()*5,sb:6+r5()*5,gap:18+r5()*16,m:4,f:5+((r5()*4)|0)}),
+   condo:()=>({k:'condo',w:22+r5()*12,d:18+r5()*7,sb:10+r5()*6,gap:30+r5()*20,m:8,f:14+((r5()*24)|0)})};
+  const emit=(T,cx,cz,th)=>{if(T.k==='house')return house(cx,cz,T.w,T.d,th);
+   if(T.k==='shop'){const ca=Math.cos(th),sa=Math.sin(th);for(let i=0;i<T.n;i++){const lx=-T.w/2+2.1+i*4.2,h=T.f*3.4+(r5()<.2?3.4:0);box(cx+lx*ca,cz+lx*sa,0,4.15,T.d,h,th,pk(SW),RC())}nB+=T.n;return}
+   if(T.k==='apt'){box(cx,cz,0,T.w,T.d,T.f*FH,th,pk(AW),RC());nB++;return}
+   {const h=T.f*FH,pw=T.w+6,pd=T.d+6;box(cx,cz,0,pw,pd,4*FH,th,pk(AW),RC());box(cx,cz,4*FH,T.w,T.d,h-4*FH,th,pk(CW),RC());box(cx,cz,h,6,5,4,th,0xb7b8b4,0x9b9a94,true);beam([cx,h+4,cz],[cx,h+11,cz],.09);beam([cx-.6,h+9,cz],[cx+.6,h+9,cz],.04);AVP.push([cx,h+11.3,cz,7]);nB++}};   // ตึกสูง: เสาล่อฟ้า + ไฟเตือนอากาศยาน
+  // สวนหน้าบ้าน/หน้าอาคาร + ทางเข้า: สนามหญ้าระหว่างขอบซอยกับหน้าอาคาร, ทางรถ/ทางเดินคอนกรีตถึงประตู, ประตูหน้า, รั้วเตี้ย (บ้าน), ไม้พุ่ม (InstancedMesh)
+  //  f = ด้านหน้าในแกน z ของอาคาร (±1) ; hw = ครึ่งความกว้างถนนที่หันเข้า (−1 = บ้านเติมช่องว่าง ไม่มีถนน → สวนรอบตัวบ้าน + ทางเดินสั้น)
+  const SHR=[],GRN=new THREE.Color(0x6fae4f),GRN2=new THREE.Color(0x5f9e45),PAV=new THREE.Color(0xc9c4b8),DRK=new THREE.Color(0x5a3b26),GLS=new THREE.Color(0x3a5568),FEN=new THREE.Color(0xe9e4da);
+  const yard=(T,cx,cz,th,f,hw)=>{const ca=Math.cos(th),sa=Math.sin(th),P=(lx,y,lz)=>[cx+lx*ca-lz*sa,y,cz+lx*sa+lz*ca],w=T.w,d=T.d,z0=d/2;
+   const flat=(x0,x1,a,b,y,k)=>{const za=Math.min(a,b),zb=Math.max(a,b);quad(R,P(x0,y,za),P(x0,y,zb),P(x1,y,zb),P(x1,y,za),k)};
+   const door=(lx,dw,dh,k)=>{const zz=f*(z0+.04);quad(R,P(lx-dw/2,.2,zz),P(lx+dw/2,.2,zz),P(lx+dw/2,.2+dh,zz),P(lx-dw/2,.2+dh,zz),k)};
+   const shrub=(lx,lz,r)=>{const [x,,z]=P(lx,0,lz);SHR.push([x,z,r])};
+   if(hw<0){flat(-w/2-3,w/2+3,-z0-3,z0+3,.19,GRN2);const dx=-w*.2;door(dx,1.1,2.2,DRK);flat(dx-.6,dx+.6,f*z0,f*(z0+3),.21,PAV);shrub(w/2+1.6,f*(z0+1.6),.7);shrub(-w/2-1.6,-f*(z0+1.4),.8);return}
+   const sb=T.sb,ze=f*(z0+sb);rect(...P(0,0,f*(z0+sb/2)).filter((_,i)=>i!==1),w,sb,th,0,3);   // จองพื้นที่สวนหน้าอาคาร
+   if(T.k==='shop'){flat(-w/2,w/2,f*z0,ze,.21,PAV);for(let i=0;i<T.n;i++){const lx=-w/2+2.1+i*4.2;door(lx,3.4,2.6,new THREE.Color(0x8d939a))}return}   // หน้าตึกแถว: ลานคอนกรีตเต็มหน้า + ประตูม้วน
+   if(T.k==='house'){const dvx=w/2-1.9,wkx=-w*.2;flat(-w/2,w/2,f*z0,ze,.2,GRN);flat(dvx-1.5,dvx+1.5,f*z0,ze,.215,PAV);flat(wkx-.6,wkx+.6,f*z0,ze,.215,PAV);door(wkx,1.1,2.2,DRK);
+    const zf=f*(z0+sb-.25);for(const [a,b] of[[-w/2,wkx-.8],[wkx+.8,dvx-1.7]])if(b-a>.4)box(...P((a+b)/2,0,zf).filter((_,i)=>i!==1),0,b-a,.15,.9,th,0xe9e4da,0xd9d4ca,true);   // รั้วเตี้ยเว้นทางเข้า
+    for(const lx of[-w/2+1,wkx-1.6,wkx+1.6])if(Math.abs(lx-dvx)>2.4)shrub(lx,f*(z0+.9),.55+r5()*.35);if(r5()<.6)shrub(-w/2+1.2,f*(z0+sb-1.3),.9);return}
+   // อพาร์ทเม้นท์/คอนโด: สนามหญ้า + ทางเข้ากว้างกลางอาคาร + ประตูกระจก + กันสาด + แนวพุ่มไม้
+   const ew=T.k==='condo'?7:4;flat(-w/2,w/2,f*z0,ze,.2,GRN);flat(-ew/2,ew/2,f*z0,ze,.215,PAV);door(0,ew-1,T.k==='condo'?3.4:2.8,GLS);
+   box(...P(0,0,f*(z0+1.4)).filter((_,i)=>i!==1),T.k==='condo'?3.6:2.9,ew+1,2.8,.3,th,0xd9dbdf,0xc9ccd1,true);
+   for(let lx=-w/2+1.5;lx<w/2-1;lx+=2.6)if(Math.abs(lx)>ew/2+1)shrub(lx,f*(z0+.9),.6+r5()*.3);for(const sx of[-1,1])shrub(sx*(ew/2+2),f*(z0+sb-1.4),1.1)};
+  const pick=(r,pz)=>{const zd=pz-MRZ,x=r5();if(r.kind===0)return x<.1?TY.condo():x<.28?TY.apt():TY.shop();if(r.kind===3)return TY.house();
+   if(zd<160)return x<.48?TY.shop():x<.72?TY.apt():x<.84?TY.condo():TY.house();if(zd<380)return x<.14?TY.shop():x<.42?TY.apt():x<.49?TY.condo():TY.house();return x<.16?TY.apt():x<.18?TY.condo():TY.house()};
+  // ---- พื้นที่สาธารณะ (จองก่อนวางอาคาร): สวนสาธารณะมีบ่อน้ำ/ทางเดิน/ศาลา, สนามฟุตบอล, ลานกีฬาอเนกประสงค์, สนามเด็กเล่น, ลานโล่งหน้าชุมชน ----
+  {const lawn=M(0x78b257,{roughness:1}),walk=M(0xd8cfbd,{roughness:.95}),wat=new THREE.MeshStandardMaterial({color:0x3f93b4,roughness:.1,metalness:.15}),wh=M(0xf4f4f2),tr=M(0x5e4330),lf=M(0x3f8a3a,{roughness:.9}),
+    pv=M(0xc9c6bf,{roughness:.9}),cf=M(0x2f7a4f,{roughness:.8}),rf=M(0x9b3d2b,{roughness:.7}),G=[];const add=(g,m,x,y,z,ry=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.y=ry;o.receiveShadow=true;o.castShadow=y>.5;G.push(o)};
+   const free=(x,z,w,d)=>rect(x,z,w,d,0,4,0),own=(x,z,w,d)=>rect(x,z,w,d,0,1,3),tree=(x,z,r)=>{add(new THREE.CylinderGeometry(.2,.3,2.6,6),tr,x,1.3,z);add(new THREE.IcosahedronGeometry(r,1),lf,x,2.6+r*.8,z)};
+   const spots=[];for(let n=0;n<4000&&spots.length<22;n++){const kind=spots.length<6?'park':['field','court','play','plaza','park'][spots.length%5],w=kind==='park'?70+r5()*50:kind==='field'?78:kind==='court'?40:kind==='play'?30:36,d=kind==='park'?60+r5()*40:kind==='field'?52:kind==='court'?30:26;
+    const RR=pickR(),x=RR.x0+20+r5()*(RR.x1-RR.x0-40),z=Math.max(MRZ+40,RR.z0+20)+r5()*(RR.z1-Math.max(MRZ+40,RR.z0+20)-20);if(!free(x,z,w,d))continue;if(spots.some(([a,b])=>Math.hypot(a-x,b-z)<150))continue;own(x,z,w,d);spots.push([x,z,w,d,kind])}
+   for(const [x,z,w,d,k] of spots){add(new THREE.BoxGeometry(w,.12,d),lawn,x,.08,z);
+    if(k==='park'){const pr=Math.min(w,d)*.22;add(new THREE.CylinderGeometry(pr,pr,.1,32),wat,x+w*.12,.18,z);add(new THREE.TorusGeometry(pr+2,1.1,4,40).rotateX(Math.PI/2),walk,x+w*.12,.15,z);
+      add(new THREE.BoxGeometry(w-4,.05,2.4),walk,x,.17,z-d/2+6);add(new THREE.BoxGeometry(2.4,.05,d-4),walk,x-w/2+8,.17,z);
+      {const sx=x-w/2+16,sz=z+d/2-12;for(const dx of[-2.5,2.5])for(const dz of[-2.5,2.5])add(new THREE.BoxGeometry(.3,3,.3),wh,sx+dx,1.5,sz+dz);add(new THREE.ConeGeometry(5,2.2,4).rotateY(Math.PI/4),rf,sx,4.1,sz)}   // ศาลา
+      for(let i=0;i<14;i++){const a=r5()*Math.PI*2,rr=pr+6+r5()*(Math.min(w,d)*.5-pr-8);tree(x+w*.12+Math.cos(a)*rr,z+Math.sin(a)*rr*.8,1.8+r5()*1.6)}
+      for(let i=0;i<6;i++)add(new THREE.BoxGeometry(1.8,.45,.5),M(0x8a5a35),x-w/2+14+i*((w-28)/5),.35,z-d/2+8.2)}
+    else if(k==='field'){add(new THREE.BoxGeometry(68,.05,44),M(0x4f9e3f,{roughness:1}),x,.16,z);for(const [a,b,c,e] of[[68,.3,0,22],[68,.3,0,-22],[.3,44,34,0],[.3,44,-34,0],[.3,44,0,0]])add(new THREE.BoxGeometry(a,.02,b),wh,x+c,.2,z+e);
+      add(new THREE.TorusGeometry(6,.15,4,32).rotateX(Math.PI/2),wh,x,.2,z);for(const s of[-1,1]){add(new THREE.BoxGeometry(.2,2.4,7.3),wh,x+s*34,1.3,z);add(new THREE.BoxGeometry(.2,.2,7.3),wh,x+s*34,2.5,z)}}
+    else if(k==='court'){add(new THREE.BoxGeometry(34,.05,22),cf,x,.17,z);add(new THREE.BoxGeometry(.2,.02,22),wh,x,.2,z);for(const s of[-1,1]){add(new THREE.CylinderGeometry(.1,.1,3.2,6),wh,x+s*15,1.6,z);add(new THREE.BoxGeometry(.1,1.1,1.8),wh,x+s*14.6,3.2,z)}
+      add(new THREE.BoxGeometry(14,4,.2),M(0x6f9bc4),x,2,z-d/2+1)}   // ลานกีฬาอเนกประสงค์ (บาส/ฟุตซอล) + หลังคาแดดด้านข้าง
+    else if(k==='play'){add(new THREE.BoxGeometry(22,.06,18),M(0xd6b48a,{roughness:1}),x,.17,z);add(new THREE.BoxGeometry(4,2.6,4),M(0xe0412f),x-5,1.4,z);add(new THREE.ConeGeometry(3,1.8,4).rotateY(Math.PI/4),M(0xf2c21b),x-5,3.6,z);
+      const sl=new THREE.Mesh(new THREE.BoxGeometry(1.2,.15,5),M(0x2b9bd8));sl.position.set(x-5,1.4,z+4.2);sl.rotation.x=-.45;G.push(sl);for(const dx of[3,6])add(new THREE.BoxGeometry(.15,2.6,.15),M(0x2b9bd8),x+dx,1.4,z-3);add(new THREE.BoxGeometry(3.5,.15,.15),M(0x2b9bd8),x+4.5,2.7,z-3);
+      tree(x+9,z+7,2.2);tree(x-9,z-7,2)}
+    else {add(new THREE.BoxGeometry(w-2,.06,d-2),pv,x,.17,z);add(new THREE.CylinderGeometry(.12,.14,10,8),M(0x9aa0a6),x,5,z);for(let i=0;i<8;i++){const a=i/8*Math.PI*2;tree(x+Math.cos(a)*(w/2-4),z+Math.sin(a)*(d/2-4),1.6)}   // ลานโล่งชุมชน + เสาธง
+      const fl=new THREE.Mesh(new THREE.PlaneGeometry(2.4,1.6),new THREE.MeshStandardMaterial({color:0xd0202c,side:THREE.DoubleSide}));fl.position.set(x+1.25,9,z);G.push(fl)}}
+   {const by=new Map();for(const o of G){o.updateMatrixWorld(true);const k=o.material.uuid;(by.get(k)||by.set(k,[]).get(k)).push(o)}
+    for(const L of by.values()){const g=mergeGeometries(L.map(o=>{const g=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrixWorld);for(const n of Object.keys(g.attributes))if(!['position','normal','uv'].includes(n))g.deleteAttribute(n);if(!g.attributes.uv)g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));return g}),false);
+     if(!g)continue;const m=new THREE.Mesh(g,L[0].material);m.castShadow=L.some(o=>o.castShadow);m.receiveShadow=true;SURR_BLD.add(m)}}
+   PUB=spots.length}
+  // ---- วางอาคารเรียงริมถนน (ถนนหลักฝั่งนี้ + ทุกซอย/ตรอก ทั้งสองข้าง) ----
+  const front={pts:[[X0,MRZ],[CITY2.x1,MRZ]],hw:MRH+2.6,kind:0,sides:[1]};prep(front);
+  for(const r of[front,...roads])for(const s of r.sides||[-1,1]){let d=r.kind===0?0:r.hw+2;while(d<r.L-2){const [px,pz,tx,tz]=pose(r,d),T=pick(r,pz),nx=-tz*s,nz=tx*s,off=r.hw+T.sb+T.d/2,cx=px+nx*off,cz=pz+nz*off,th=Math.atan2(tz,tx);
+    if(r5()<.3){d+=14+r5()*20;continue}   // เว้นที่ว่างเป็นช่วง ๆ
+    if(rect(cx,cz,T.w,T.d,th,T.m,0)){rect(cx,cz,T.w,T.d,th,T.m,3);emit(T,cx,cz,th);yard(T,cx,cz,th,-s,r.hw);d+=T.w+T.gap}else d+=4}}
+  // ---- เติมบ้านชุมชนในช่องว่างระหว่างแนวถนน (หันตามแนวกริดหลักเอียงเล็กน้อย) ----
+  for(let n=0;n<2800;n++){const R0=pickR(),x=R0.x0+r5()*(R0.x1-R0.x0),z=R0.z0+r5()*(R0.z1-R0.z0);if(cell(x,z))continue;const T=TY.house(),th=(r5()<.5?0:Math.PI/2)+(r5()-.5)*.25;
+   if(rect(x,z,T.w,T.d,th,5,0)){rect(x,z,T.w,T.d,th,5,3);house(x,z,T.w,T.d,th);yard(T,x,z,th,r5()<.5?-1:1,-1)}}
+  {const ct=[];for(let n=0;n<4000&&ct.length<5;n++){const RR=pickR(),x=RR.x0+10+r5()*(RR.x1-RR.x0-20),z=RR.z0+10+r5()*(RR.z1-RR.z0-20);if(ct.some(([a,b])=>Math.hypot(a-x,b-z)<320))continue;   // เสาสัญญาณในชุมชน 5 ต้น
+    if(!rect(x+2,z,12,9,0,1,0))continue;rect(x+2,z,12,9,0,1,3);ct.push([x,z]);tower(x,0,z,34+r5()*10,r5()*TAU)}}
+  if(SHR.length){const n=SHR.length,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),o=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),M(0x4a8c3c,{roughness:.9}),n);
+   SHR.forEach(([x,z,r],i)=>o.setMatrixAt(i,m4.compose(V(x,.2+r*.6,z),q,V(r,r*.8,r))));o.castShadow=true;o.frustumCulled=false;SURR_BLD.add(o)}
+  const mkM=(B,mat)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(B.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B.n,3));
+   g.setAttribute('uv',new THREE.Float32BufferAttribute(B.u,2));g.setAttribute('color',new THREE.Float32BufferAttribute(B.c,3));g.computeBoundingSphere();const o=new THREE.Mesh(g,mat);o.castShadow=true;o.receiveShadow=true;SURR_BLD.add(o)};
+  const wT=cv(512,512,(g,w,h)=>{g.fillStyle='#ffffff';g.fillRect(0,0,w,h);for(let i=0;i<8;i++)for(let j=0;j<8;j++){g.fillStyle='#3a4855';g.fillRect(i*64+12,j*64+14,40,30);g.fillStyle='#c8c9c6';g.fillRect(i*64+9,j*64+45,46,4);g.fillStyle='rgba(0,0,0,.08)';g.fillRect(i*64,j*64+60,64,4)}});
+  const lT=cv(512,512,(g,w,h)=>{g.fillStyle='#000';g.fillRect(0,0,w,h);for(let i=0;i<8;i++)for(let j=0;j<8;j++)if(r5()<.24){g.fillStyle=['#c9a46a','#d6b885','#d9cfb4','#a9b8cc'][(r5()*4)|0];g.fillRect(i*64+12,j*64+14,40,30)}});
+  CITYM=new THREE.MeshStandardMaterial({map:wT,vertexColors:true,roughness:.78,emissive:0xffffff,emissiveMap:lT,emissiveIntensity:.01+.45*NIGHTK});
+  mkM(W,CITYM);mkM(R,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide}));
+  // ---- ไฟซอย (สลับข้างทุก 30 ม.) + แสงตกพื้น ; ต้นไม้ริมทาง/ในช่องว่าง ----
+  {const L=[];for(const r of roads){if(r.kind===3)continue;let sd=1;for(let d=12;d<r.L-4;d+=30){const [px,pz,tx,tz]=pose(r,d);sd=-sd;L.push([px-tz*sd*(r.hw+.5),pz+tx*sd*(r.hw+.5),tz*sd,-tx*sd])}}
+   const n=L.length,du=new THREE.Object3D(),IM=(g,m,sh)=>{const o=new THREE.InstancedMesh(g,m,n);o.castShadow=sh;o.frustumCulled=false;SURR_BLD.add(o);return o};
+   const iP=IM(new THREE.CylinderGeometry(.06,.09,6.5,6),M(0x8d939a,{metalness:.5,roughness:.45}),true),iH=IM(new THREE.BoxGeometry(.5,.12,.26),lampM,false),iG=IM(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),RLPOOL,false);iG.renderOrder=1;
+   L.forEach(([x,z,dx,dz],i)=>{const set=(im,px,py,pz,s=1)=>{du.position.set(px,py,pz);du.rotation.set(0,Math.atan2(-dz,dx),0);du.scale.set(s,1,s);du.updateMatrix();im.setMatrixAt(i,du.matrix)};
+    set(iP,x,3.25,z);set(iH,x+dx*.5,6.45,z+dz*.5);set(iG,x+dx*2,.32,z+dz*2,13)})}
+  {const T=[];for(let n=0;n<18000&&T.length<3800;n++){const x=X0+r5()*(CITY2.x1-X0),z=Z0+r5()*(CITY4.z1-Z0);if(cell(x,z)!==0||!rect(x,z,2.5,2.5,0,.3,0))continue;rect(x,z,2.5,2.5,0,.3,3);T.push([x,z,1.6+r5()*1.8])}
+   const n=T.length,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),tr=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.24,2.6,6),M(0x5e4330),n),cn=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),M(0x3f7d37,{roughness:.9}),n);
+   T.forEach(([x,z,r],i)=>{tr.setMatrixAt(i,m4.compose(V(x,1.3,z),q,V(1,1,1)));cn.setMatrixAt(i,m4.compose(V(x,2.4+r*.8,z),q,V(r,r*.9,r)))});for(const o of[tr,cn]){o.castShadow=true;o.frustumCulled=false;SURR_BLD.add(o)}}
+  console.info(`[factoryScene3d] city: ${nB} buildings, ${PUB} public spaces, ${roads.length} roads, ${(performance.now()-tC).toFixed(0)} ms`)}
+ {let s6=31;const r6=()=>(s6=(s6*16807)%2147483647)/2147483647,pl=[];   // เสาสัญญาณนอกชุมชน ~10 ต้น กระจายรอบผัง (ห่างกัน ≥ 500 ม.)
+  for(let n=0;n<9000&&pl.length<10;n++){const r=250+r6()*1500,t=r6()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r;
+   if(dSite(x,z)<60||Math.abs(z-MRZ)<40||dStr(x,z)<50||SEA.k(x,z)>-180||TUN.dc(x,z)<40||BR.d(x,z)<30||AP.rd(x,z)<50)continue;
+   if([CITY,CITY2,CITY3,CITY4,PO,MALL,WAT,GAS,AP.INT].some(Q=>x>Q.x0-30&&x<Q.x1+30&&z>Q.z0-30&&z<Q.z1+30))continue;if(x>AP.R.x0-100&&x<AP.R.x1+100&&z>AP.R.z0-100&&z<AP.R.z1+100)continue;
+   if(pl.some(([a,b])=>Math.hypot(a-x,b-z)<380))continue;if(H(x,z)>260)continue;let y=1e9;for(let i=0;i<4;i++){const a=i*Math.PI/2+.78;y=Math.min(y,H(x+Math.cos(a)*4.6,z+Math.sin(a)*4.6))}
+   pl.push([x,z]);tower(x,y-.3,z,36+r6()*14,r6()*TAU)}
+  const stl=M(0xb9bdc2,{metalness:.6,roughness:.4});if(TWG.length){const o=new THREE.Mesh(mergeGeometries(TWG,false),stl);o.castShadow=true;SURR_BLD.add(o)}
+  if(TWA.length){const o=new THREE.Mesh(mergeGeometries(TWA,false),M(0xe8eaec,{roughness:.6}));o.castShadow=true;SURR_BLD.add(o)}
+  const n=AVP.length,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),im=new THREE.InstancedMesh(new THREE.SphereGeometry(.35,8,6),AVL2,n);
+  AVP.forEach(([x,y,z,sz],i)=>{im.setMatrixAt(i,m4.compose(V(x,y,z),q,V(1,1,1)));const h=new THREE.Sprite(AVLS);h.position.set(x,y,z);h.scale.set(sz,sz,1);h.renderOrder=3;SURR_BLD.add(h)});im.frustumCulled=false;SURR_BLD.add(im);
+  console.info(`[factoryScene3d] cell towers: ${pl.length} + in town, aviation lights: ${n}`)}
+ // ----- ฟาร์มกังหันลมผลิตไฟฟ้า 20 ต้น บนเขาฝั่งลำน้ำ -----
  //  จุดตั้ง: เลือกยอด/สันเขา (สูงกว่าพื้นรอบรัศมี 70 ม.) แล้วไล่ต่อเป็นแถวตามสันเขา ระยะห่าง 230–340 ม. (แบบฟาร์มกังหันจริง) ; ไม่พอ → เริ่มแถวใหม่บนสันเขาอื่น
  //  ฐาน: ลานลูกรังรอบเสา + ทางลูกรังเชื่อมต้นที่อยู่แถวเดียวกัน (ไต่ตามพื้น)
  //  ตัวกังหัน (ขนาดจริงโดยประมาณ ~3 MW): เสาท่อเรียวสูง 80 ม. + หน้าแปลนต่อท่อน + ประตูฐาน · ห้องเครื่องทรงแคปซูล · จมูกใบพัดทรงโค้ง · ใบพัด 3 ใบ ยาว 45 ม. หน้าตัดรูปปีก กว้างช่วงโคนแล้วเรียวไปปลาย บิดตามความยาว ปลายแดง · แกนเงยขึ้น 5° · ไฟเตือนอากาศยานกะพริบแดงตอนกลางคืน
  {let s3=4242;const r3=()=>(s3=(s3*16807)%2147483647)/2147483647;
   const rid=(x,z)=>{let m=0;for(let i=0;i<8;i++){const a=i/8*TAU;m+=H(x+Math.cos(a)*70,z+Math.sin(a)*70)}return H(x,z)-m/8};   // > 0 = ยอด/สันเขา
-  const ok=(x,z)=>{const r=Math.hypot(x,z-C);if(r<1100||r>GR-300)return null;const ds=dStr(x,z);if(ds<140||ds>2200)return null;if(x>AP.R.x0-200&&x<AP.R.x1+200&&z>AP.R.z0-200&&z<AP.R.z1+200)return null;if(SEA.k(x,z)>-380)return null;
-   if(Math.hypot(x-TUN.XS,z-(TUN.ZP+220))<380)return null;const h=H(x,z);if(h<35||h>320)return null;return h};
-  const cand=[];for(let n=0;n<5000;n++){const r=1200+r3()*3400,t=r3()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r,h=ok(x,z);if(h===null)continue;const g=rid(x,z);if(g>4)cand.push([x,z,h,g])}
-  const spots=[],rows=[],far=(x,z)=>spots.every(([a,b])=>Math.hypot(a-x,b-z)>200);
-  while(spots.length<10){const seeds=cand.filter(([x,z])=>far(x,z)).sort((p,q)=>(q[3]*3+q[2]*.05)-(p[3]*3+p[2]*.05));if(!seeds.length)break;
-   const row=[seeds[0]];spots.push(seeds[0]);
-   while(spots.length<10){const [lx,lz]=row[row.length-1],pv=row.length>1?row[row.length-2]:null;let best=null,bs=-1e9;
-    for(let i=0;i<48;i++){const a=i/48*TAU,d=230+(i%4)*36,x=lx+Math.cos(a)*d,z=lz+Math.sin(a)*d;if(!far(x,z))continue;
-     if(pv){const ux=lx-pv[0],uz=lz-pv[1],L=Math.hypot(ux,uz);if((Math.cos(a)*ux+Math.sin(a)*uz)/L<.35)continue}   // แถวไม่หักกลับ (ต่อไปทางเดิม ±70°)
-     const h=ok(x,z);if(h===null)continue;const g=rid(x,z);if(g<2)continue;const sc=g*3+h*.04;if(sc>bs){bs=sc;best=[x,z,h,g]}}
-    if(!best)break;row.push(best);spots.push(best)}
-   rows.push(row)}
+  const STRc=STR.filter((_,i)=>i%6===0),dRiv=(x,z)=>{let m=1e9;for(const [a,b] of STRc){const d=(a-x)*(a-x)+(b-z)*(b-z);if(d<m)m=d}return Math.sqrt(m)};   // ระยะถึงลำน้ำแบบหยาบ (dStr ให้ค่าเฉพาะใกล้ลำน้ำ ≤130 ม.)
+  const ok=(x,z)=>{const r=Math.hypot(x,z-C);if(r<1100||r>GR-300)return null;const ds=dRiv(x,z);if(ds<140||ds>2800)return null;if(x>AP.R.x0-200&&x<AP.R.x1+200&&z>AP.R.z0-200&&z<AP.R.z1+200)return null;if(SEA.k(x,z)>-380)return null;
+   if(Math.hypot(x-TUN.XS,z-(TUN.ZP+220))<380)return null;const h=H(x,z);if(h<25||h>450)return null;return h};
+  const cand=[];for(let n=0;n<40000;n++){const r=1200+r3()*3400,t=r3()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r,h=ok(x,z);if(h===null)continue;const g=rid(x,z);if(g>2.5)cand.push([x,z,h,g])}
+  // ฟาร์มกังหัน 20 ต้น: ทุ่งเนินทางทิศเหนือของโรงงาน (−X) ห่าง ~0.75–1.3 กม. เรียง 3 แถวเหลื่อมกัน (ระยะในแถว 190 ม. ระหว่างแถว 230 ม.) ให้เห็นชัดจากโรงงาน ; เลี่ยงลำน้ำ/ทะเล/ทางแยกต่างระดับ
+  const spots=[],rows=[];
+  for(let k=0;k<4&&spots.length<20;k++){const row=[],xr=-760-k*230;for(let zz=-1150+(k%2)*95;zz<-50&&spots.length<20;zz+=190){const x=xr+Math.sin(zz/140+k)*18,z=zz;
+    if(dRiv(x,z)<90||SEA.k(x,z)>-300||dSite(x,z)<150)continue;if(x>AP.INT.x0-60&&x<AP.INT.x1+60&&z>AP.INT.z0-60&&z<AP.INT.z1+60)continue;const h=H(x,z);if(h>200)continue;
+    const p=[x,z,h,0];row.push(p);spots.push(p)}if(row.length)rows.push(row)}
+  // + กังหันเดี่ยวกระจายประปรายบนยอดเขารอบทิศอีก 10 ต้น (ห่างกันและห่างฟาร์มเดิม > 450 ม., ไม่มีทางเชื่อม)
+  {const ok2=(x,z)=>{const r=Math.hypot(x,z-C);if(r<1300||r>GR-350)return null;if(x>AP.R.x0-250&&x<AP.R.x1+250&&z>AP.R.z0-250&&z<AP.R.z1+250)return null;if(SEA.k(x,z)>-380)return null;
+    if(Math.hypot(x-TUN.XS,z-(TUN.ZP+220))<420)return null;if(dStr(x,z)<160)return null;const h=H(x,z);if(h<60||h>520)return null;return h};
+   const c2=[];for(let n=0;n<6000;n++){const r=1300+r3()*3500,t=r3()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r,h=ok2(x,z);if(h===null)continue;const g=rid(x,z);if(g>5)c2.push([x,z,h,g,t])}
+   c2.sort((p,q)=>q[3]-p[3]);const n0=spots.length,far2=(x,z)=>spots.every(([a,b])=>Math.hypot(a-x,b-z)>450);
+   for(let sec=0;sec<10;sec++){const t0=sec/10*TAU,t1=t0+TAU/10,pick=c2.find(([x,z,,,t])=>t>=t0&&t<t1&&far2(x,z));if(pick)spots.push(pick)}   // หนึ่งต้นต่อหนึ่งช่วงทิศ → กระจายรอบหุบ
+   for(const q of c2){if(spots.length>=n0+10)break;if(far2(q[0],q[1]))spots.push(q)}}
   // ลานฐาน + ทางลูกรังเชื่อมในแถว
   const dirt=new THREE.MeshStandardMaterial({color:0xb3a383,roughness:1,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
   for(const [x,z] of spots){const pad=new THREE.Mesh(new THREE.CircleGeometry(16,20).rotateX(-Math.PI/2),dirt);pad.position.set(x,H(x,z)+.25,z);SURR_BLD.add(pad)}
@@ -2569,70 +2828,97 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
   for(const z of[RZ0+20,(RZ0+RZ1)/2-300,(RZ0+RZ1)/2+300,RZ1-20]){add(Bx(Math.abs(tx-rx),.2,26),con,(tx+rx)/2,.1,z);add(Bx(Math.abs(tx-rx),.02,.4),yl,(tx+rx)/2,.21,z)}
   for(const z of[ZC-60,ZC+260])add(Bx(Math.abs(tx-XT)-300,.2,26),con,(tx+XT+(rx<XT?-300:300))/2,.1,z)}                   // ทางขับจากลานจอดออกทางวิ่ง
  // ---------- ลานจอดเครื่องบินรอบอาคารเทียบ ----------
- add(Bx(700,.2,480),con,XT,.1,ZT1+240);
+ add(Bx(1160,.2,524),con,XT,.1,ZT0+36+262);for(const s of[-1,1])add(Bx(392,.2,116),con,XT+s*384,.1,ZT0-22);   // ลานจอด: หลังแนวอาคารเทียบเต็มความกว้าง + หน้าแขนสองข้าง
  // ---------- อาคารผู้โดยสาร: ฐาน + ผนังกระจก + หลังคาเทาเข้มแผ่กว้าง (ยื่นหน้า-หลัง) + แถบช่องแสง + โครงถัก 8 ชุดพาดขวางบนหลังคา + เสารับโครงถัก ----------
  add(Bx(TW,6,TD),M(0xd9dbdf,{roughness:.7}),XT,3.2,ZT0+TD/2);add(Bx(TW-6,20,TD-6),glass,XT,15,ZT0+TD/2);
  {const Rr=320,th=.17,g=new THREE.CylinderGeometry(Rr,Rr,TW+40,48,1,true,Math.PI/2-th,2*th).rotateZ(Math.PI/2);add(g,roofG,XT,30-Rr,ZT0+TD/2-6);   // หลังคาโค้งตื้นยื่นหน้า 32 ม.
-  for(let i=0;i<13;i++)add(Bx(4,.4,60),M(0xbfc8cf,{roughness:.3,metalness:.3}),XT-TW/2+10+i*(TW-20)/12,30.6-(i%2)*.05,ZT0+TD/2-6);   // แถบช่องแสงบนหลังคา
+  {const tg=new THREE.MeshStandardMaterial({color:0x7cc4c0,metalness:.45,roughness:.12,emissive:0xd8fff8,emissiveIntensity:.04});AP.tg=tg;for(let i=0;i<6;i++)add(Bx(37,.5,46),tg,XT-TW/2+24+i*(TW-48)/5,30.45,ZT0+TD/2-6)}   // แผงกระจกสีฟ้าอมเขียวบนหลังคา (แบบภาพ)
   for(let i=0;i<8;i++){const x=XT-TW/2+20+i*(TW-40)/7,pts=[];for(let k=0;k<=24;k++){const a=-.2+.4*k/24;pts.push(new THREE.Vector3(x,30-Rr+(Rr+7)*Math.cos(a),ZT0+TD/2-6+(Rr+7)*Math.sin(a)))}
    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,1.3,8),trM,0,0,0);
    for(let k=1;k<10;k++){const a=-.18+.36*k/10,y=30-Rr+Rr*Math.cos(a),z=ZT0+TD/2-6+Rr*Math.sin(a);const p=add(Bx(.6,7.4,.6),trM,x,y+3.6,z);p.rotation.x=-a+(k%2?.35:-.35)}   // ค้ำเฉียงโครงถัก
    for(const s of[-1,1])add(new THREE.CylinderGeometry(1.6,2.4,31,10),trM,x,15.5,ZT0+TD/2+s*30)}}                     // เสาคู่รับโครงถัก
  // ---------- อาคารเทียบเครื่องบิน: หลังคาขาวเป็นปล้องโค้ง (ครึ่งทรงกระบอกต่อกัน มีร่องคั่น) บนตัวกระจก ----------
  // อ้างอิงภาพ: หลังคาเมมเบรนสีขาวโค้งครึ่งวงกลม ป่องออกกลางช่อง สลับโครงถักโค้งเหล็กสีเงิน 2 ชั้น (มีค้ำซี่) ขาโครงลงถึงพื้นข้างผนังกระจก
- const SEGL=11.5,steel=new THREE.MeshStandardMaterial({color:0xcdd2d8,metalness:.75,roughness:.28});roofW.emissive.setHex(0xffedd0);roofW.emissiveIntensity=.02;
+ let _wm=null;const winM0=()=>_wm||(_wm=new THREE.MeshStandardMaterial({color:0x26313b,roughness:.2,emissive:0xffe2a8,emissiveIntensity:.05}));
+ const SEGL=16,steel=new THREE.MeshStandardMaterial({color:0xcdd2d8,metalness:.75,roughness:.28});roofW.emissive.setHex(0xffedd0);roofW.emissiveIntensity=.02;
  const memG=(()=>{const P=[];for(let i=0;i<=12;i++){const t=i/12;P.push(new THREE.Vector2(12.4+1.3*Math.sin(Math.PI*t),(t-.5)*SEGL))}return new THREE.LatheGeometry(P,24,Math.PI,Math.PI).rotateZ(-Math.PI/2)})();   // แกนตาม X, โค้งด้านบน
- const arG=(()=>{const gs=[];for(const r of[13.9,15.1])gs.push(new THREE.TorusGeometry(r,.26,5,32,Math.PI).rotateY(Math.PI/2));
-  for(let k=0;k<=14;k++){const a=k/14*Math.PI;gs.push(new THREE.CylinderGeometry(.11,.11,1.3,4).rotateX(a-Math.PI/2).translate(0,14.5*Math.sin(a),-14.5*Math.cos(a)));
-   if(k<14){const b=(k+.5)/14*Math.PI,yy=(14.5)*Math.sin(b),zz=-14.5*Math.cos(b);gs.push(new THREE.CylinderGeometry(.09,.09,2.4,4).rotateZ(.5).rotateX(b-Math.PI/2).translate(0,yy,zz))}}
-  for(const sd of[-1,1])gs.push(new THREE.CylinderGeometry(.38,.5,8.2,8).translate(0,-4.1,sd*14.5));return mergeGeometries(gs,false)})();
+ // โครงโค้งเหล็กถัก (แบบภาพ): แถบโค้ง 2 ระนาบ ห่างกัน 1.6 ม. ระหว่างรัศมี 13.9–16.6 + ซี่ทแยงฟันปลา (Warren) + ขาโครงถักลงถึงพื้นสองข้าง
+ const arG=(()=>{const gs=[],r1=13.9,r2=16.6,Y=V(0,1,0),sg=(a,b,rad)=>{const d=b.clone().sub(a),L=d.length();const g=new THREE.CylinderGeometry(rad,rad,L,5);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y,d.normalize()));g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);gs.push(g)};
+  const P=(px,r,a)=>V(px,r*Math.sin(a),-r*Math.cos(a)),N=20;
+  for(const px of[-.8,.8]){for(const r of[r1,r2])gs.push(new THREE.TorusGeometry(r,.28,6,40,Math.PI).rotateY(Math.PI/2).translate(px,0,0));
+   for(let k=0;k<N;k++){const a=k/N*Math.PI,b=(k+.5)/N*Math.PI,c=(k+1)/N*Math.PI;sg(P(px,r1,a),P(px,r2,b),.12);sg(P(px,r2,b),P(px,r1,c),.12)}
+   for(const sd of[-1,1]){const zz=r=>-sd*r;for(const r of[r1,r2])sg(V(px,0,zz(r)),V(px,-8.2,zz(r)),.26);                       // ขาโครงถักลงพื้น
+    for(let k=0;k<4;k++){const y0=-k*2.05,y1=y0-2.05;sg(V(px,y0,zz(k%2?r2:r1)),V(px,y1,zz(k%2?r1:r2)),.11)}}}
+  for(let k=0;k<=N;k++){const a=k/N*Math.PI;for(const r of[r1,r2])sg(P(-.8,r,a),P(.8,r,a),.08)}                          // ค้ำเชื่อมระหว่างสองระนาบ
+  return mergeGeometries(gs,false)})();
+ const gD=new THREE.MeshStandardMaterial({color:0x2a3b48,metalness:.6,roughness:.1,emissive:0xfff2d6,emissiveIntensity:.03});AP.gD=gD;   // กระจกเข้มใต้หลังคาโค้ง
  const pier=(x0,z0,x1,z1,addGates)=>{const L=Math.hypot(x1-x0,z1-z0),ry=-Math.atan2(z1-z0,x1-x0),ux=(x1-x0)/L,uz=(z1-z0)/L,nx=-uz,nz=ux;   // แกนยาวตาม (ux,uz)
-  const o=add(Bx(L,8,24),glass,(x0+x1)/2,4.2,(z0+z1)/2,ry);
+  const o=add(Bx(L,8,24),gD,(x0+x1)/2,4.2,(z0+z1)/2,ry);
   const n=Math.max(1,Math.round(L/SEGL)),sl=L/n;                                                                      // ผ้าใบโค้งทีละช่อง + โครงโค้งเหล็กที่รอยต่อทุกช่อง
   for(let i=0;i<n;i++){const d=(i+.5)*sl,o=add(memG,roofW,x0+ux*d,8.2,z0+uz*d,ry);o.scale.x=sl/SEGL}
   for(let i=0;i<=n;i++){const d=i*sl;add(arG,steel,x0+ux*d,8.2,z0+uz*d,ry)}
   const gates=[];if(addGates)for(let d=30;d<L-25;d+=70)for(const s of[-1,1]){const gx=x0+ux*d+nx*s*19,gz=z0+uz*d+nz*s*19;add(Bx(3,2.6,14),M(0xc9ccd0,{roughness:.6}),gx,4.6,gz,ry);gates.push([gx+nx*s*36,gz+nz*s*36,Math.atan2(nz*s,-nx*s)])}
   return gates};
- const G=[];G.push(...pier(XT-330,ZC,XT+330,ZC,true).filter(g=>g[1]>ZC||Math.abs(g[0]-XT)>TW/2+45));                                                                  // แนวขวางยาว
- G.push(...pier(XT,ZT1,XT,ZT1+430,true).filter(g=>g[1]>ZC+50));                                                          // แฉกกลางยื่นตรง
- G.push(...pier(XT-330,ZC,XT-460,ZC+170,true));G.push(...pier(XT+330,ZC,XT+460,ZC+170,true));                             // แฉกเฉียงสองปลาย
+ // ผังแบบภาพสุวรรณภูมิ: แขนอาคารเทียบหลังคาผ้าใบทรงจั่วแหลมสีขาวเรียงแถว ยื่นออกสองข้างอาคารผู้โดยสาร (แนว X)
+ //   + อาคารเทียบหลังคาโค้งขาว (barrel vault) ตัดตั้งฉากเป็นกากบาทที่ระยะ XB สองข้าง ยื่นทั้งหน้าและหลัง
+ const zA=ZT0+TD/2,XB=200,XE=560,G=[],pyrG=new THREE.ConeGeometry(.7071,1,4).rotateY(Math.PI/4).scale(15,11,22);
+ const tentArm=(xa,xb,gates)=>{const x0=Math.min(xa,xb),x1=Math.max(xa,xb),L=x1-x0,cx=(x0+x1)/2,dir=Math.sign(xb-xa);add(Bx(L,8,22),glass,cx,4.2,zA);add(Bx(L,.6,24.5),wl,cx,8.5,zA);
+  const n=Math.max(1,Math.round(L/17));for(let i=0;i<n;i++){const x=x0+(i+.5)*L/n;add(pyrG,roofW,x,8.8+5.5,zA);add(new THREE.CylinderGeometry(.12,.12,3,6),steel,x,8.8+11+1.4,zA)}   // ผ้าใบทรงจั่วแหลม + เสายอด
+  const gt=[];if(gates)for(let d=60;d<L-20;d+=70)for(const s of[-1,1]){const gx=xa+dir*d;add(Bx(3,2.6,14),M(0xc9ccd0,{roughness:.6}),gx,4.6,zA+s*19);gt.push([gx,zA+s*55,s*Math.PI/2])}
+  return gt};
+ for(const s of[-1,1]){tentArm(XT+s*TW/2,XT+s*(XB-12),false);G.push(...tentArm(XT+s*(XB+12),XT+s*XE,true));
+  G.push(...pier(XT+s*XB,ZT0-60,XT+s*XB,ZT0+300,true).filter(([x,z])=>Math.abs(z-zA)>40&&!(Math.sign(x-XT-s*XB)===-s&&z<ZT1+30)))}
  // ---------- ฝั่งถนน: ถนนหน้าอาคาร 2 ระดับ (ขาเข้าพื้นดิน / ขาออกยกระดับ) + อาคารจอดรถ 2 หลัง + โรงแรมทรงโค้ง ----------
- add(Bx(320,.22,24),asp,XT,.12,ZT0-18);
- const deck=(P,w,mat=asp)=>{const top=[],side=[],bot=[];const nrm=i=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[2]-a[2])||1;return [-(b[2]-a[2])/L,(b[0]-a[0])/L]};
+ const deck=(P,w,mat=asp)=>{const W=i=>typeof w==='function'?w(i):w;const top=[],side=[],bot=[];const nrm=i=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[2]-a[2])||1;return [-(b[2]-a[2])/L,(b[0]-a[0])/L]};
   const q=(arr,a,b,c,d)=>arr.push(...a,...b,...c,...a,...c,...d);
-  for(let k=1;k<P.length;k++){const A=P[k-1],B=P[k],na=nrm(k-1),nb=nrm(k),h=w/2;
-   const aL=[A[0]+na[0]*h,A[1],A[2]+na[1]*h],aR=[A[0]-na[0]*h,A[1],A[2]-na[1]*h],bL=[B[0]+nb[0]*h,B[1],B[2]+nb[1]*h],bR=[B[0]-nb[0]*h,B[1],B[2]-nb[1]*h];
+  for(let k=1;k<P.length;k++){const A=P[k-1],B=P[k],na=nrm(k-1),nb=nrm(k),h=W(k-1)/2,g=W(k)/2;
+   const aL=[A[0]+na[0]*h,A[1],A[2]+na[1]*h],aR=[A[0]-na[0]*h,A[1],A[2]-na[1]*h],bL=[B[0]+nb[0]*g,B[1],B[2]+nb[1]*g],bR=[B[0]-nb[0]*g,B[1],B[2]-nb[1]*g];
    q(top,aL,bL,bR,aR);
    if(A[1]>.8||B[1]>.8){for(const [p0,p1] of[[aL,bL],[bR,aR]]){const up=v=>[v[0],v[1]+1,v[2]],dn=v=>[v[0],Math.max(.05,v[1]-1.1),v[2]];q(side,dn(p0),dn(p1),up(p1),up(p0))}
     q(bot,[aR[0],aR[1]-1.1,aR[2]],[bR[0],bR[1]-1.1,bR[2]],[bL[0],bL[1]-1.1,bL[2]],[aL[0],aL[1]-1.1,aL[2]])}}
   for(const [arr,m] of[[top,mat],[side,con],[bot,conD]]){if(!arr.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));g.computeVertexNormals();
    const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:m.color,roughness:.9,side:THREE.DoubleSide,polygonOffset:m===mat,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));o.receiveShadow=true;o.castShadow=m!==mat;AG.add(o)}
   let acc=0;for(let k=1;k<P.length;k++){acc+=Math.hypot(P[k][0]-P[k-1][0],P[k][2]-P[k-1][2]);if(acc<26||P[k][1]<3)continue;acc=0;
-   add(new THREE.CylinderGeometry(.9,1.05,P[k][1]-1.1,12),con,P[k][0],(P[k][1]-1.1)/2,P[k][2]);add(Bx(w*.7,.9,2),con,P[k][0],P[k][1]-1.5,P[k][2],Math.atan2(P[Math.min(P.length-1,k+1)][0]-P[k-1][0],P[Math.min(P.length-1,k+1)][2]-P[k-1][2]))}};
- {const P=[];for(let i=0;i<=20;i++)P.push([XT-250+i*5,8*sm(i/20),ZT0-10]);for(let x=XT-144;x<=XT+144;x+=6)P.push([x,8,ZT0-10]);for(let i=1;i<=20;i++)P.push([XT+150+i*5,8*(1-sm(i/20)),ZT0-10]);deck(P,14)}   // ถนนยกระดับหน้าชั้นขาออก + ทางขึ้น/ลงสองปลาย
- const park=(x,z)=>{for(let f=0;f<5;f++){add(Bx(130,.5,70),con,x,f*3.2+.4,z);if(f)for(const s of[-1,1])add(Bx(130,.9,.3),M(0xd9dbdf),x,f*3.2+1,z+s*35)}   // อาคารจอดรถ 5 ชั้น
-  for(let i=0;i<6;i++)for(const s of[-1,1])add(Bx(1,16,1),con,x-60+i*24,8,z+s*30);add(Bx(132,1,72),M(0x9fa2a7),x,16.4,z)};
- park(XT-170,ZT0-140);park(XT+170,ZT0-140);
- {const R=140,pts=[];for(let i=0;i<=24;i++){const a=-.45+.9*i/24;pts.push([XT+Math.sin(a)*R,ZT0-150-R+Math.cos(a)*R])}                       // โรงแรมทรงโค้งหน้าอาคาร (หันหาอาคาร)
-  for(let i=1;i<pts.length;i++){const [ax,az]=pts[i-1],[bx,bz]=pts[i],L=Math.hypot(bx-ax,bz-az),ry=-Math.atan2(bz-az,bx-ax);add(Bx(L+.3,36,18),M(0xe9e6df,{roughness:.6}),(ax+bx)/2,18,(az+bz)/2,ry);
-   for(let f=1;f<11;f++)add(Bx(L+.32,1.2,18.1),glass,(ax+bx)/2,f*3.2,(az+bz)/2,ry)}}
+   add(new THREE.CylinderGeometry(.9,1.05,P[k][1]-1.1,12),con,P[k][0],(P[k][1]-1.1)/2,P[k][2]);add(Bx(W(k)*.7,.9,2),con,P[k][0],P[k][1]-1.5,P[k][2],Math.atan2(P[Math.min(P.length-1,k+1)][0]-P[k-1][0],P[Math.min(P.length-1,k+1)][2]-P[k-1][2]))}};
  // ---------- หอบังคับการบินสูง 132 ม. ----------
- {const tx=XT-420,tz=ZT0+40,prof=[[10,0],[7,8],[5,40],[4.3,95],[5.2,108],[9.5,116],[10.2,120],[9.6,125],[6.5,129],[3,134],[.8,146],[.3,154]].map(([r,y])=>new THREE.Vector2(r,y));
-  add(new THREE.LatheGeometry(prof,28),new THREE.MeshStandardMaterial({color:0xdfe2e6,roughness:.5,metalness:.2}),tx,0,tz);add(new THREE.CylinderGeometry(10.25,9.7,5,28,1,true),glass,tx,122.5,tz)}
+ // แบบภาพ: ปล่องทรงกระบอกเพรียว สูง ~132 ม. คาดแถบกระจก/อะลูมิเนียมแนวนอนตลอดลำ ; ช่วงล่างหุ้มโครงเหล็กถัก ; ห้องควบคุมกระจกกว้างกว่าเล็กน้อย หลังคาแบน + ราวขาว + เสาอากาศ
+ {const tx=XT+62,tz=ZT0-58,R0=7.2,HS=118,bt=cv(64,256,(g,w,h)=>{for(let k=0;k<16;k++){const y=k*h/16;g.fillStyle='#e9ecef';g.fillRect(0,y,w,h/16);g.fillStyle='#34495a';g.fillRect(0,y+h/16*.38,w,h/16*.5);g.fillStyle='#8fa3b3';g.fillRect(0,y+h/16*.38,w,1.5)}});
+  bt.repeat.set(6,HS/48);const sh=new THREE.MeshStandardMaterial({map:bt,roughness:.35,metalness:.35}),wt=new THREE.MeshStandardMaterial({color:0xeef0f2,roughness:.45,metalness:.25}),stl=new THREE.MeshStandardMaterial({color:0xb7bec6,metalness:.7,roughness:.3});
+  add(new THREE.CylinderGeometry(R0,R0*1.04,HS,40),sh,tx,HS/2,tz);
+  {const gs=[],n=16,Y=V(0,1,0),sg=(a,b,rad)=>{const d=b.clone().sub(a),L=d.length(),g=new THREE.CylinderGeometry(rad,rad,L,5);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y,d.normalize()));g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);gs.push(g)};
+   const rr=R0+1.6,P=(i,y)=>V(tx+rr*Math.cos(i/n*Math.PI*2),y,tz+rr*Math.sin(i/n*Math.PI*2));
+   for(let i=0;i<n;i++){sg(P(i,0),P(i,46),.32);for(let y=0;y<46;y+=5.75)sg(P(i,y),P(i+1,y+5.75),.14)}                   // โครงถักหุ้มช่วงล่าง 46 ม.
+   for(let y=5.75;y<=46;y+=5.75)gs.push(new THREE.TorusGeometry(rr,.18,5,48).rotateX(Math.PI/2).translate(tx,y,tz));
+   const o=new THREE.Mesh(mergeGeometries(gs,false),stl);o.castShadow=true;AG.add(o)}
+  add(new THREE.CylinderGeometry(R0+.9,R0,3,40),wt,tx,HS+1.5,tz);                                                       // ฐานห้องควบคุม
+  add(new THREE.CylinderGeometry(R0+1.5,R0+1.1,7,40,1,true),glass,tx,HS+6.5,tz);                                       // ห้องควบคุมกระจก
+  for(const y of[HS+3.2,HS+6.6,HS+10])add(new THREE.CylinderGeometry(R0+1.55,R0+1.55,.35,40,1,true),wt,tx,y,tz);
+  add(new THREE.CylinderGeometry(R0+1.9,R0+1.9,.8,40),wt,tx,HS+10.6,tz);add(new THREE.CylinderGeometry(R0+1.85,R0+1.85,1.1,40,1,true),wt,tx,HS+11.5,tz);   // หลังคาแบน + ราว
+  add(new THREE.CylinderGeometry(3.4,3.6,3.2,20),wt,tx,HS+12.6,tz);add(new THREE.CylinderGeometry(.18,.3,9,8),stl,tx,HS+18.7,tz);
+  const rl=new THREE.Sprite(RLHALO.clone());rl.material.color.setHex(0xff2a2a);rl.position.set(tx,HS+23.4,tz);rl.scale.set(6,6,1);rl.renderOrder=3;scene.add(rl);AP.twl=rl}
  // ---------- ป้ายชื่อ ----------
  {const t=cv(1024,128,(g,w,h)=>{g.fillStyle='#1f3b6e';g.fillRect(0,0,w,h);g.fillStyle='#ffffff';g.textAlign='center';g.font='bold 58px sans-serif';g.fillText('ท่าอากาศยานสุวรรณภูมิ',w/2,62);g.font='bold 34px sans-serif';g.fillText('SUVARNABHUMI AIRPORT',w/2,108)});
   t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;const smt=new THREE.MeshStandardMaterial({map:t,roughness:.5,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.3});GAS.signs.push(smt);
   const p=add(new THREE.PlaneGeometry(64,8),smt,XT,24,ZT0-1);p.rotation.y=Math.PI;
   const [sx,sz]=[AP.XA+16,MRZ+200],q=add(new THREE.PlaneGeometry(20,2.5),smt,sx,4.5,sz);q.rotation.y=Math.PI;add(Bx(20.4,2.9,.3),M(0x9aa0a6),sx,4.5,sz+.2);for(const s of[-1,1])add(Bx(.4,3.2,.4),M(0x9aa0a6),sx+s*9,1.6,sz+.3)}
  // ---------- ถนนเข้าสนามบินจากสะพานต่างระดับ: ยกข้ามถนนหลัก → ลงพื้น → ตรงยาว → โค้ง S เข้าหน้าอาคาร ----------
- const DY=7.6,XA=AP.XA;
+ const DY=7.6,XA=AP.XA,RDM=M(0x45484f,{roughness:.9}),MKW=[],MKY=[];
+ // เส้นจราจร: แถบตามแนว polyline [x,y,z] เยื้องด้านข้าง off (ค่าคงที่หรือฟังก์ชัน index) กว้าง lw ; dash>0 = เส้นประ (ยาว dash เว้น gap)
+ const mkL=(P,off,lw,arr,dash=0,gap=0)=>{const nn=i=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[2]-a[2])||1;return [-(b[2]-a[2])/L,(b[0]-a[0])/L]};
+  const Q=P.map((p,i)=>{const n=nn(i),o=typeof off==='function'?off(i):off;return [p[0]+n[0]*o,p[1]+.03,p[2]+n[1]*o]});let s0=0;
+  const seg=(A,B,a,b,L)=>{const ip=t=>[A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t,A[2]+(B[2]-A[2])*t],u=ip(a/L),v=ip(b/L),px=-(B[2]-A[2])/L*lw/2,pz=(B[0]-A[0])/L*lw/2;
+   arr.push(u[0]+px,u[1],u[2]+pz,v[0]+px,v[1],v[2]+pz,v[0]-px,v[1],v[2]-pz,u[0]+px,u[1],u[2]+pz,v[0]-px,v[1],v[2]-pz,u[0]-px,u[1],u[2]-pz)};
+  for(let k=1;k<Q.length;k++){const A=Q[k-1],B=Q[k],L=Math.hypot(B[0]-A[0],B[2]-A[2]);if(L<1e-3)continue;
+   if(!dash)seg(A,B,0,L,L);else{const T=dash+gap;for(let c=Math.floor(s0/T)*T;c<s0+L;c+=T){const a=Math.max(0,c-s0),b=Math.min(L,c+dash-s0);if(b>a)seg(A,B,a,b,L)}}s0+=L}};
  // ถนนเข้าสนามบิน: ช่วงสะพานข้ามถนนหลัก = ผิวเดียว 14 ม. ; จาก MRZ+185 แยกเป็นขาเข้า/ขาออก ฝั่งละ 9 ม. ค่อยๆ ถ่างออกมีเกาะกลางกว้าง 4 ม. (คันหิน + หญ้า + พุ่มไม้)
- {const R0=AP.road,prof=z=>z<=MRZ+14?DY:z>=MRZ+115?.2:.2+(DY-.2)*sm((MRZ+115-z)/101),off=z=>z<MRZ+185?0:2.5+4*sm(Math.min(1,(z-MRZ-185)/60));
+ {const R0=AP.road,prof=z=>z<=MRZ+14?DY:z>=MRZ+115?.2:.2+(DY-.2)*sm((MRZ+115-z)/101),off=z=>z<MRZ+185?0:2.5+4*sm(Math.min(1,(z-MRZ-185)/60))+4*sm(Math.max(0,Math.min(1,(z-(AP.ZT0-720))/160)));
   const nr=k=>{const a=R0[Math.max(0,k-1)],b=R0[Math.min(R0.length-1,k+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [-(b[1]-a[1])/L,(b[0]-a[0])/L]};
   const S=R0.findIndex(p=>p[1]>=MRZ+185),MS=R0.findIndex(p=>p[1]>=MRZ+240);
-  deck(R0.slice(0,S+1).map(([x,z])=>[x,prof(z),z]),14);
-  for(const sd of[-1,1])deck(R0.slice(S).map(([x,z],j)=>{const n=nr(S+j),o=off(z)*sd;return [x+n[0]*o,prof(z),z+n[1]*o]}),9);
-  {const cb=[],gr=[],sh=[];for(let k=MS+1;k<R0.length-1;k++){const [ax,az]=R0[k-1],[bx,bz]=R0[k],L=Math.hypot(bx-ax,bz-az),ry=-Math.atan2(bz-az,bx-ax),cx=(ax+bx)/2,cz=(az+bz)/2;
+  {const B0=R0.slice(0,S+1).map(([x,z])=>[x,prof(z),z]);deck(B0,14,RDM);
+   for(const o of[-.16,.16])mkL(B0,o,.12,MKY);for(const o of[-6.6,6.6])mkL(B0,o,.15,MKW);for(const o of[-3.4,3.4])mkL(B0,o,.12,MKW,3,6)}   // ช่วงสะพาน 4 ช่องจราจร: เส้นคู่เหลืองกลาง + เส้นประแบ่งช่อง + เส้นขอบขาว
+  for(const sd of[-1,1]){const C=R0.slice(S).map(([x,z],j)=>{const n=nr(S+j),o=off(z)*sd;return [x+n[0]*o,prof(z),z+n[1]*o]});deck(C,9,RDM);
+   for(const o of[-4.1,4.1])mkL(C,o,.15,MKW);mkL(C,0,.12,MKW,3,6)}                                                              // ขาเข้า/ขาออก ฝั่งละ 2 ช่อง
+  {const cb=[],gr=[],sh=[];for(let k=MS+1;k<R0.length-1;k++){if(R0[k][1]>AP.ZT0-740)continue;const [ax,az]=R0[k-1],[bx,bz]=R0[k],L=Math.hypot(bx-ax,bz-az),ry=-Math.atan2(bz-az,bx-ax),cx=(ax+bx)/2,cz=(az+bz)/2;
     cb.push(new THREE.BoxGeometry(L+.15,.32,3.8).rotateY(ry).translate(cx,.36,cz));gr.push(new THREE.BoxGeometry(L+.15,.1,3.2).rotateY(ry).translate(cx,.55,cz));
     if(k%3===0)sh.push(new THREE.IcosahedronGeometry(.9,0).translate(cx,1.25,cz))}
    for(const [arr,m] of[[cb,M(0xd4d4cf,{roughness:.85})],[gr,M(0x5f9a45,{roughness:1})],[sh,M(0x3f7f37,{roughness:.9})]]){const o=new THREE.Mesh(mergeGeometries(arr,false),m);o.receiveShadow=true;o.castShadow=m!==arr;AG.add(o)}}
@@ -2646,20 +2932,107 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
   list.forEach(([x,y,z,dx,dz],i)=>{const yaw=Math.atan2(-dz,dx),set=(im,px,py,pz,sx=1,sz=1)=>{du.position.set(px,py,pz);du.rotation.set(0,yaw,0);du.scale.set(sx,1,sz);du.updateMatrix();im.setMatrixAt(i,du.matrix)};
    set(iP,x,y+5,z);set(iA,x+dx*1.3,y+10,z+dz*1.3);set(iH,x+dx*2.7,y+9.95,z+dz*2.7);set(iL,x+dx*2.7,y+9.87,z+dz*2.7);set(iG,x+dx*5.5,y+.3,z+dz*5.5,24,16);
    const h=new THREE.Sprite(RLHALO);h.position.set(x+dx*2.7,y+9.6,z+dz*2.7);h.scale.set(8,8,1);h.renderOrder=3;scene.add(h)})}
- {const P=[],R=50,O=[XA-R,MRZ-58];for(let i=0;i<=72;i++){const t=i/72,h=-Math.PI/2-t*1.5*Math.PI,x=O[0]-R*Math.sin(h),z=O[1]+R*Math.cos(h);P.push([x,Math.max(.31,DY*(1-sm(Math.min(1,t*1.08)))),z])}
-  for(let x=XA-46;x<=XA-30;x+=4)P.push([x,.31,MRZ-8]);deck(P,8)}                                                          // ทางลาดวนลง (ฝั่งโรงงาน)
- {const P=[],R=90,xs=XA+12+R;for(let x=xs+40;x>xs;x-=4)P.push([x,.31,MRZ+8]);for(let i=0;i<=30;i++){const h=Math.PI-i/30*Math.PI/2,O=[xs,MRZ+8+R];P.push([O[0]-R*Math.sin(h),.25,O[1]+R*Math.cos(h)])}
-  for(let z=MRZ+8+R+4;z<=MRZ+175;z+=4){const t=Math.max(0,Math.min(1,(z-(MRZ+140))/35));P.push([XA+12-5*sm(t),.25,z])}deck(P,8)}   // ทางลาดฝั่งสนามบิน
+ {const P=[[XA,DY,MRZ-58]],R=50,O=[XA-R,MRZ-62];for(let i=0;i<=72;i++){const t=i/72,h=-Math.PI/2-t*1.5*Math.PI,x=O[0]-R*Math.sin(h),z=O[1]+R*Math.cos(h);P.push([x,Math.max(.31,DY*(1-sm(Math.min(1,t*1.08)))),z])}
+  const nL=P.length;for(let x=XA-46;x<=XA-6;x+=4){const t=sm((x-(XA-50))/44);P.push([x,.31-.155*t,MRZ-12+8.5*t])}         // ช่วงเบี่ยงเข้า: ค่อยๆ ลดระดับ+ขยับเข้าชิดเลนถนนหลัก ผิวเสมอถนน
+  const Wf=i=>i<nL?8:8-sm((P[i][0]-(XA-50))/44);deck(P,Wf,RDM);for(const sd of[-1,1])mkL(P,i=>sd*(Wf(i)/2-.35),.15,MKW)}                                                          // ทางลาดวนลง (ฝั่งโรงงาน)
+ {const P=[],R=90,xs=XA+12+R;for(let x=xs+48;x>xs;x-=4){const t=sm((xs+44-x)/44);P.push([x,.155+.095*t,MRZ+3.5+8.5*t])}const nT=P.length;   // ช่วงเบี่ยงออกจากเลนถนนหลัก ผิวเสมอถนน
+  for(let i=0;i<=30;i++){const h=Math.PI-i/30*Math.PI/2,O=[xs,MRZ+12+R];P.push([O[0]-R*Math.sin(h),.25,O[1]+R*Math.cos(h)])}
+  for(let z=MRZ+12+R+4;z<=MRZ+175;z+=4){const t=Math.max(0,Math.min(1,(z-(MRZ+140))/35));P.push([XA+12-5*sm(t),.25,z])}
+  const Wa=i=>i<nT?7+sm((xs+44-P[i][0])/44):8;deck(P,Wa,RDM);for(const sd of[-1,1])mkL(P,i=>sd*(Wa(i)/2-.35),.15,MKW)
+  for(const [arr,c] of[[MKW,0xf2f2ee],[MKY,0xf0c020]]){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));g.computeVertexNormals();
+   const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:c,roughness:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));o.receiveShadow=true;o.renderOrder=1;AG.add(o)}}   // ทางลาดฝั่งสนามบิน
+ // ---------- ฝั่งถนนแบบภาพ: ทางยกระดับวงหยดน้ำ (ชั้นขาออก y 8) + วงในพื้นดิน (ชั้นขาเข้า) แยกจากถนนเข้าสนามบิน + รถไฟเชื่อมสนามบินวิ่งกลาง ----------
+ //   + อาคารจอดรถ 2 หลังในวง + สถานีรถไฟใต้หน้าอาคาร + โรงเก็บสินค้าหลังคาโค้งเรียงแถว (ขวา) + โรงซ่อมเครื่องบิน (ซ้าย)
+ {const Z=ZT0,RD2=M(0x45484f,{roughness:.9}),W2=[],sym=a=>[...a,...a.slice(0,-1).reverse().map(([x,z])=>[2*XT-x,z])];
+  const crv=(cp,n)=>new THREE.CatmullRomCurve3(cp.map(([x,z])=>new THREE.Vector3(x,0,z)),false,'centripetal').getSpacedPoints(n).map(v=>[v.x,v.z]);
+  const O=crv(sym([[XT+10.5,Z-420],[XT+14,Z-390],[XT+40,Z-350],[XT+110,Z-290],[XT+160,Z-200],[XT+170,Z-110],[XT+150,Z-40],[XT+110,Z-12],[XT+60,Z-10],[XT,Z-10]]),220)
+   .map(([x,z])=>[x,z<Z-330?.2:z>Z-190?8:.2+7.8*sm((z-(Z-330))/140),z]);
+  const I=crv(sym([[XT+40,Z-350],[XT+80,Z-300],[XT+115,Z-220],[XT+125,Z-130],[XT+110,Z-60],[XT+75,Z-28],[XT+40,Z-24],[XT,Z-24]]),170).map(([x,z])=>[x,.26,z]);
+  deck(O,14,RD2);deck(I,12,RD2);
+  for(const sd of[-1,1]){mkL(O,sd*6.6,.15,W2);mkL(I,sd*5.6,.15,W2)}mkL(O,0,.12,W2,3,6);mkL(I,0,.12,W2,3,6);
+  {const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(W2,3));g.computeVertexNormals();
+   const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xf2f2ee,roughness:.7,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));o.renderOrder=1;AG.add(o)}
+  // รถไฟเชื่อมสนามบิน: คันทางหินกลางเกาะ 2 ทาง + หมอนรางเหล็ก + เสาจ่ายไฟเหนือหัว + สถานีปลายทางใต้หน้าอาคาร
+  const ZR0=Z-560,ZR1=Z-60,LR=ZR1-ZR0,zc=(ZR0+ZR1)/2,rl=M(0x8a8f96,{metalness:.7,roughness:.35});add(Bx(10,.5,LR),M(0x8b8580,{roughness:1}),XT,.25,zc);
+  for(const t of[-2.3,2.3]){for(const r of[-.72,.72])add(Bx(.14,.18,LR),rl,XT+t+r,.6,zc);for(let z=ZR0+1;z<ZR1;z+=2.4)add(Bx(2.6,.12,.28),M(0x9a958e),XT+t,.53,z)}
+  for(let z=ZR0+10;z<ZR1;z+=50){for(const t of[-4.6,4.6])add(Bx(.3,7.2,.3),rl,XT+t,3.85,z);add(Bx(9.5,.25,.25),rl,XT,7.3,z)}
+  add(Bx(18,7,22),glass,XT,3.75,Z-48);add(Bx(20,.7,24),wl,XT,7.6,Z-48);
+  {const tr=new THREE.Group(),bd=new THREE.MeshStandardMaterial({color:0xf4f5f6,roughness:.35,metalness:.2}),bs=M(0x1f4fa8,{roughness:.4});
+   for(let k=0;k<4;k++){const c=new THREE.Mesh(Bx(3,3.6,21),bd);c.position.set(0,2.6,k*22);tr.add(c);const b=new THREE.Mesh(Bx(3.04,.5,21),bs);b.position.set(0,1.5,k*22);tr.add(b);
+    const w=new THREE.Mesh(Bx(3.06,.9,19),winM0());w.position.set(0,3,k*22);tr.add(w)}
+   tr.position.set(XT+2.3,.55,ZR0+40);scene.add(tr);AP.trn=[tr,ZR0+40,ZR1-110]}
+  // อาคารจอดรถ 5 ชั้นในวง 2 หลัง (เว้นแนวรถไฟกลาง)
+  const pk=(x,z,w,d)=>{for(let f=0;f<5;f++){add(Bx(w,.5,d),con,x,f*3.2+.4,z);if(f)for(const s of[-1,1])add(Bx(w,.9,.3),M(0xd9dbdf),x,f*3.2+1,z+s*d/2)}
+   for(let i=0;i<5;i++)for(const s of[-1,1])add(Bx(1,16,1),con,x-w/2+4+i*(w-8)/4,8,z+s*(d/2-4));add(Bx(w+2,1,d+2),M(0x9fa2a7),x,16.4,z)};
+  pk(XT-60,Z-110,88,58);pk(XT+60,Z-110,88,58);
+  add(Bx(220,.06,120),M(0x6aa34e,{roughness:1}),XT,.14,Z-230);                                                     // สนามหญ้ากลางวง
+  // โรงเก็บสินค้า (cargo) หลังคาโค้ง 5 หลังเรียงแถว + โกดังใหญ่ ทางขวาของถนนเข้า
+  const cw=M(0xe4e5e3,{roughness:.7}),cr=new THREE.MeshStandardMaterial({color:0xc4c8cc,roughness:.45,metalness:.35,side:THREE.DoubleSide}),Rc=25/Math.sin(.68);
+  const capS=(()=>{const sh=new THREE.Shape();for(let k=0;k<=16;k++){const a=-.68+1.36*k/16;sh.lineTo(Rc*Math.sin(a),Rc*Math.cos(a)-Rc*Math.cos(.68))}sh.closePath();return sh})();
+  const arch=(x,z,L,ax)=>{const g=new THREE.CylinderGeometry(Rc,Rc,L,28,1,true,Math.PI/2-.68,1.36).rotateZ(Math.PI/2);if(ax)g.rotateY(Math.PI/2);add(g,cr,x,9-Rc*Math.cos(.68),z);
+   for(const s of[-1,1]){const c=new THREE.ShapeGeometry(capS);if(!ax)c.rotateY(Math.PI/2);add(c,new THREE.MeshStandardMaterial({color:0xe4e5e3,roughness:.7,side:THREE.DoubleSide}),x+(ax?0:s*L/2),9,z+(ax?s*L/2:0))}};   // ปิดหน้าจั่วโค้งสองปลาย
+  for(let i=0;i<5;i++){const z=Z-480+i*62;add(Bx(150,9,50),cw,XT+345,4.5,z);arch(XT+345,z,152,false)}
+  add(Bx(120,14,250),cw,XT+535,7,Z-290);add(Bx(122,.6,252),cr,XT+535,14.3,Z-290);add(Bx(300,.2,340),con,XT+400,.1,Z-320);
+  // โรงซ่อมเครื่องบิน (ซ้าย) + ลานหน้าโรงซ่อม + เครื่องบินจอดซ่อม
+  add(Bx(110,20,80),cw,XT-330,10,Z-320);arch(XT-330,Z-320,82,true);add(Bx(104,16,.3),cr,XT-330,8.5,Z-279.8);add(Bx(220,.2,150),con,XT-330,.1,Z-220);
+  AP.mro=[XT-330,Z-205]}
+ // ---------- รายละเอียดอาคารรอบสนามบิน: โรงแรม, อาคารสำนักงาน, คลังน้ำมันอากาศยาน, สถานีดับเพลิง, รายละเอียดคลังสินค้า/โรงซ่อม, รถบริการภาคพื้น ----------
+ {const Z=ZT0,wM=M(0xeceeef,{roughness:.6}),gyM=M(0x9aa0a6,{roughness:.6,metalness:.3}),dkM=M(0x3a4048,{roughness:.6}),blM=M(0x1f4fa8,{roughness:.5}),rdM=M(0xc62828,{roughness:.5}),yM=M(0xf2c218,{roughness:.5}),
+   wn=winM0(),txt=(a,b,bg='#1f3b6e')=>{const t=cv(512,128,(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle='#fff';g.textAlign='center';g.font='bold 54px sans-serif';g.fillText(a,w/2,b?60:84);if(b){g.font='bold 32px sans-serif';g.fillText(b,w/2,108)}});t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+    const m=new THREE.MeshStandardMaterial({map:t,roughness:.5,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.3});GAS.signs.push(m);return m},
+   sign=(m,w,h,x,y,z,ry)=>{const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);o.position.set(x,y,z);o.rotation.y=ry;scene.add(o)};
+  // อาคารสูงแบบมีแถบหน้าต่าง: กล่อง + แถบกระจกเรืองแสงทุกชั้น
+  const tower=(x,z,w,d,fl,fh=3.6,mat=wM)=>{const H=fl*fh;add(Bx(w,H,d),mat,x,H/2,z);for(let f=0;f<fl;f++)add(Bx(w+.2,fh*.5,d+.2),wn,x,f*fh+fh*.55,z);add(Bx(w+.6,.8,d+.6),gyM,x,H+.4,z);
+   for(let i=0;i<3;i++)add(Bx(4,2,3),gyM,x-w/4+i*w/4,H+1.8,z);return H};
+  // โรงแรมสนามบิน: ตึกสูง 16 ชั้น + โพเดียม + หลังคากันสาดทางเข้า + ป้าย
+  {const x=XT-262,z=Z-480,H=tower(x,z,70,20,16,3.4);add(Bx(96,8,40),wM,x,4,z+4);add(Bx(96.4,3,40.4),glass,x,2.4,z+4);add(Bx(22,.6,12),wM,x,6.5,z+30);for(const s of[-1,1])add(Bx(.5,6,.5),gyM,x+s*10,3,z+35);
+   sign(txt('AIRPORT HOTEL','โรงแรมท่าอากาศยาน'),24,6,x,H-4,z-10.15,Math.PI);add(Bx(40,.2,30),M(0x3d8fb3,{roughness:.1,metalness:.2}),x+20,8.15,z+12)}   // สระว่ายน้ำบนโพเดียม
+  // อาคารสำนักงานท่าอากาศยาน 3 หลัง (กระจกฟ้า/ขาว) + ลานจอดรถ
+  for(const [z,fl,m] of[[Z-540,7,wM],[Z-470,9,M(0x9fb7c8,{roughness:.2,metalness:.4})],[Z-400,6,wM]]){tower(XT-450,z,44,30,fl,3.8,m)}
+  add(Bx(60,.15,200),M(0x45484e,{roughness:.9}),XT-385,.13,Z-470);
+  // คลังน้ำมันอากาศยาน: ถังทรงกระบอก 6 ใบ + คันดินล้อม + ท่อ + อาคารสูบ
+  {const cx=XT-520,cz=Z-200,tk=M(0xf0f1f2,{roughness:.45,metalness:.3});add(Bx(100,.2,76),con,cx,.1,cz);for(const [a,b,c] of[[100,1.4,.8],[.8,1.4,76]])for(const s of[-1,1])add(Bx(a,b,c),M(0xb0a48c,{roughness:1}),cx+(a<1?s*50:0),.8,cz+(a<1?0:s*38));
+   for(let i=0;i<3;i++)for(let j=0;j<2;j++){const x=cx-28+i*28,z=cz-13+j*26;add(new THREE.CylinderGeometry(10,10,13,32),tk,x,6.7,z);add(new THREE.CylinderGeometry(10.1,10.1,.5,32),M(0x5b9bd5),x,10,z);add(new THREE.CylinderGeometry(9,10.1,1.3,32),tk,x,13.8,z);
+    const st=add(Bx(.8,.1,15),gyM,x+9.6,7,z);st.rotation.x=.75}
+   add(Bx(80,.8,.8),gyM,cx,1.2,cz+0);add(Bx(14,5,9),wM,cx+42,2.6,cz+30);sign(txt('FUEL FARM','คลังน้ำมันอากาศยาน','#b71c1c'),10,2.5,cx+42,4,cz+25.4,Math.PI)}
+  // สถานีดับเพลิงและกู้ภัยอากาศยาน: อาคารประตูแดง 4 ช่อง + หอสังเกตการณ์ + รถดับเพลิง
+  {const x=XT+615,z=Z+720;add(Bx(36,8,26),wM,x,4,z);for(let i=0;i<4;i++)add(Bx(.2,5.6,6.5),rdM,x-18.1,2.9,z-9.75+i*6.5);add(Bx(6,22,6),wM,x+12,11,z+6);add(Bx(7,3.4,7),glass,x+12,23.5,z+6);add(Bx(7.6,.5,7.6),gyM,x+12,25.4,z+6);
+   add(Bx(60,.2,40),con,x-24,.1,z);sign(txt('FIRE & RESCUE','ดับเพลิงและกู้ภัย','#b71c1c'),18,4.5,x-18.2,9.6,z,-Math.PI/2);
+   for(let i=0;i<3;i++){const tx=x-30,tz=z-9.75+i*6.5;add(Bx(12,3.6,3),M(0xd8e021,{roughness:.4}),tx,2.4,tz);add(Bx(3,1.2,2.6),dkM,tx-4.8,3.2,tz)}}
+  // คลังสินค้า: ประตูรับส่งสินค้า + แถบสีฟ้า + ป้าย + รถบรรทุกตู้ + ตู้สินค้าอากาศ (ULD)
+  for(let i=0;i<5;i++){const z=Z-480+i*62,x0=XT+270;add(Bx(150.2,1.6,50.2),blM,XT+345,7.6,z);for(let k=0;k<6;k++)add(Bx(.2,4.5,5),gyM,x0-.1,2.4,z-17.5+k*7);
+   sign(txt('CARGO '+String.fromCharCode(65+i),'อาคารคลังสินค้า'),14,3.5,x0-.15,8.8,z,-Math.PI/2);
+   for(let k=0;k<6;k+=2){const tz=z-17.5+k*7;add(Bx(12,3.8,2.5),M(0xdfe3e6,{roughness:.5}),x0-7.5,2.7,tz);add(Bx(3,3,2.5),[blM,rdM,yM][i%3],x0-15.2,2.3,tz)}
+   for(let k=0;k<8;k++)add(Bx(3,1.6,2.4),gyM,XT+430+(k%4)*3.4,.95,z-6+Math.floor(k/4)*3)}
+  // โกดังใหญ่: ช่องแสงหลังคา + ประตูรับส่งสินค้าเรียงแถว + รถบรรทุก
+  {const x0=XT+475;for(let k=0;k<10;k++)add(Bx(8,.8,240),M(0x9fc4d6,{roughness:.2,metalness:.3}),XT+485+k*10,14.8,Z-290);for(let k=0;k<20;k++){const z=Z-405+k*12;add(Bx(.2,4.5,5),gyM,x0-.1,2.4,z);if(k%3===0){add(Bx(12,3.8,2.5),M(0xdfe3e6),x0-7.5,2.7,z);add(Bx(3,3,2.5),rdM,x0-15.2,2.3,z)}}
+   sign(txt('CARGO CENTER','ศูนย์ขนส่งสินค้า'),30,7.5,x0-.15,10,Z-290,-Math.PI/2)}
+  // โรงซ่อมเครื่องบิน: ประตูบานเลื่อนแบ่งช่อง + ช่องหาง + อาคารสำนักงานข้าง + ป้าย
+  {const x=XT-330,zf=Z-279.6;for(let k=0;k<8;k++)add(Bx(12.4,15.4,.25),k%2?M(0xc9ced3,{metalness:.4,roughness:.4}):M(0xb6bcc2,{metalness:.4,roughness:.4}),x-45.5+k*13,8.2,zf);add(Bx(14,4.5,.3),dkM,x,18,zf);
+   tower(x+70,Z-320,24,40,4,3.8);sign(txt('AIRCRAFT MAINTENANCE','ศูนย์ซ่อมอากาศยาน'),24,4,x,17.9,zf+.3,0)}
+  // อาคารจอดรถในวง: รถจอดบนดาดฟ้า
+  {const cc=[0xf2f2f0,0x2b2f36,0xb3242b,0x9aa0a6,0x2f4f7a,0x1d2024],cm=cc.map(c=>M(c,{roughness:.35,metalness:.4}));let sd=13;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+   for(const px of[XT-60,XT+60])for(let x=px-40;x<=px+40;x+=2.7)for(const z of[Z-128,Z-120,Z-100,Z-92])if(rr()<.6)add(Bx(1.8,1.3,4.4),cm[(rr()*6)|0],x,17.6,z)}
+  // รถบริการภาคพื้นที่หลุมจอด: รถลากกระเป๋า + ขบวนรถพ่วงกระเป๋า + รถบันได/รถอาหาร
+  G.forEach(([x,z,ry],i)=>{if(i%3===2)return;const c=Math.cos(ry),sn=-Math.sin(ry),put=(g,m,u,v,y)=>{const o=add(g,m,x+c*u-sn*v,y,z+sn*u+c*v);o.rotation.y=ry};   // u: ตามแนวลำ, v: ข้างลำ
+   put(Bx(3,1.4,1.8),yM,-6,9,1);for(let k=0;k<3;k++)put(Bx(2.6,1.3,1.7),gyM,-10-k*3,9,.95);put(Bx(6,3,2.4),wM,14,-7,2);put(Bx(5,4.5,2.2),wM,-18,-6,2.6)});
+  console.info('[factoryScene3d] airport detail buildings added')}
  // ---------- ไฟทางวิ่ง/ทางขับ ----------
  AP.lt=new THREE.MeshBasicMaterial({color:0x555555});AP.ltB=new THREE.MeshBasicMaterial({color:0x223355});
  {const pts=[],ptsB=[];for(const rx of RW){for(let z=RZ0;z<=RZ1;z+=30)for(const s of[-1,1])pts.push([rx+s*31.5,z]);const tx=rx+(rx<XT?95:-95);for(let z=RZ0;z<=RZ1;z+=40)for(const s of[-1,1])ptsB.push([tx+s*14,z])}
   for(const [L,m] of[[pts,AP.lt],[ptsB,AP.ltB]]){const im=new THREE.InstancedMesh(Bx(.6,.4,.6),m,L.length),m4=new THREE.Matrix4();L.forEach(([x,z],i)=>im.setMatrixAt(i,m4.makeTranslation(x,.35,z)));im.frustumCulled=false;scene.add(im)}}
  // ---------- เสาไฟส่องลานจอด ----------
- for(const [x,z] of[[XT-250,ZC+120],[XT+250,ZC+120],[XT-120,ZC+330],[XT+120,ZC+330],[XT,ZC+460],[XT-100,ZC-36],[XT+100,ZC-36],[XT-150,ZC+200],[XT+150,ZC+200],[XT-380,ZC+300],[XT+380,ZC+300],[XT-250,ZC+440],[XT+250,ZC+440],[XT-300,ZT0+20],[XT+300,ZT0+20]]){add(new THREE.CylinderGeometry(.35,.5,30,10),trM,x,15,z);add(Bx(4,1,2),M(0x4a4f57),x,30,z);add(Bx(3.6,.1,1.6),lampM,x,29.45,z);
+ for(const [x,z] of[[XT-300,ZT0+160],[XT+300,ZT0+160],[XT-460,ZT0+170],[XT+460,ZT0+170],[XT-110,ZT0+180],[XT+110,ZT0+180],[XT,ZT0+330],[XT-250,ZT0+380],[XT+250,ZT0+380],[XT-480,ZT0+400],[XT+480,ZT0+400],[XT-420,ZT0-70],[XT+420,ZT0-70],[XT-540,ZT0+260],[XT+540,ZT0+260]]){add(new THREE.CylinderGeometry(.35,.5,30,10),trM,x,15,z);add(Bx(4,1,2),M(0x4a4f57),x,30,z);add(Bx(3.6,.1,1.6),lampM,x,29.45,z);
   const p=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),RLPOOL);p.position.set(x,.25,z);p.scale.set(130,1,130);p.renderOrder=1;scene.add(p);
   const h=new THREE.Sprite(RLHALO);h.position.set(x,29.3,z);h.scale.set(18,18,1);h.renderOrder=3;scene.add(h)}
  // ---------- เครื่องบิน ----------
  const navR=new THREE.MeshBasicMaterial({color:0xff2020}),navG=new THREE.MeshBasicMaterial({color:0x20ff40}),strobe=new THREE.MeshBasicMaterial({color:0xffffff});
+ // ไฟเครื่องบินตอนกลางคืน: ไฟนำทางปลายปีก (ซ้ายแดง/ขวาเขียว), ไฟกะพริบขาวปลายปีก+หาง, ไฟ beacon แดงบน/ใต้ลำตัว, ไฟลงจอดหน้าล้อ, หน้าต่างห้องโดยสารเรืองแสง
+ const winM=new THREE.MeshStandardMaterial({color:0x26313b,roughness:.2,emissive:0xffe2a8,emissiveIntensity:.05});
+ const SPM=c=>new THREE.SpriteMaterial({map:RLHALO.map,color:c,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,fog:false});
+ const sR=SPM(0xff2a2a),sG=SPM(0x2aff5a),sW=SPM(0xffffff),sB=SPM(0xff3020),sL=SPM(0xfff2d0);
+ const lights=(g,span,nose,tail,top,k)=>{const sp=(m,x,y,z,s)=>{const o=new THREE.Sprite(m);o.position.set(x,y,z);o.scale.set(s*k,s*k,1);o.renderOrder=3;g.add(o)};
+  sp(sR,-span*.43,-.9*k,-span,4);sp(sG,-span*.43,-.9*k,span,4);sp(sW,tail,0,0,5);sp(sW,-span*.45,-.9*k,-span-.4,3.5);sp(sW,-span*.45,-.9*k,span+.4,3.5);sp(sB,0,top,0,4);sp(sB,0,-top,0,3.5);sp(sL,nose,-2.8*k,0,11)};
  const fusG=new THREE.LatheGeometry([[0,0],[1.2,.6],[2.2,2.2],[2.8,5],[3,9],[3,44],[2.6,52],[1.6,58],[.5,61],[0,61.3]].map(([r,y])=>new THREE.Vector2(r,y)),24).rotateZ(Math.PI/2).translate(30,0,0);   // จมูก +X
  const wingSh=(root,tip,span,sweep)=>{const s=new THREE.Shape();s.moveTo(0,0);s.lineTo(-sweep,span);s.lineTo(-sweep-tip,span);s.lineTo(-root,0);s.lineTo(0,0);return s};
  const wingG=new THREE.ExtrudeGeometry(wingSh(11,2.6,29,16),{depth:.7,bevelEnabled:false}).rotateX(Math.PI/2),stabG=new THREE.ExtrudeGeometry(wingSh(6,2,10,6),{depth:.4,bevelEnabled:false}).rotateX(Math.PI/2),
@@ -2671,12 +3044,13 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
    const e=new THREE.Mesh(engG,bw);e.position.set(4.5,-2.6,s*10);g.add(e);
    const sb=new THREE.Mesh(stabG,gy);sb.position.set(-23,.8,0);if(s<0)sb.scale.z=-1;g.add(sb);
    if(!par){const nl=new THREE.Mesh(Bx(.4,.3,.4),s<0?navR:navG);nl.position.set(-12.6,-.9,s*29);g.add(nl)}
-   const c=new THREE.Mesh(Bx(46,.45,.05),st);c.position.set(-1,.4,s*2.98);g.add(c);const wn=new THREE.Mesh(Bx(44,.35,.05),dk);wn.position.set(-1,1.1,s*2.97);g.add(wn)}
+   const c=new THREE.Mesh(Bx(46,.45,.05),st);c.position.set(-1,.4,s*2.98);g.add(c);const wn=new THREE.Mesh(Bx(44,.35,.05),winM);wn.position.set(-1,1.1,s*2.97);g.add(wn)}
   const fin=new THREE.Mesh(finG,tl);fin.position.set(-21,2.4,0);g.add(fin);
-  if(!par){const sl=new THREE.Mesh(Bx(.5,.3,.5),strobe);sl.position.set(-29,0,0);g.add(sl)}
+  if(!par){const sl=new THREE.Mesh(Bx(.5,.3,.5),strobe);sl.position.set(-29,0,0);g.add(sl);lights(g,29,25,-29.6,3.2,1)}
   const gear=new THREE.Group();for(const [x,z] of[[24,0],[2,-4.5],[2,4.5]]){const l=new THREE.Mesh(Bx(.4,2.6,.4),gy);l.position.set(x,-3.6,z);gear.add(l);const w=new THREE.Mesh(new THREE.CylinderGeometry(.65,.65,.8,12).rotateX(Math.PI/2),tyr);w.position.set(x,-4.9,z);gear.add(w)}
   g.add(gear);g.userData.gear=gear;g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g};
  const GY=5.6,LIV=[[0x5b2a86,0xd9a441],[0x1f4fa8,0xd0202c],[0x0f7a5a,0x1f4fa8],[0xd0202c,0x333333],[0x2b9bd8,0xf2c218],[0x14806a,0xf2b632],[0x333a45,0xd0202c]];
+ {const p=plane(...LIV[3],true);p.position.set(AP.mro[0],GY,AP.mro[1]);p.rotation.y=Math.PI/2;AG.add(p)}   // จอดหน้าโรงซ่อม (จมูกเข้าโรงซ่อม)
  G.forEach(([x,z,ry],i)=>{if(i%3===2)return;const p=plane(...LIV[i%LIV.length],true);p.position.set(x,GY,z);p.rotation.y=ry;AG.add(p)});   // เครื่องบินจอดที่ประตู (หันจมูกเข้าอาคาร) — รวม geometry กับอาคาร
  // ---------- รวม geometry ชิ้นนิ่งตามวัสดุ ----------
  {AG.updateMatrixWorld(true);const all=[];AG.traverse(o=>{if(o.isMesh)all.push(o)});const by=new Map();for(const o of all){const k=o.material.uuid;(by.get(k)||by.set(k,[]).get(k)).push(o)}
@@ -2689,15 +3063,36 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
  // เที่ยวบิน: บินขึ้นทางวิ่งตะวันตกทุก 45 วิ, ลงจอดทางวิ่งตะวันออกทุก 45 วิ, แท็กซี่ 2 ลำ, บินวนรอลงจอดบนฟ้า 3 ลำ (ทิศวิ่ง +Z → หมุน y = -90°)
  const mk=l=>{const p=plane(l[0],l[1]);scene.add(p);return p},D=Math.PI/180;
  const TK=[[mk(LIV[0]),0],[mk(LIV[4]),45]],LD=[[mk(LIV[1]),0],[mk(LIV[5]),45]],TX=[[mk(LIV[2]),0,RW[0]+95,-1],[mk(LIV[6]),70,RW[1]-95,1]],CR=[[mk(LIV[3]),0,2600,650],[mk(LIV[1]),2.1,3000,900],[mk(LIV[6]),4.2,2800,1150]];
+ // เครื่องบินเจ็ทส่วนตัวขนาดเล็ก (ยาว ~20 ม.): เครื่องยนต์ท้าย 2 ตัว + หางรูปตัว T ; ขึ้นทางวิ่งตะวันตก / ลงทางวิ่งตะวันออก / บินวน / จอด 3 ลำที่ลานจอดฝั่งใต้
+ const jfus=new THREE.LatheGeometry([[0,0],[.5,.4],[.95,1.5],[1.2,3.2],[1.25,5],[1.25,14],[1.0,17],[.55,19.2],[0,19.6]].map(([r,y])=>new THREE.Vector2(r,y)),18).rotateZ(Math.PI/2).translate(9.6,0,0);
+ const jwG=new THREE.ExtrudeGeometry(wingSh(3.6,1.1,8.5,3.2),{depth:.25,bevelEnabled:false}).rotateX(Math.PI/2),jsG=new THREE.ExtrudeGeometry(wingSh(1.8,.8,3.2,1.6),{depth:.15,bevelEnabled:false}).rotateX(Math.PI/2),
+  jfG=new THREE.ExtrudeGeometry(wingSh(3.2,1.6,3.6,2.4),{depth:.2,bevelEnabled:false}).translate(0,0,-.1),jeG=new THREE.CylinderGeometry(.5,.42,2.6,12).rotateZ(Math.PI/2),GYJ=2.35;
+ const jet=(c1,c2,par)=>{const g=new THREE.Group(),st=M(c2,{roughness:.4});g.add(new THREE.Mesh(jfus,bw));
+  for(const s of[-1,1]){const w=new THREE.Mesh(jwG,gy);w.position.set(1.5,-.6,0);if(s<0)w.scale.z=-1;g.add(w);
+   const e=new THREE.Mesh(jeG,bw);e.position.set(-6.5,.9,s*1.9);g.add(e);const py=new THREE.Mesh(Bx(1.2,.2,.8),gy);py.position.set(-6.3,.7,s*1.3);g.add(py);
+   const hs=new THREE.Mesh(jsG,gy);hs.position.set(-9.6,4.5,0);if(s<0)hs.scale.z=-1;g.add(hs);
+   const c=new THREE.Mesh(Bx(15,.22,.04),st);c.position.set(-.5,.1,s*1.24);g.add(c);const wn=new THREE.Mesh(Bx(7,.3,.04),winM);wn.position.set(1,.55,s*1.22);g.add(wn)}
+  const fin=new THREE.Mesh(jfG,M(c1,{roughness:.4}));fin.position.set(-7.2,1,0);g.add(fin);
+  const gear=new THREE.Group();for(const [x,z] of[[6.5,0],[0,-1.3],[0,1.3]]){const l=new THREE.Mesh(Bx(.2,1.2,.2),gy);l.position.set(x,-1.4,z);gear.add(l);const w=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,.3,10).rotateX(Math.PI/2),tyr);w.position.set(x,-1.95,z);gear.add(w)}
+  g.add(gear);g.userData.gear=gear;if(!par)lights(g,8.6,7,-10.2,1.45,.45);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g};
+ const mj=(a,b)=>{const p=jet(a,b);scene.add(p);return p};
+ const JT=[[mj(0x1f2a44,0xd9a441),22]],JL=[[mj(0xd0202c,0x333333),60]],JC=mj(0x0f7a5a,0xd9a441);CR.push([JC,1.1,1900,420]);
+ for(let i=0;i<3;i++){const p=jet([0x1f2a44,0x5b2a86,0x333a45][i],[0xd9a441,0xf2c218,0xd0202c][i],true);p.position.set(XT+262+i*26,GYJ,ZT1+452);p.rotation.y=Math.PI/2;scene.add(p)}
  for(const [p] of CR)p.userData.gear.visible=false;
  AP.upd=now=>{const T=90,ts=now/1000;
+  if(AP.trn){const [tr,a,b]=AP.trn,u=(ts%100)/100,k=u<.1?0:u<.45?sm((u-.1)/.35):u<.6?1:u<.95?1-sm((u-.6)/.35):0;tr.position.z=a+(b-a)*k}   // รถไฟวิ่งไป-กลับ จอดปลายละ ~10 วิ
   for(const [pT,o] of TK){const t1=(ts+o)%T;let s,y=0,pitch=0;const s0=RZ0+30;if(t1<8)s=s0;else if(t1<34){const t=t1-8;s=s0+1.44*t*t}else{const t=t1-34;s=s0+973+80*Math.cos(8*D)*t;y=80*Math.sin(8*D)*t*Math.min(1,t/4);pitch=Math.min(1,t/3)*11*D}
    pT.visible=t1<80;pT.position.set(RW[0],GY+y,s);pT.rotation.set(0,-Math.PI/2,pitch);pT.userData.gear.visible=y<60}
   for(const [pL,o] of LD){const t2=(ts+o)%T;let s,y=0,pitch=3*D;const sT=RZ0+180;if(t2<30){const d=70*(30-t2);s=sT-d*Math.cos(3*D);y=d*Math.sin(3*D)}else{const t=Math.min(t2-30,25);s=sT+70*t-1.1*t*t;if(t2>55)s+=15*(t2-55);pitch=Math.max(0,3*D*(1-(t2-30)/4))}
    pL.visible=t2<75;pL.position.set(RW[1],GY+y,s);pL.rotation.set(0,-Math.PI/2,pitch)}
   for(const [pX,o,tx,dir] of TX){const t3=(ts+o)%160,s=dir<0?RZ1-60-10*t3:RZ0+60+10*t3;pX.visible=s>RZ0&&s<RZ1;pX.position.set(tx,GY,s);pX.rotation.set(0,dir<0?Math.PI/2:-Math.PI/2,0)}
   for(const [pC,a0,Rc,h] of CR){const w=85/Rc,th=a0+ts*w,cx=XT,cz=(RZ0+RZ1)/2;pC.position.set(cx+Rc*Math.cos(th),h,cz+Rc*Math.sin(th));pC.rotation.set(-.12,-Math.atan2(Math.cos(th),-Math.sin(th)),0,'YXZ')}
-  const n=NIGHTK;AP.lt.color.setRGB(.35+.65*n,.33+.6*n,.25+.45*n);AP.ltB.color.setRGB(.13+.1*n,.2+.25*n,.35+.65*n);strobe.color.setHex(now%1200<120?0xffffff:0x333333);glass.emissiveIntensity=.05+n;roofW.emissiveIntensity=.02+.32*n};
+  for(const [p,o] of JT){const t1=(ts+o)%T;let s,y=0,pitch=0;const s0=RZ0+30;if(t1<8)s=s0;else if(t1<26){const t=t1-8;s=s0+1.6*t*t}else{const t=t1-26;s=s0+518+65*t;y=65*Math.sin(12*D)*t*Math.min(1,t/3);pitch=Math.min(1,t/2)*14*D}
+   p.visible=t1<75;p.position.set(RW[0],GYJ+y,s);p.rotation.set(0,-Math.PI/2,pitch);p.userData.gear.visible=y<40}
+  for(const [p,o] of JL){const t2=(ts+o)%T;let s,y=0,pitch=3*D;const sT=RZ0+180;if(t2<30){const d=60*(30-t2);s=sT-d*Math.cos(3*D);y=d*Math.sin(3*D)}else{const t=Math.min(t2-30,15);s=sT+60*t-2*t*t;if(t2>45)s+=10*(t2-45);pitch=Math.max(0,3*D*(1-(t2-30)/3))}
+   p.visible=t2<70;p.position.set(RW[1],GYJ+y,s);p.rotation.set(0,-Math.PI/2,pitch)}
+  {const nk=NIGHTK,bl=now%1000<90,bb=now%1400<160;sR.opacity=sG.opacity=.15+.85*nk;sW.opacity=bl?.3+.7*nk:0;sB.opacity=bb?.25+.75*nk:.04*nk;sL.opacity=.95*nk;winM.emissiveIntensity=.05+1.1*nk}
+  const n=NIGHTK;AP.lt.color.setRGB(.35+.65*n,.33+.6*n,.25+.45*n);AP.ltB.color.setRGB(.13+.1*n,.2+.25*n,.35+.65*n);strobe.color.setHex(now%1200<120?0xffffff:0x333333);glass.emissiveIntensity=.05+n;if(AP.gD)AP.gD.emissiveIntensity=.03+.7*n;if(AP.twl)AP.twl.material.opacity=now%1500<500?.35+.65*n:.05;if(AP.tg)AP.tg.emissiveIntensity=.04+.5*n;if(_wm)_wm.emissiveIntensity=.05+1.1*n;roofW.emissiveIntensity=.02+.32*n};
  console.info('[factoryScene3d] airport built')}
 // ===== ไอคอนที่สร้างหลังรวม mesh: เครื่องปั่นไฟ (อาคาร 5) + โซลาร์เซลล์ 2 จุด (บนแผงหลังคาโรงงาน / โกดัง) =====
 // โซนของโซลาร์ไม่อยู่ใน pick (คลิกหลังคายังเลือกอาคาร) — เลือกได้จากไอคอนหรือรายการ ; ไฮไลต์ = แผงโซลาร์ของอาคารนั้น
@@ -3192,6 +3587,15 @@ const skyDome=new THREE.Mesh(new THREE.SphereGeometry(12000,48,24),new THREE.Sha
    #include <colorspace_fragment>
   }`}));
 skyDome.renderOrder=-1;skyDome.frustumCulled=false;scene.add(skyDome);
+// ===== ดาวระยิบระยับ (เห็นเฉพาะกลางคืน): จุด 2,600 ดวงบนโดมรัศมี 11 กม. ตามกล้อง ; ขนาด/ความสว่างกะพริบตามเวลาแบบสุ่มเฟส ; สีขาว/ฟ้า/เหลืองอ่อนปนกัน ; จางลงใกล้ขอบฟ้า
+const STARS=(()=>{const N=2600,pos=new Float32Array(N*3),ph=new Float32Array(N),sz=new Float32Array(N),cc=new Float32Array(N*3);let sd=99;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
+ for(let i=0;i<N;i++){const th=r()*Math.PI*2,y=Math.pow(.03+r()*.97,.8),rr=Math.sqrt(1-y*y),RS=11000;pos.set([Math.cos(th)*rr*RS,y*RS,Math.sin(th)*rr*RS],i*3);ph[i]=r()*6.283;sz[i]=1.3+Math.pow(r(),3)*3.4;const t=r();cc.set(t<.15?[.75,.85,1]:t<.3?[1,.9,.72]:[1,1,1],i*3)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aPh',new THREE.BufferAttribute(ph,1));g.setAttribute('aSz',new THREE.BufferAttribute(sz,1));g.setAttribute('aC',new THREE.BufferAttribute(cc,3));
+ const m=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uN:{value:0},uPR:{value:Math.min(2,window.devicePixelRatio||1)}},transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending,
+  vertexShader:`attribute float aPh,aSz;attribute vec3 aC;uniform float uT,uPR;varying float vA;varying vec3 vC;
+   void main(){float tw=.5+.5*sin(uT*(1.2+fract(aPh*7.13)*2.8)+aPh);tw=.35+.65*tw*tw;vA=tw*smoothstep(0.,.12,normalize(position).y);vC=aC;gl_PointSize=aSz*uPR*(.7+.45*tw);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float uN;varying float vA;varying vec3 vC;void main(){float a=smoothstep(.5,0.,length(gl_PointCoord-.5));gl_FragColor=vec4(vC,a*vA*uN);}`});
+ const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=-1;scene.add(p);return p})();
 // ===== พระจันทร์ (กลางคืน): อยู่ตรงข้ามดวงอาทิตย์ (เต็มดวง) บนฟ้า ระยะ 2,300 ม. ตามกล้องทุกเฟรม — ภูเขา/อาคารบังได้ ไม่โดนหมอก
 //   ดวงจันทร์ (ผิวไล่แสง + บริเวณมืด + หลุมอุกกาบาต แบบกำหนด seed) + แสงฟุ้งรอบดวงสีขาวอมฟ้า ; ความสว่างตามเวลามืดและความสูงเหนือขอบฟ้า (setTime)
 const MOON={dir:new THREE.Vector3(0,1,0),k:0,D:10000},moonCol=new THREE.Color(0xaec4ff);   // moonCol = สีแสงจันทร์
@@ -3219,7 +3623,7 @@ function sunPos(hc){const d=new Date(),doy=Math.floor((d-new Date(d.getFullYear(
  const sa=Math.sin(SITE_LAT)*Math.sin(dec)+Math.cos(SITE_LAT)*Math.cos(dec)*Math.cos(H),ca=Math.sqrt(Math.max(0,1-sa*sa)),
   az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(SITE_LAT)-Math.tan(dec)*Math.cos(SITE_LAT))+Math.PI;      // มุมทิศจากเหนือจริง ตามเข็ม
  return {sa,x:-Math.cos(az)*ca,z:-Math.sin(az)*ca}}                                                         // เหนือจริง = -X, ตะวันออกจริง = -Z
-function setTime(h){h=((h%24)+24)%24;const sp=sunPos(h),sn=sp.sa,s=Math.min(1,Math.max(sn*1.15,0)),tw=dayK(h),nk=1-tw;lampM.emissiveIntensity=.15+2.6*nk;glowM.opacity=.9*nk;RLHALO.opacity=.9*nk;RLCORE.opacity=nk;RLPOOL.opacity=.75*nk;if(GAS.win){GAS.win.emissiveIntensity=.1+1.3*nk;for(const m of GAS.signs)m.emissiveIntensity=.3+1.1*nk}poolM.opacity=.6*nk;tubeM.emissiveIntensity=.1+2.8*nk;glowW.opacity=.85*nk;poolW.opacity=.5*nk;
+function setTime(h){h=((h%24)+24)%24;const sp=sunPos(h),sn=sp.sa,s=Math.min(1,Math.max(sn*1.15,0)),tw=dayK(h),nk=1-tw;lampM.emissiveIntensity=.15+2.6*nk;glowM.opacity=.9*nk;RLHALO.opacity=.9*nk;RLCORE.opacity=nk;RLPOOL.opacity=.75*nk;if(GAS.win){GAS.win.emissiveIntensity=.1+1.3*nk;for(const m of GAS.signs)m.emissiveIntensity=.3+1.1*nk}if(CITYM)CITYM.emissiveIntensity=.01+.45*nk;for(const m of RSGN)m.emissiveIntensity=.04+.32*nk;poolM.opacity=.6*nk;tubeM.emissiveIntensity=.1+2.8*nk;glowW.opacity=.85*nk;poolW.opacity=.5*nk;
  sun.position.set(sp.x*300,Math.max(sn*300,12),C+sp.z*300);const sl=Math.sqrt(s);sun.intensity=(.04+1.12*sl)*Math.PI;hemi.intensity=(.2+.5*Math.max(sl,.35*tw))*Math.PI;scene.environmentIntensity=.06+.44*Math.max(sl,.3*tw);   // sqrt: บ่าย/เช้ายังสว่างเป็นธรรมชาติ ไม่หรี่เร็วตามมุมแดดsun.color.copy(sunWarm).lerp(sunWhite,Math.min(s*3,1));
  const dk=Math.min(Math.max(s*2.5,0),1);sky.copy(night).lerp(dusk,tw).lerp(day,dk);scene.background=sky;scene.fog.color.copy(sky);
  skyU.uHorizon.value.copy(sky);skyU.uZenith.value.copy(zenNight).lerp(zenDusk,tw).lerp(zenDay,dk);skyU.uCloudCol.value.copy(cloudNight).lerp(cloudDusk,tw).lerp(cloudDay,dk);
@@ -3261,8 +3665,9 @@ function loop(){if(!alive||!running)return;raf=requestAnimationFrame(loop);
   const lb=o.userData.lb;if(lb){const lh=s2*.42;lb.scale.set(lh*lb.userData.ar,lh,1);
    if(o.userData.top){lb.center.set(.5,0);lb.position.copy(o.position);lb.position.y+=s2*.5}                 // หม้อแปลง: ป้ายตัวเลขอยู่เหนือไอคอน
    else{lb.center.set(lb.userData.side<0?1:0,.5);lb.position.copy(o.position).addScaledVector(_cr,lb.userData.side*s2*.5)}}}   // มิเตอร์: ป้ายข้างไอคอน ไม่ทับกัน
- {const d=cam.position.distanceTo(ctl.target);scene.fog.near=Math.max(450,d*.9);scene.fog.far=scene.fog.near+(SURR_BLD&&SURR_BLD.visible?5000:750)}   // เปิดธรรมชาติ: หมอกบางลงให้เห็นเทือกเขา
- skyDome.position.copy(cam.position);skyU.uT.value=now*.001;if(SEA_N)SEA_N.offset.set(now*1.2e-5,now*.8e-5);if(AP.upd)AP.upd(now);for(const w of WIND)w.rotation.x=now*.0011*w.userData.sp+w.userData.ph;if(WIND.avl)WIND.avl.color.setHex(NIGHTK>.3&&now%1600<350?0xff2a2a:0x3a0606);   // ไฟเตือนอากาศยานกะพริบตอนกลางคืน   // คลื่นทะเลเลื่อนช้า ๆ
+ {const d=cam.position.distanceTo(ctl.target);{const nn=Math.min(60,Math.max(1,d*.015));if(Math.abs(cam.near-nn)>cam.near*.05){cam.near=nn;cam.updateProjectionMatrix()}}   // ระยะ near ตามระยะซูม: ซูมไกลแล้วความละเอียด depth พอ ไม่เกิดผิวซ้อนกระพริบเป็นลาย (z-fighting)
+  scene.fog.near=Math.max(450,d*.9);scene.fog.far=scene.fog.near+(SURR_BLD&&SURR_BLD.visible?5000:750)}   // เปิดธรรมชาติ: หมอกบางลงให้เห็นเทือกเขา
+ skyDome.position.copy(cam.position);skyU.uT.value=now*.001;STARS.position.copy(cam.position);STARS.material.uniforms.uT.value=now*.001;STARS.material.uniforms.uN.value=Math.max(0,NIGHTK*1.15-.15);if(SEA_N)SEA_N.offset.set(now*1.2e-5,now*.8e-5);if(AP.upd)AP.upd(now);for(const w of WIND)w.rotation.x=now*.0011*w.userData.sp+w.userData.ph;if(WIND.avl)WIND.avl.color.setHex(NIGHTK>.3&&now%1600<350?0xff2a2a:0x3a0606);if(AVL2){const on=(now+700)%1600<350;AVL2.color.setHex(on?0xff2a2a:0x3a0606);AVLS.opacity=on?.2+.8*NIGHTK:0}   // ไฟเตือนอากาศยานกะพริบตอนกลางคืน   // คลื่นทะเลเลื่อนช้า ๆ
  if(MOON.k>.01)MOON.s.forEach(o=>o.position.copy(cam.position).addScaledVector(MOON.dir,MOON.D));                                                       // โดมท้องฟ้าตามกล้อง + เมฆลอยช้า ๆ   // หมอกถอยตามระยะกล้อง (มุมด้านบนจอแคบ)
  renderer.render(scene,cam)}
 function startLoop(){if(running||!alive||!attached)return;running=true;loop.t=0;raf=requestAnimationFrame(loop)}   // loop.t=0 → เฟรมแรกหลังเริ่มใหม่ dt=0 (รถไม่กระโดด)

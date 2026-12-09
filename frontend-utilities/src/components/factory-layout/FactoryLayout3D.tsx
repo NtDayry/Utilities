@@ -18,7 +18,7 @@ import {
   type ExtraField,
   type MeterKey,
 } from '@/lib/factorySensors';
-import { maxSev, useFactoryLive, type LiveValue } from '@/lib/factoryLive';
+import { maxSev, useFactoryLive, type AlarmDir, type LiveValue } from '@/lib/factoryLive';
 import type { AlarmSeverity } from '@/lib/utilityAlarms/types';
 import { useFactorySensorSettings, buildingDims, locNameOf, type LocName } from '@/store/factorySensorSettings';
 import { METER_OF, resolveDetailPath } from '@/lib/factoryDetailLinks';
@@ -65,7 +65,14 @@ async function fetchServerOffset(): Promise<number> {
 }
 
 // ===== ค่าจริงของทุกจุด (lib/factoryLive): ค่าล่าสุดจาก backend (MQTT) + alarm ที่ยังไม่จบจาก alarm engine =====
-type DetailRow = { id: DetailId; th: string; en: string; v: string; u: string; al: boolean; sev?: AlarmSeverity };
+type DetailRow = { id: DetailId; th: string; en: string; v: string; u: string; al: boolean; sev?: AlarmSeverity; dir?: AlarmDir };
+// ลูกศรหน้าค่าที่ alarm: ▲ สูงกว่าค่าที่กำหนด / ▼ ต่ำกว่าค่าที่กำหนด
+const DirArrow = ({ dir }: { dir?: AlarmDir }) =>
+  dir ? (
+    <span className="mr-0.5" aria-label={dir === 'hi' ? 'high' : 'low'}>
+      {dir === 'hi' ? '▲' : '▼'}
+    </span>
+  ) : null;
 // สีของ alarm ในกล่องข้อมูลตามความรุนแรง: critical = แดง, warning (H / L / ขาดการสื่อสาร) = เหลืองอำพัน, info = ฟ้า
 const AL_BG: Record<AlarmSeverity, string> = { critical: 'bg-red-600', warning: 'bg-amber-500', info: 'bg-sky-500' };
 const AL_BG_SOFT: Record<AlarmSeverity, string> = { critical: 'bg-red-600/80', warning: 'bg-amber-500/85', info: 'bg-sky-500/80' };
@@ -91,6 +98,7 @@ function detailRows(
       v: m.details[d.id] ?? '–',
       al: showAl && !!m.fieldAlarm[d.id],
       sev: m.sev.field[d.id] ?? 'critical',
+      dir: showAl && m.fieldAlarm[d.id] ? m.dir.field[d.id] : undefined,
     }));
 }
 const fmtMain = (m: LiveValue) =>
@@ -220,7 +228,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   // ป้ายรายละเอียดเมื่อมี alarm บนผัง: แสดงเฉพาะชื่อจุดที่ alarm + ค่าที่ alarm (ทุกจุดบนผัง ไม่ขึ้นกับจุดที่เลือก)
   // ใช้เกณฑ์เดียวกับไอคอนบนโมเดล (pointView): ค่าหลัก / ช่องรายละเอียดที่เลือกแสดง / ขาดการสื่อสาร ; เซ็นเซอร์ที่ปิด หรือปิด alarm ไว้ ไม่นับ
   const thLang = i18n.language?.startsWith('th');
-  type AlarmRow = { label: string; v: string; u: string; sev: AlarmSeverity };
+  type AlarmRow = { label: string; v: string; u: string; sev: AlarmSeverity; dir?: AlarmDir };
   const alarmList: { key: MeterKey; name: string; rows: AlarmRow[] }[] = [];
   for (const sn of SENSORS) {
     const rows: AlarmRow[] = [];
@@ -236,13 +244,13 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
       if (!pv.al) continue;
       const main = mainRowOf(k);
       if (pv.mainAl) {
-        if (main) add({ label: thLang ? main.th : main.en, v: main.v, u: main.u, sev: m.sev.field[main.id] ?? 'critical' });
+        if (main) add({ label: thLang ? main.th : main.en, v: main.v, u: main.u, sev: m.sev.field[main.id] ?? 'critical', dir: m.dir.field[main.id] });
         else {
           const mn = mainValueName(k);
-          add({ label: thLang ? mn.th : mn.en, v: fmtMain(m), u: m.unit, sev: m.sev.main ?? 'critical' });
+          add({ label: thLang ? mn.th : mn.en, v: fmtMain(m), u: m.unit, sev: m.sev.main ?? 'critical', dir: m.dir.main });
         }
       }
-      for (const r of rowsOf(k)) if (r.al) add({ label: thLang ? r.th : r.en, v: r.v, u: r.u, sev: r.sev ?? 'critical' });
+      for (const r of rowsOf(k)) if (r.al) add({ label: thLang ? r.th : r.en, v: r.v, u: r.u, sev: r.sev ?? 'critical', dir: r.dir });
       if (m.comm) add({ label: t('factory_layout3d.comm_lost'), v: '', u: '', sev: m.sev.comm ?? 'warning' });
     }
     if (rows.length) alarmList.push({ key: sn.key, name: locNameOf(customNames[sn.key], i18n.language) ?? (thLang ? sn.th : sn.en), rows });
@@ -701,6 +709,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                           {r.label}
                         </div>,
                         <div key={`${r.label}-v`} className={`whitespace-nowrap text-right font-bold ${AL_TEXT[r.sev]}`}>
+                          <DirArrow dir={r.dir} />
                           {r.v}
                           {r.u && <span className="ml-1 font-normal">{r.u}</span>}
                         </div>,
@@ -728,6 +737,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                 const alSev: AlarmSeverity = maxSev(pv.mainAl ? (mainRowOf(k) ? m.sev.field[mainRowOf(k)!.id] : m.sev.main) : undefined, showAlarm(k) && m.comm ? m.sev.comm : undefined) ?? 'critical';
                 return (
                   <div key={k} className={`mt-1 font-mono text-lg font-bold tabular-nums ${al ? `animate-pulse rounded px-1.5 ${AL_BG[alSev]}` : ''}`}>
+                    {pv.mainAl && <DirArrow dir={mainRowOf(k) ? m.dir.field[mainRowOf(k)!.id] : m.dir.main} />}
                     {pv.text} <span className="text-xs font-normal opacity-80">{pv.unit}</span>
                     {m.stale && !al && (
                       <span className="ml-1.5 rounded bg-white/20 px-1 text-[10px] font-semibold">{t('factory_layout3d.stale')}</span>
@@ -744,6 +754,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                         {isTh ? r.th : r.en}
                       </div>,
                       <div key={`${k}-${r.id}-v`} className={`whitespace-nowrap text-right font-semibold ${r.al ? `font-bold ${AL_TEXT[r.sev ?? 'critical']}` : ''}`}>
+                        {r.al && <DirArrow dir={r.dir} />}
                         {r.v}
                         {r.u && <span className={`ml-1 font-normal ${r.al ? '' : 'opacity-75'}`}>{r.u}</span>}
                       </div>,
