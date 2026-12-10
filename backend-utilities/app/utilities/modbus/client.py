@@ -74,6 +74,29 @@ class ModbusTcpClient:
             except Exception:
                 pass
 
+    async def _rest(self, body: bytes, fn: int, count: int) -> bytes:
+        """gateway RS-485 → Modbus TCP บางรุ่น (USR ที่ packing time สั้น) ตัดคำตอบ RTU ยาว ๆ เป็นท่อนละ ~13 byte
+        แล้วส่งแต่ละท่อนเป็นเฟรม MBAP แยก — ท่อนแรกใช้ tid จริง ท่อนต่อใช้ tid 0 และ byte หลัง length (ช่อง unit) เป็นข้อมูล
+        → อ่านท่อน tid 0 มาต่อจนครบตาม byte count (ตรวจกับ PM2230 ผ่าน gateway 192.168.50.80:8899 เมื่อ 2026-12-10)
+        เฟรมของ tid อื่นที่แทรกมา (gateway ส่งคำตอบให้ทุก connection) — ทิ้ง"""
+        if len(body) < 2 or body[0] != fn:
+            return body
+        need = 2 + ((count + 7) // 8 if fn in (1, 2) else count * 2)
+        if body[1] != need - 2:
+            return body
+        buf = bytearray(body)
+        while len(buf) < need:
+            if self._reader is None:
+                raise ModbusError("not connected")
+            head = await asyncio.wait_for(self._reader.readexactly(7), self.timeout)
+            r_tid, proto, length = struct.unpack(">HHH", head[:6])
+            if proto != 0 or not 2 <= length <= 260:
+                raise ModbusError("bad MBAP header")
+            chunk = await asyncio.wait_for(self._reader.readexactly(length - 1), self.timeout)
+            if r_tid == 0:
+                buf += head[6:7] + chunk
+        return bytes(buf)
+
     async def read(self, unit: int, address: int, count: int, fn: int = 3) -> list[int]:
         """อ่าน `count` ค่าต่อเนื่อง เริ่มที่ `address` (0-based ตามที่อยู่ในเอกสารของอุปกรณ์)
         FC03 / FC04 → ค่า U16 ต่อ register ; FC01 / FC02 → 0/1 ต่อบิต"""
@@ -84,7 +107,7 @@ class ModbusTcpClient:
             raise ValueError("register range out of bounds")
         async with self._lock:
             await self.connect()
-            self._tid = (self._tid + 1) & 0xFFFF
+            self._tid = (self._tid % 0xFFFF) + 1  # 1…65535 — tid 0 = ท่อนต่อของ gateway บางรุ่น (ดู _rest)
             tid = self._tid
             pdu = struct.pack(">BHH", fn, address, count)
             frame = struct.pack(">HHHB", tid, 0, len(pdu) + 1, unit & 0xFF) + pdu
@@ -101,7 +124,8 @@ class ModbusTcpClient:
                     body = await asyncio.wait_for(self._reader.readexactly(length - 1), self.timeout)
                     if r_tid == tid:
                         break
-                    # คำตอบค้างของคำขอเก่า (หมดเวลาไปแล้ว) — ทิ้ง
+                    # คำตอบค้างของคำขอเก่า (หมดเวลาไปแล้ว) / ของ connection อื่น / ท่อนต่อที่ไม่ใช่ของเรา — ทิ้ง
+                body = await self._rest(body, fn, count)
             except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as exc:
                 await self.close()
                 raise ModbusError(f"read {self.host}:{self.port} unit {unit} @{address} failed: {exc.__class__.__name__}") from exc
