@@ -21,6 +21,8 @@ MAX_REGS = 120  # ต่อ 1 คำขอ (มาตรฐานกำหนด
 #   → คำตอบผิดรูปครั้งแรก = ลดขนาดคำขอของอุปกรณ์นั้นเหลือ SAFE_REGS ไปตลอด (ตรวจกับ PM2230 ผ่าน 192.168.50.80:8899 เมื่อ 2026-12-10:
 #   4 register ได้เฟรมเดียวครบทุกครั้ง, 8 = 19/20, 10 = 8/20, ≥ 12 = ตัดทุกครั้ง)
 SAFE_REGS = 4
+# host:port ที่ต้องอ่านทีละ SAFE_REGS — จำร่วมกันทุก client (poller + ปุ่ม "ทดสอบอ่าน") จนกว่า api จะ restart
+_SMALL_READS: set[tuple[str, int]] = set()
 EXCEPTIONS = {
     1: "illegal_function",
     2: "illegal_data_address",
@@ -55,7 +57,11 @@ class ModbusTcpClient:
         self._writer: asyncio.StreamWriter | None = None
         self._tid = 0
         self._lock = asyncio.Lock()
-        self.max_regs = MAX_REGS  # ลดเหลือ SAFE_REGS เมื่ออุปกรณ์ตอบคำขอยาว ๆ ผิดรูป (ดู read)
+
+    @property
+    def max_regs(self) -> int:
+        """ลดเหลือ SAFE_REGS เมื่ออุปกรณ์ (host:port นี้) เคยตอบคำขอยาว ๆ ผิดรูป (ดู read)"""
+        return SAFE_REGS if (self.host, self.port) in _SMALL_READS else MAX_REGS
 
     @property
     def connected(self) -> bool:
@@ -86,12 +92,19 @@ class ModbusTcpClient:
         try:
             return await self._read(unit, address, count, fn)
         except ModbusError as exc:
+            if (self.host, self.port) in _SMALL_READS and count <= SAFE_REGS and not str(exc).startswith("connect"):
+                # gateway อาจทิ้งคำขอที่ชนกับคำขอของ connection อื่น (poller + ปุ่มทดสอบอ่าน ใช้ RS-485 เส้นเดียวกัน) — ลองอีกครั้ง
+                return await self._read(unit, address, count, fn)
             if str(exc) != "unexpected response" or fn in (1, 2) or count <= SAFE_REGS:
                 raise
-        self.max_regs = SAFE_REGS
+        _SMALL_READS.add((self.host, self.port))
         out: list[int] = []
         for a in range(address, address + count, SAFE_REGS):
-            out += await self._read(unit, a, min(SAFE_REGS, address + count - a), fn)
+            n = min(SAFE_REGS, address + count - a)
+            try:
+                out += await self._read(unit, a, n, fn)
+            except ModbusError:  # gateway อาจทิ้งคำขอที่มาตอนกำลังส่งท่อนที่เหลือของคำตอบเดิม — ลองอีกครั้ง
+                out += await self._read(unit, a, n, fn)
         return out
 
     async def _read(self, unit: int, address: int, count: int, fn: int) -> list[int]:
