@@ -12,12 +12,20 @@ Huawei SmartLogger 3000 (docs/SmartLogger3000_Register_Map.xlsx)
 
 key ที่หน้าโซลาร์เซลล์ใช้: kw, kwh_today, kwh_total, grid_kw, grid_import_kwh, grid_export_kwh,
     grid_import_today, grid_export_today, consumption_today (ยอดวันนี้จาก SmartLogger), irradiance, inv<n>_*
+
+Schneider Electric PowerLogic PM2230 (ระบบไฟฟ้าและมิเตอร์ — key ตาม EL_FIELDS ของ app/utilities/points/model.py)
+    เอกสาร: PM2100/PM2200 Modbus register list ของ Schneider (ชุดเดียวกับ EM6400NG / PM2xxx)
+    PM2230 มีแต่ RS-485 (Modbus RTU) → ต่อผ่าน gateway RS-485 → Modbus TCP (เช่น Link150 / EGX / USR) ; Unit ID = Address ของมิเตอร์
+    (ค่าจากโรงงาน = 1, 19200 8E1 — ตั้งที่หน้าจอมิเตอร์ Setup → Comm)
+    เอกสารเขียนเลข register แบบนับจาก 1 → address ที่ส่งจริง = เลขในเอกสาร − 1 (เช่น Active Power Total = 3060 → 3059)
+    ทุกค่าเป็น Float32 big-endian (ABCD) อ่านด้วย FC03 ; หน่วยในมิเตอร์เป็น A / V / kW / kVAR / kVA / Hz / kWh อยู่แล้ว (scale 1)
+    PF รวมใช้รูปแบบ 4Q FP PF ของ Schneider → ชนิด pf4q (ถอดเป็น PF จริง −1…+1)
 """
 from __future__ import annotations
 
 import re
 
-from app.utilities.points.model import ww_field
+from app.utilities.points.model import EL_FIELDS, el_field, ww_field
 
 
 def _f(key: str, th: str, en: str, unit: str, dp: int, reg: tuple[int, int, str], scale: float, kind: str = "value", **kw) -> dict:
@@ -119,6 +127,43 @@ def _smartlogger(tid: str, name: str, name_en: str, host: str, inverters: tuple[
     }
 
 
+# ---------------------------------------------------------------- มิเตอร์ไฟฟ้า (domain electrical)
+# key → (เลข register ในเอกสาร (นับจาก 1), ชนิด, เปิดใช้)
+PM2230_REGS: dict[str, tuple[int, str, bool]] = {
+    "kw": (3060, "f32", True),        # Active Power Total
+    "kva": (3076, "f32", True),       # Apparent Power Total
+    "kvar": (3068, "f32", True),      # Reactive Power Total
+    "pf": (3084, "pf4q", True),       # Power Factor Total (4Q FP PF)
+    "hz": (3110, "f32", True),        # Frequency
+    "v_ll": (3026, "f32", True),      # Voltage L-L Avg
+    "v_l1": (3028, "f32", True),      # Voltage A-N
+    "v_l2": (3030, "f32", True),      # Voltage B-N
+    "v_l3": (3032, "f32", True),      # Voltage C-N
+    "a_avg": (3010, "f32", True),     # Current Avg
+    "a_l1": (3000, "f32", True),      # Current A
+    "a_l2": (3002, "f32", True),      # Current B
+    "a_l3": (3004, "f32", True),      # Current C
+    "kw_l1": (3054, "f32", True),     # Active Power A
+    "kw_l2": (3056, "f32", True),     # Active Power B
+    "kw_l3": (3058, "f32", True),     # Active Power C
+    "kwh": (2700, "f32", True),       # Active Energy Delivered (Into Load) — kWh
+}
+
+
+def el_meter_fields(regs: dict[str, tuple[int, str, bool]], unit: int) -> list[dict]:
+    """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register"""
+    out: list[dict] = []
+    for key, *_ in EL_FIELDS:
+        f = el_field(key)
+        f["path"] = ""
+        if key in regs:
+            doc_no, typ, on = regs[key]
+            f["enabled"] = on
+            f["reg"] = {"unit": unit, "addr": doc_no - 1, "type": typ, "fn": 3}
+        out.append(f)
+    return out
+
+
 TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
     _smartlogger("huawei_smartlogger3000", "Huawei SmartLogger 3000 — หลังคาโรงงาน (192.168.1.37, 3 inverters)",
                  "Huawei SmartLogger 3000 — Factory roof (192.168.1.37, 3 inverters)",
@@ -126,6 +171,13 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
     _smartlogger("huawei_smartlogger3000_wh", "Huawei SmartLogger 3000 — หลังคาโกดัง (192.168.1.39, 1 inverter)",
                  "Huawei SmartLogger 3000 — Warehouse roof (192.168.1.39, 1 inverter)",
                  "192.168.1.39", inverters=(6,), meter=3, emi=5),
+    {
+        "id": "schneider_pm2230", "name": "Schneider Electric PM2230 — มิเตอร์ไฟฟ้า 3 เฟส (ผ่าน gateway RS-485, Unit ID 1)",
+        "nameEn": "Schneider Electric PM2230 — 3-phase power meter (via RS-485 gateway, Unit ID 1)",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": el_meter_fields(PM2230_REGS, unit=1),
+    },
 )}
 
 

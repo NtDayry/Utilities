@@ -3431,6 +3431,7 @@
         "bcd32": "8-digit BCD (0x1234 0x5678 → 12345678)",
         "ifrac": "Integer.fraction: first reg = integer, next reg = 4-digit fraction (8793, 1912 → 8793.1912)",
         "bcdfrac": "BCD integer.fraction: first reg = BCD integer, next reg = 4-digit BCD fraction (0x2259 0x8373 → 2259.8373)",
+        "pf4q": "Schneider 4-quadrant power factor (Float32 4Q FP PF) → true PF −1…+1 (1.2 → 0.8 leading)",
         "u64": "Unsigned 64-bit integer",
         "i64": "Signed 64-bit integer",
         "f64": "IEEE-754 64-bit double",

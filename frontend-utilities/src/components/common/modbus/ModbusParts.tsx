@@ -90,7 +90,7 @@ export interface RegValue {
 
 const KIND_GROUPS: { key: string; kinds: RegKind[] }[] = [
   { key: 'g16', kinds: ['u16', 'i16', 'bcd16'] },
-  { key: 'g32', kinds: ['u32', 'i32', 'f32', 'bcd32', 'ifrac', 'bcdfrac'] },
+  { key: 'g32', kinds: ['u32', 'i32', 'f32', 'bcd32', 'ifrac', 'bcdfrac', 'pf4q'] },
   { key: 'g64', kinds: ['u64', 'i64', 'f64'] },
   { key: 'gbit', kinds: ['bN', 'bit'] },
   { key: 'graw', kinds: ['r2'] },

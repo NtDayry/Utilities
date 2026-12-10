@@ -1155,10 +1155,12 @@ function ModbusPanel({
                     </div>
                     {site && <div className="truncate text-xs text-gray-500 dark:text-gray-400">{device}</div>}
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono dark:bg-white/5">
-                        {tpl.modbus.host}:{tpl.modbus.port}
-                      </span>
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-white/5">{t('points.modbus.template_fields', { count: tpl.fields.length })}</span>
+                      {tpl.modbus.host && (
+                        <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono dark:bg-white/5">
+                          {tpl.modbus.host}:{tpl.modbus.port}
+                        </span>
+                      )}
+                      <span className="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-white/5">{t('points.modbus.template_fields', { count: tpl.fields.filter((f) => f.reg).length })}</span>
                       {inverters > 0 && <span className="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-white/5">{t('points.modbus.template_inverters', { count: inverters })}</span>}
                     </div>
                   </div>
