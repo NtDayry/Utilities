@@ -5,27 +5,28 @@
  *
  * ชื่อชนิด = <ชนิดหลัก>[<ลำดับ>] ; ไม่มีลำดับ = ABCD (big-endian, word แรกเป็น word สูง)
  *   16 บิต  u16 i16 bcd16                ลำดับ: AB | _ba
- *   32 บิต  u32 i32 f32 bcd32 ifrac bcdfrac ลำดับ: ABCD | _cdab (สลับ word) | _badc (สลับ byte) | _dcba
+ *   32 บิต  u32 i32 f32 bcd32 ifrac bcdfrac pf4q ลำดับ: ABCD | _cdab (สลับ word) | _badc (สลับ byte) | _dcba
  *   64 บิต  u64 i64 f64                   ลำดับเหมือน 32 บิต
  *   b0…b15  บิตที่ n ของ 1 register (0/1) ; bit = coil / discrete input (FC01 / FC02) ; r2 = register ดิบ 2 ตัว
  *   ifrac   reg0 = จำนวนเต็ม, reg1 = ทศนิยม 4 หลัก — [8793, 1912] → 8793.1912
  *   bcdfrac reg0 = จำนวนเต็ม BCD, reg1 = ทศนิยม BCD — 0x2259 0x8373 → 2259.8373
+ *   pf4q    Float32 แบบ 4Q FP PF ของ Schneider → PF จริง −1…+1 (+1…+2 → 2 − x ; −2…−1 → −2 − x)
  */
 
-export type RegBase = 'u16' | 'i16' | 'bcd16' | 'u32' | 'i32' | 'f32' | 'bcd32' | 'ifrac' | 'bcdfrac' | 'u64' | 'i64' | 'f64';
+export type RegBase = 'u16' | 'i16' | 'bcd16' | 'u32' | 'i32' | 'f32' | 'bcd32' | 'ifrac' | 'bcdfrac' | 'pf4q' | 'u64' | 'i64' | 'f64';
 export type RegOrder16 = '' | '_ba';
 export type RegOrder = '' | '_cdab' | '_badc' | '_dcba';
 type Bit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 export type RegType =
   | `${'u16' | 'i16' | 'bcd16'}${RegOrder16}`
-  | `${'u32' | 'i32' | 'f32' | 'bcd32' | 'ifrac' | 'bcdfrac' | 'u64' | 'i64' | 'f64'}${RegOrder}`
+  | `${'u32' | 'i32' | 'f32' | 'bcd32' | 'ifrac' | 'bcdfrac' | 'pf4q' | 'u64' | 'i64' | 'f64'}${RegOrder}`
   | `b${Bit}`
   | 'bit'
   | 'r2';
 /** 1 = Coils, 2 = Discrete Inputs (ชนิด bit) ; 3 = Holding Registers, 4 = Input Registers */
 export type ModbusFn = 1 | 2 | 3 | 4;
 
-export const BASE_SIZE: Record<RegBase, number> = { u16: 1, i16: 1, bcd16: 1, u32: 2, i32: 2, f32: 2, bcd32: 2, ifrac: 2, bcdfrac: 2, u64: 4, i64: 4, f64: 4 };
+export const BASE_SIZE: Record<RegBase, number> = { u16: 1, i16: 1, bcd16: 1, u32: 2, i32: 2, f32: 2, bcd32: 2, ifrac: 2, bcdfrac: 2, pf4q: 2, u64: 4, i64: 4, f64: 4 };
 export const ORDERS_16: RegOrder16[] = ['', '_ba'];
 export const ORDERS_32: RegOrder[] = ['', '_cdab', '_badc', '_dcba'];
 export const BIT_FNS: ModbusFn[] = [1, 2];
@@ -33,9 +34,9 @@ export const REG_FNS: ModbusFn[] = [3, 4];
 
 /** ตัวเลือก "ชนิดหลัก" ของหน้าเว็บ (ลำดับ / บิต เลือกในช่องถัดไป) */
 export type RegKind = RegBase | 'bN' | 'bit' | 'r2';
-export const REG_KINDS: RegKind[] = ['u16', 'i16', 'bcd16', 'u32', 'i32', 'f32', 'bcd32', 'ifrac', 'bcdfrac', 'u64', 'i64', 'f64', 'bN', 'bit', 'r2'];
+export const REG_KINDS: RegKind[] = ['u16', 'i16', 'bcd16', 'u32', 'i32', 'f32', 'bcd32', 'ifrac', 'bcdfrac', 'pf4q', 'u64', 'i64', 'f64', 'bN', 'bit', 'r2'];
 export const KIND_LABEL: Record<RegKind, string> = {
-  u16: 'U16', i16: 'I16', bcd16: 'BCD16', u32: 'U32', i32: 'I32', f32: 'F32', bcd32: 'BCD32', ifrac: 'INT.FRAC', bcdfrac: 'BCD.FRAC',
+  u16: 'U16', i16: 'I16', bcd16: 'BCD16', u32: 'U32', i32: 'I32', f32: 'F32', bcd32: 'BCD32', ifrac: 'INT.FRAC', bcdfrac: 'BCD.FRAC', pf4q: 'PF 4Q',
   u64: 'U64', i64: 'I64', f64: 'F64', bN: 'BIT/REG', bit: 'COIL', r2: 'RAW×2',
 };
 

@@ -4,7 +4,7 @@
 
 ชื่อชนิด = <ชนิดหลัก>[<ลำดับ byte/word>]   (ไม่มีลำดับ = ABCD: big-endian, word แรกเป็น word สูง — มาตรฐาน Modbus)
     16 บิต (1 register)   u16 i16 bcd16                     ลำดับ: (AB) | _ba (สลับ byte)
-    32 บิต (2 register)   u32 i32 f32 bcd32 ifrac bcdfrac    ลำดับ: (ABCD) | _cdab (สลับ word) | _badc (สลับ byte) | _dcba (สลับทั้งคู่)
+    32 บิต (2 register)   u32 i32 f32 bcd32 ifrac bcdfrac pf4q  ลำดับ: (ABCD) | _cdab (สลับ word) | _badc (สลับ byte) | _dcba (สลับทั้งคู่)
     64 บิต (4 register)   u64 i64 f64                        ลำดับเหมือน 32 บิต (_cdab = กลับลำดับ word ทั้ง 4)
     บิตของ register        b0 … b15                            ค่า 0/1 ของบิตที่ n (b0 = บิตต่ำสุด) ใน 1 register
     coil / discrete input  bit                                ค่า 0/1 — ใช้กับ FC01 / FC02 เท่านั้น
@@ -13,6 +13,8 @@
     bcd16  0x1234 → 1234           bcd32  0x1234 0x5678 → 12345678   (มีหลักที่ไม่ใช่ 0-9 = ไม่มีข้อมูล)
     ifrac  reg0 = จำนวนเต็ม, reg1 = ทศนิยม 4 หลัก (ฐาน 10)  [8793, 1912] → 8793.1912  (reg1 > 9999 = ไม่มีข้อมูล)
     bcdfrac  reg0 = จำนวนเต็ม BCD 4 หลัก, reg1 = ทศนิยม BCD 4 หลัก  0x2259 0x8373 → 2259.8373  (มิเตอร์น้ำ — เดิม decode bcd_hex)
+    pf4q   Float32 แบบ 4Q FP PF ของ Schneider (PM2000 / PM5000 …) → PF จริง −1…+1
+           0…+1 = ค่าเดิม (Q1) ; −1…0 = ค่าเดิม (Q3) ; +1…+2 → 2 − x (Q4, นำหน้า) ; −2…−1 → −2 − x (Q2)
 
 Function code
     1 = Read Coils   2 = Read Discrete Inputs   (ชนิด bit เท่านั้น)
@@ -28,7 +30,7 @@ ORDERS_16 = ("", "_ba")
 ORDERS_32 = ("", "_cdab", "_badc", "_dcba")
 BASE_SIZE: dict[str, int] = {
     "u16": 1, "i16": 1, "bcd16": 1,
-    "u32": 2, "i32": 2, "f32": 2, "bcd32": 2, "ifrac": 2, "bcdfrac": 2,
+    "u32": 2, "i32": 2, "f32": 2, "bcd32": 2, "ifrac": 2, "bcdfrac": 2, "pf4q": 2,
     "u64": 4, "i64": 4, "f64": 4,
 }
 BIT_FNS = (1, 2)
@@ -131,6 +133,11 @@ def decode(regs: list[int], t: str) -> Any:
     if base in ("f32", "f64"):
         v = struct.unpack(">f" if base == "f32" else ">d", raw)[0]
         return v if math.isfinite(v) else None
+    if base == "pf4q":
+        v = struct.unpack(">f", raw)[0]
+        if not math.isfinite(v) or abs(v) > 2:
+            return None
+        return 2 - v if v > 1 else -2 - v if v < -1 else v
     if base in ("bcd16", "bcd32"):
         return _bcd(raw)
     if base == "bcdfrac":
