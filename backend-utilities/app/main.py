@@ -119,6 +119,37 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ไฟล์ที่ผู้ใช้อัปโหลด (/static/... , /storage/...) เสิร์ฟได้เฉพาะรูป — ไฟล์ชนิดอื่น (เช่น .html ที่ค้างจากก่อนแก้) = 404
+# และทุกคำตอบใส่ X-Content-Type-Options: nosniff (browser ไม่เดาชนิดไฟล์เอง)
+UPLOAD_PATH_PREFIXES = ("/static/", "/storage/")
+UPLOAD_SERVE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
+
+class UploadSafetyMiddleware:
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        if path.startswith(UPLOAD_PATH_PREFIXES) and not path.lower().endswith(UPLOAD_SERVE_EXTS):
+            await send({"type": "http.response.start", "status": 404,
+                        "headers": [(b"content-type", b"text/plain"), (b"x-content-type-options", b"nosniff")]})
+            return await send({"type": "http.response.body", "body": b"Not Found"})
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                headers = [h for h in message.get("headers", []) if h[0].lower() != b"x-content-type-options"]
+                headers.append((b"x-content-type-options", b"nosniff"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        return await self.app(scope, receive, send_wrapper)
+
+
+app.add_middleware(UploadSafetyMiddleware)
+
 from app.api.ws_sensor import router as ws_sensor_router
 from app.api.ws_monitor import router as ws_monitor_router
 from app.websocket.backup_ws import router as ws_backup_router
