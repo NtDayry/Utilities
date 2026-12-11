@@ -20,6 +20,12 @@ Schneider Electric PowerLogic PM2230 (ระบบไฟฟ้าและมิ
     เอกสารเขียนเลข register แบบนับจาก 1 → address ที่ส่งจริง = เลขในเอกสาร − 1 (เช่น Active Power Total = 3060 → 3059)
     ทุกค่าเป็น Float32 big-endian (ABCD) อ่านด้วย FC03 ; หน่วยในมิเตอร์เป็น A / V / kW / kVAR / kVA / Hz / kWh อยู่แล้ว (scale 1)
     PF รวมใช้รูปแบบ 4Q FP PF ของ Schneider → ชนิด pf4q (ถอดเป็น PF จริง −1…+1)
+
+Schneider Electric PowerLogic PM5350 (ระบบไฟฟ้าและมิเตอร์)
+    เอกสาร: "Public PM5350 v1.11.0 Register List" ของ Schneider — ค่าทันที (กระแส / แรงดัน / กำลัง / PF / Hz) อยู่ที่ register เดียวกับ PM2230
+    ต่างกันที่พลังงาน: PM5350 ไม่มีชุด Float32 ที่ 2700 → ใช้ Active Energy Delivered (Into Load) = 3204, INT64 หน่วย Wh (scale 0.001 → kWh)
+    PM5350 มีแต่ RS-485 (Modbus RTU) → ต่อผ่าน gateway RS-485 → Modbus TCP เหมือน PM2230 ; Unit ID = Address ของมิเตอร์ (ค่าจากโรงงาน 1)
+    เลข register ในเอกสารนับจาก 1 → address ที่ส่ง = เลขในเอกสาร − 1 ; Float32 / INT64 ลำดับ big-endian (ABCD)
 """
 from __future__ import annotations
 
@@ -149,16 +155,25 @@ PM2230_REGS: dict[str, tuple[int, str, bool]] = {
     "kwh": (2700, "f32", True),       # Active Energy Delivered (Into Load) — kWh
 }
 
+# PM5350: ค่าทันทีเหมือน PM2230 ; พลังงานเป็น INT64 Wh ที่ 3204 (ไม่มี Float32 ที่ 2700) → scale 0.001 = kWh
+PM5350_REGS: dict[str, tuple] = {
+    **{k: v for k, v in PM2230_REGS.items() if k != "kwh"},
+    "kwh": (3204, "i64", True, 0.001),  # Active Energy Delivered (Into Load) — Wh, INT64
+}
 
-def el_meter_fields(regs: dict[str, tuple[int, str, bool]], unit: int) -> list[dict]:
-    """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register"""
+
+def el_meter_fields(regs: dict[str, tuple], unit: int) -> list[dict]:
+    """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register
+    regs[key] = (เลขในเอกสาร, ชนิด, เปิดใช้) หรือ (เลขในเอกสาร, ชนิด, เปิดใช้, scale)"""
     out: list[dict] = []
     for key, *_ in EL_FIELDS:
         f = el_field(key)
         f["path"] = ""
         if key in regs:
-            doc_no, typ, on = regs[key]
+            doc_no, typ, on, *rest = regs[key]
             f["enabled"] = on
+            if rest:
+                f["scale"] = rest[0]
             f["reg"] = {"unit": unit, "addr": doc_no - 1, "type": typ, "fn": 3}
         out.append(f)
     return out
@@ -177,6 +192,13 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 1, **_POLL},
         "fields": el_meter_fields(PM2230_REGS, unit=1),
+    },
+    {
+        "id": "schneider_pm5350", "name": "Schneider Electric PM5350 — มิเตอร์ไฟฟ้า 3 เฟส (ผ่าน gateway RS-485, Unit ID 1)",
+        "nameEn": "Schneider Electric PM5350 — 3-phase power meter (via RS-485 gateway, Unit ID 1)",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": el_meter_fields(PM5350_REGS, unit=1),
     },
 )}
 
