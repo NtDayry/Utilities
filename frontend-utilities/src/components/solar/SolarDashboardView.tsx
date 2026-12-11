@@ -363,12 +363,12 @@ function PeriodPicker({ value, onChange }: { value: ChartPeriod; onChange: (p: C
   );
 }
 
-/** กำลังผลิตของทุกโรง (ซ้อนกัน = กำลังผลิตรวม) — วันนี้ (เฉลี่ย 5 นาที) / 7 วัน · 30 วัน (รายชั่วโมง) / 12 เดือน (รายวัน) */
-const POWER_RANGE: Record<ChartPeriod, { agg: HistoryAggregate; days: number; fmt: string; tip: string }> = {
-  day: { agg: '5m', days: 1, fmt: 'HH:mm', tip: 'HH:mm' },
-  week: { agg: '1h', days: 7, fmt: 'dd MMM', tip: 'dd MMM HH:mm' },
-  month: { agg: '1h', days: 30, fmt: 'dd MMM', tip: 'dd MMM HH:mm' },
-  year: { agg: '1d', days: 365, fmt: 'MMM yy', tip: 'dd MMM yy' },
+/** กำลังผลิตของทุกโรง (ซ้อนกัน = กำลังผลิตรวม) ตามช่วงปฏิทิน — วันนี้ (เฉลี่ย 5 นาที) / สัปดาห์นี้ · เดือนนี้ (รายชั่วโมง) / ปีนี้ (รายวัน) */
+const POWER_RANGE: Record<ChartPeriod, { agg: HistoryAggregate; fmt: string; tip: string; span: (d: Date) => [Date, Date] }> = {
+  day: { agg: '5m', fmt: 'HH:mm', tip: 'HH:mm', span: (d) => [d, addDays(d, 1)] },
+  week: { agg: '1h', fmt: 'ddd dd MMM', tip: 'ddd dd MMM HH:mm', span: (d) => [weekStart(d), addDays(weekStart(d), 7)] },
+  month: { agg: '1h', fmt: 'dd MMM', tip: 'dd MMM HH:mm', span: (d) => [new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth() + 1, 1)] },
+  year: { agg: '1d', fmt: 'MMM', tip: 'dd MMM yyyy', span: (d) => [new Date(d.getFullYear(), 0, 1), new Date(d.getFullYear() + 1, 0, 1)] },
 };
 function PowerToday({ units, className = '' }: { units: PointConfig[]; className?: string }) {
   const { t, i18n } = useTranslation();
@@ -377,12 +377,13 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
   const day = useToday();
   const { powerPeriod, setPowerPeriod } = useSolarChartPrefs();
   const rg = POWER_RANGE[powerPeriod];
-  const start = useMemo(() => addDays(day, 1 - rg.days), [day, rg.days]);
-  const end = useMemo(() => new Date(day.getTime() + DAY_MS), [day]);
+  const [start, end] = useMemo(() => rg.span(day), [day, rg]);
+  // ดึงถึงพรุ่งนี้ (อนาคตไม่มีข้อมูล) แต่แกน X แสดงเต็มช่วง
+  const fetchEnd = useMemo(() => new Date(Math.min(end.getTime(), day.getTime() + DAY_MS)), [end, day]);
   const ids = units.filter((u) => u.fields.some((f) => f.key === 'kw' && f.enabled)).map((u) => u.id);
   const series = useMemo(() => ids.map((id) => ({ id, metric: 'kw' })), [ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data: raw } = useRangeHistory(series, rg.agg, start, end);
-  const data = raw?.aggregate === rg.agg ? raw : null;
+  const { data: raw } = useRangeHistory(series, rg.agg, start, fetchEnd);
+  const data = raw?.aggregate === rg.agg && raw.buckets.length && Date.parse(raw.buckets[0]) < start.getTime() + DAY_MS ? raw : null;
   const chartSeries = useMemo(() => {
     const ts = (data?.buckets ?? []).map((b) => Date.parse(b));
     return ids.map((id) => {
