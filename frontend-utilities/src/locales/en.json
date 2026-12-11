@@ -4025,6 +4025,10 @@
     }
   },
   "generator_page": {
+    "report": {
+      "title": "Generator & ATS Report",
+      "subtitle": "Run hours, energy produced, fuel, engine readings, mains and alarms for the selected period"
+    },
     "scene": {
       "title": "Generator & ATS - 3D",
       "rotate": "Auto rotate",

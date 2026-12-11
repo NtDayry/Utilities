@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import Chart from 'react-apexcharts';
@@ -30,6 +30,9 @@ import { Panel, toneBadgeCls, type Tone } from '@/components/common/widgets/Stat
 import { Modal } from '@/components/ui/modal';
 import PointEditorModal from '@/components/points/PointEditorModal';
 import GeneratorSet3D from '@/components/generator/GeneratorSet3D';
+
+// ตารางรายงานท้ายหน้า (ApexCharts + ตัวเลือกวันที่) โหลดแยกหลังส่วนบนของหน้าแสดงแล้ว
+const GeneratorReport = lazy(() => import('@/components/generator/GeneratorReport'));
 import { URL } from '@/api';
 import { fmtNum } from '@/utils/format';
 import { useHistory, usePoints, usePointsLatest } from '@/hooks/usePoints';
@@ -281,6 +284,11 @@ export default function GeneratorSystemPage() {
       </Panel>
 
       {gen && <HistoryPanel gen={gen} />}
+
+      {/* ตารางรายงานของระบบ (รูปแบบเดียวกับรายงานบ่อน้ำประปาและปั๊มน้ำ) */}
+      <Suspense fallback={null}>
+        <GeneratorReport gen={gen ?? null} ats={ats ?? null} />
+      </Suspense>
 
       {editing && <PointEditorModal domain="electrical" point={editing} onClose={() => setEditing(null)} />}
     </div>
