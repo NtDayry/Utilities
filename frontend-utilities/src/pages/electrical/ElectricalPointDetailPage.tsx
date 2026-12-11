@@ -249,7 +249,7 @@ function PointView({ p }: { p: PointConfig }) {
               height={280}
               avg={load.avg === null ? undefined : load.avg.toFixed(1)}
               warningMax={kva ? Number((kva * TR_PF * 0.8).toFixed(0)) : undefined}
-              showLimitLabel={!!kva}
+              // ต้องมีป้ายบนเส้นเสมอ: annotation ที่ไม่มี label ทำให้ ApexCharts โยน TypeError (reading 'text') ทุกครั้งที่กราฟอัปเดต (ทุก ~1 วินาที)
               options={{
                 colors: ['#f59e0b'],
                 // ข้อมูลเข้ามาทุก ~1 วินาที — ปิดแอนิเมชันไม่ให้กราฟกระตุก
