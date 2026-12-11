@@ -4025,6 +4025,17 @@
     }
   },
   "generator_page": {
+    "scene": {
+      "title": "Generator & ATS - 3D",
+      "rotate": "Auto rotate",
+      "stop_rotate": "Stop rotating",
+      "reset": "Reset view",
+      "run": "Running",
+      "standby": "Standby",
+      "alarm": "Alarm",
+      "offline": "Offline",
+      "hint": "Left drag = rotate · right drag = pan · wheel = zoom"
+    },
     "title": "Generator & ATS",
     "empty": "No generator or ATS points yet — add one in Electrical data source settings (type \"Generator\" or \"Transfer switch (ATS)\", then apply the DSE7320 MKII / ABB ATS022 register set)",
     "controller": "Controller",

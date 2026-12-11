@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import Chart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
@@ -28,6 +29,7 @@ import BackNav from '@/components/common/navigation/BackNav';
 import { Panel, toneBadgeCls, type Tone } from '@/components/common/widgets/StatusWidgets';
 import { Modal } from '@/components/ui/modal';
 import PointEditorModal from '@/components/points/PointEditorModal';
+import GeneratorSet3D from '@/components/generator/GeneratorSet3D';
 import { URL } from '@/api';
 import { fmtNum } from '@/utils/format';
 import { useHistory, usePoints, usePointsLatest } from '@/hooks/usePoints';
@@ -52,7 +54,8 @@ import type { PointConfig } from '@/types/point.types';
 const DAY_MS = 24 * 3600 * 1000;
 const card = 'rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]';
 
-/** หน้าระบบเครื่องปั่นไฟ + ATS — route: URL.GENERATOR (/generator) ; ข้อมูลจากจุดวัดไฟฟ้าชนิด generator / ats */
+/** หน้าระบบเครื่องปั่นไฟ + ATS — route: URL.GENERATOR (/generator?id=<จุด>) ; ข้อมูลจากจุดวัดไฟฟ้าชนิด generator / ats
+ *  เข้าจาก "ดูรายละเอียด" ของจุดชนิด generator / ats (หน้า /electricity/meters/:id ส่งต่อมาที่นี่) — เครื่องปั่นไฟและ ATS ใช้ Modbus คนละ IP ได้ (จุดละ IP) */
 export default function GeneratorSystemPage() {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language?.startsWith('en');
@@ -60,8 +63,13 @@ export default function GeneratorSystemPage() {
   const latest = usePointsLatest('electrical');
   const gens = useMemo(() => points.filter((p) => p.type === 'generator'), [points]);
   const atss = useMemo(() => points.filter((p) => p.type === 'ats'), [points]);
-  const [genId, setGenId] = useState<string | null>(null);
-  const gIdx = Math.max(0, gens.findIndex((p) => p.id === genId));
+  const [params, setParams] = useSearchParams();
+  const qid = params.get('id');
+  // ?id= เป็นเครื่องปั่นไฟ = เลือกเครื่องนั้น ; เป็น ATS = เครื่องที่คู่กับ ATS ตัวนั้น (ลำดับเดียวกัน)
+  const gi = gens.findIndex((p) => p.id === qid);
+  const ai = atss.findIndex((p) => p.id === qid);
+  const gIdx = gi >= 0 ? gi : ai >= 0 && ai < gens.length ? ai : 0;
+  const setGenId = (id: string) => setParams({ id }, { replace: true });
   const gen = gens[gIdx] ?? null;
   // ATS คู่กับเครื่องปั่นไฟตามลำดับ (เครื่องที่ 1 ↔ ATS ตัวที่ 1) — มี ATS ตัวเดียว = ใช้ร่วมกัน
   const ats = atss[gIdx] ?? atss[0] ?? null;
@@ -79,6 +87,13 @@ export default function GeneratorSystemPage() {
   const mainsOk = a && a.ln1State !== null ? a.ln1State === 0 : r.gen.mainsOk;
   const genAlarm = !!(r.gen.fault || r.gen.trip);
   const atsAlarms = atsAlarmKeys(a?.alarm ?? null);
+
+  const sceneOffline = !gen || r.at === null || r.stale;
+  const sceneAlarm = genAlarm || atsAlarms.length > 0;
+  const sceneState = useMemo(
+    () => ({ running: r.gen.running, alarm: sceneAlarm, source: src, mainsOk, offline: sceneOffline }),
+    [r.gen.running, sceneAlarm, src, mainsOk, sceneOffline],
+  );
 
   if (loaded && gens.length === 0 && atss.length === 0) {
     return (
@@ -133,7 +148,7 @@ export default function GeneratorSystemPage() {
           <BackNav
             to={URL.ELECTRICAL_DASHBOARD}
             label={t('electrical.back_to_dashboard')}
-            crumbs={[{ label: t('navbar.generator_system'), to: URL.GENERATOR }, { label: gen ? pointName(gen, isEn) : t('generator_page.title') }]}
+            crumbs={[{ label: t('navbar.electrical_dashboard'), to: URL.ELECTRICAL_DASHBOARD }, { label: t('generator_page.title') }]}
             className=""
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -221,6 +236,12 @@ export default function GeneratorSystemPage() {
           bad={(r.gen.fuelPct ?? 100) < 15}
         />
       </div>
+
+      {/* เครื่องปั่นไฟ 3 มิติ */}
+      <GeneratorSet3D
+        title={t('generator_page.scene.title')}
+        state={sceneState}
+      />
 
       {/* ผังเดินสาย (single line) */}
       <Panel title={t('generator_page.diagram')} icon={<ArrowLeftRight className="h-4 w-4" />}>

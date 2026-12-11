@@ -47,6 +47,8 @@ export default function ElectricalPointDetail() {
   const { points, loaded, error } = usePoints('electrical');
   const point = points.find((p) => p.id === pointKey);
   if (!point) return loaded || error ? <Navigate to={URL.ELECTRICAL_DASHBOARD} replace /> : null;
+  // เครื่องปั่นไฟ / ATS มีหน้าระบบของตัวเอง
+  if (point.type === 'generator' || point.type === 'ats') return <Navigate to={`${URL.GENERATOR}?id=${encodeURIComponent(point.id)}`} replace />;
   return <PointView key={point.id} p={point} />;
 }
 

@@ -10,7 +10,7 @@ import { checkPermission } from '@/hooks/usePermission';
 
 // Assume these icons are imported from an icon library
 import { ChevronDownIcon, IxDashboardIcon, UiSetting, GridIcon, HorizontalDotsIcon, PlugInIcon, UserLineIcon } from '@/icons';
-import { FileClock, Activity, Bell, HardDriveDownload, Droplets, Waves, Zap, Box, Recycle, RadioTower, Flame, Sun, Fuel, ArrowLeftRight } from 'lucide-react';
+import { FileClock, Activity, Bell, HardDriveDownload, Droplets, Waves, Zap, Box, Recycle, RadioTower, Flame, Sun } from 'lucide-react';
 import { useSidebar } from '@/context/SidebarContext';
 
 const PROJECT_NAME = import.meta.env.VITE_PROJECT_NAME;
@@ -168,19 +168,6 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
           path: URL.ELECTRICAL_MQTT,
           icon: <RadioTower className="size-4" />,
           permission: PermissionConfig.Routes.electrical_settings[0],
-        },
-      ],
-    },
-    {
-      id: 'generator-system',
-      name: t('navbar.generator_system'),
-      icon: <Fuel className="size-5" />,
-      subItems: [
-        {
-          name: t('navbar.generator_dashboard'),
-          path: URL.GENERATOR,
-          icon: <ArrowLeftRight className="size-4" />,
-          permission: PermissionConfig.Routes.electrical_view[0],
         },
       ],
     },
