@@ -1890,6 +1890,7 @@
     "this_month": "This month",
     "kpi_meter": "Meter Reading",
     "load_profile": "Load Profile – Last 24 Hours",
+    "load_profile_live": "Live",
     "limit_80": "80% rating line",
     "daily_energy": "Daily Energy (last 14 days)",
     "phases": "Per-phase Values",

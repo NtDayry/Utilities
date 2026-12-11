@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import Chart from 'react-apexcharts';
@@ -28,6 +28,9 @@ const TYPE_ICON: Record<ElectricalType, ReactNode> = {
 };
 const TR_PF = 0.8; // ตัวประกอบกำลังมาตรฐานที่ใช้แปลงพิกัด kVA → kW (เส้นเตือน 80%)
 const DAY_MS = 86_400_000;
+const LOAD_BUCKET_MS = 5 * 60_000; // ความละเอียดของประวัติกราฟโหลด (5m)
+const LOAD_REFRESH_MS = 60_000; // ดึงประวัติใหม่ทุก 1 นาที
+const LIVE_FRESH_MS = 30_000; // ค่าล่าสุดเก่ากว่านี้ = ไม่แสดงป้าย LIVE
 
 const pfTone = (pf: number | null): Tone => (pf === null ? 'idle' : pf < 0.85 ? 'error' : pf < 0.9 ? 'warn' : 'ok');
 const vTone = (vLL: number | null): Tone => (vLL === null ? 'idle' : Math.abs(vLL - 400) / 400 > 0.05 ? 'warn' : 'ok');
@@ -53,19 +56,55 @@ function PointView({ p }: { p: PointConfig }) {
   const st = pointStatus(p, r);
   const kva = p.ratingKva > 0 ? p.ratingKva : null;
 
-  // กราฟโหลด 24 ชม. (เฉลี่ยทุก 15 นาที)
+  // กราฟโหลด 24 ชม. แบบ realtime: ช่วงเลื่อน [now − 24 ชม., now]
+  // - ประวัติ: ค่าเฉลี่ยทุก 5 นาที ดึงใหม่ทุก 1 นาที (bucket สุดท้าย = ช่วง 5 นาทีที่ยังไม่ครบ)
+  // - ส่วนท้าย: ค่าสดจาก WebSocket (~1 วินาที) ต่อหลังเวลาเริ่มของ bucket สุดท้าย จนกว่าการดึงรอบถัดไปจะครอบคลุม
   const loadSeries = useMemo(() => [{ id: p.id, metric: 'kw' }], [p.id]);
-  const { data: hist } = useHistory('electrical', loadSeries, '15m', DAY_MS);
+  const { data: hist } = useHistory('electrical', loadSeries, '5m', DAY_MS, LOAD_REFRESH_MS);
+  const [live, setLive] = useState<{ t: number; kw: number }[]>([]);
+  const liveAt = latest[p.id]?.stale ? null : r.at;
+  useEffect(() => {
+    if (!liveAt || r.kw === null) return;
+    const t = liveAt;
+    if (!Number.isFinite(t)) return;
+    const kw = r.kw;
+    setLive((prev) => (prev.length && prev[prev.length - 1].t >= t ? prev : [...prev, { t, kw }].filter((x) => x.t > Date.now() - DAY_MS)));
+  }, [liveAt, r.kw]);
+  const histTail = hist?.buckets.length ? Date.parse(hist.buckets[hist.buckets.length - 1]) : null;
+  // ตัดค่าสดที่ประวัติครอบคลุมแล้วออก (ไม่ให้ buffer โตเรื่อย ๆ)
+  useEffect(() => {
+    if (histTail !== null) setLive((prev) => (prev.length && prev[0].t <= histTail ? prev.filter((x) => x.t > histTail) : prev));
+  }, [histTail]);
   const load = useMemo(() => {
-    const vals = hist?.series[0]?.avg ?? [];
-    const valid = vals.filter((v): v is number => v !== null);
+    const s = hist?.series[0];
+    const cutoff = Date.now() - DAY_MS;
+    const cats: string[] = [];
+    const kw: (number | null)[] = [];
+    let peak: number | null = null;
+    const avgVals: number[] = [];
+    (hist?.buckets ?? []).forEach((b, i) => {
+      const a = s?.avg[i] ?? null;
+      const mx = s?.max?.[i] ?? a;
+      if (Date.parse(b) + LOAD_BUCKET_MS <= cutoff) return;
+      cats.push(b);
+      kw.push(a === null ? null : Number(a.toFixed(1)));
+      if (a !== null) avgVals.push(a);
+      if (mx !== null && (peak === null || mx > peak)) peak = mx;
+    });
+    for (const x of live) {
+      if (histTail !== null && x.t <= histTail) continue;
+      cats.push(new Date(x.t).toISOString());
+      kw.push(Number(x.kw.toFixed(1)));
+      if (peak === null || x.kw > peak) peak = x.kw;
+    }
     return {
-      cats: hist?.buckets ?? [],
-      kw: vals.map((v) => (v === null ? null : Number(v.toFixed(1)))),
-      peak: valid.length ? Math.max(...valid) : null,
-      avg: valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null,
+      cats,
+      kw,
+      peak: peak as number | null,
+      avg: avgVals.length ? avgVals.reduce((a, b) => a + b, 0) / avgVals.length : null,
     };
-  }, [hist]);
+  }, [hist, live, histTail]);
+  const isLive = !!liveAt && Date.now() - liveAt < LIVE_FRESH_MS;
 
   // พลังงานรายวัน 14 วันล่าสุด: ผลต่างเลขมิเตอร์ kWh (หรืออินทิเกรต kW ถ้าไม่มีมิเตอร์)
   const useKwh = isOn(p, 'kwh');
@@ -213,7 +252,9 @@ function PointView({ p }: { p: PointConfig }) {
               showLimitLabel={!!kva}
               options={{
                 colors: ['#f59e0b'],
-                xaxis: { type: 'datetime', labels: { datetimeUTC: false, format: 'HH:mm' } },
+                // ข้อมูลเข้ามาทุก ~1 วินาที — ปิดแอนิเมชันไม่ให้กราฟกระตุก
+                chart: { animations: { enabled: false } },
+                xaxis: { type: 'datetime', min: Date.now() - DAY_MS, max: Date.now(), labels: { datetimeUTC: false, format: 'HH:mm' } },
                 tooltip: { x: { format: 'dd/MM HH:mm' } },
                 noData: { text: t('points.no_history') },
               }}
@@ -222,6 +263,12 @@ function PointView({ p }: { p: PointConfig }) {
                   <h3 className="flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-white/90 sm:text-base">
                     <TrendingUp className="h-4 w-4 text-gray-400" />
                     {t('electrical.load_profile')}
+                    {isLive && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                        {t('electrical.load_profile_live')}
+                      </span>
+                    )}
                   </h3>
                   <div className="flex flex-wrap gap-3 text-xs font-semibold sm:text-sm">
                     <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.peak, 1)} kW</span>
