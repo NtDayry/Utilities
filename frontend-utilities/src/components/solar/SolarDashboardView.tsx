@@ -386,11 +386,10 @@ function slotLabel(period: ChartPeriod, d: Date, isEn: boolean): string {
   return d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
 }
 
-/** กราฟกำลังผลิต (ทุกโรง): วัน = วันนี้ 00–24 น. / สัปดาห์ = จันทร์–อาทิตย์นี้ / เดือน = 1–สิ้นเดือนนี้ (ซ้อนกัน) · ปี = ค่าสูงสุดรายปี 5 ปี */
-const POWER_RANGE: Record<Exclude<ChartPeriod, 'year'>, { agg: HistoryAggregate; fmt: string; tip: string }> = {
+/** กราฟกำลังผลิต (ทุกโรง): วัน = วันนี้ 00–24 น. / สัปดาห์ = จันทร์–อาทิตย์นี้ (area ซ้อนกัน) · เดือน = แท่งค่าสูงสุดรายวัน 1–สิ้นเดือน / ปี = แท่งค่าสูงสุดรายปี 5 ปี */
+const POWER_RANGE: Record<'day' | 'week', { agg: HistoryAggregate; fmt: string; tip: string }> = {
   day: { agg: '5m', fmt: 'HH:mm', tip: 'HH:mm' },
   week: { agg: '30m', fmt: 'ddd dd MMM', tip: 'ddd dd MMM HH:mm' },
-  month: { agg: '1h', fmt: 'd MMM', tip: 'ddd d MMM HH:mm' },
 };
 function powerWindow(period: ChartPeriod, day: Date): [Date, Date] {
   if (period === 'week') {
@@ -407,10 +406,15 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
   const base = useChartBase();
   const day = useToday();
   const { powerPeriod: period, setPowerPeriod } = useSolarChartPrefs();
-  const isYear = period === 'year';
+  const isBar = period === 'month' || period === 'year';
   const [start, end] = useMemo(() => powerWindow(period, day), [period, day]);
-  const slots = useMemo(() => periodSlots('year', day), [day]);
-  const agg: HistoryAggregate = isYear ? '1d' : POWER_RANGE[period].agg;
+  const slots = useMemo(() => {
+    if (period !== 'month') return periodSlots('year', day);
+    const n = new Date(day.getFullYear(), day.getMonth() + 1, 0).getDate();
+    return Array.from({ length: n }, (_, i) => new Date(day.getFullYear(), day.getMonth(), i + 1));
+  }, [period, day]);
+  const slotPeriod: ChartPeriod = period === 'month' ? 'day' : 'year';
+  const agg: HistoryAggregate = isBar ? '1d' : POWER_RANGE[period as 'day' | 'week'].agg;
   const ids = units.filter((u) => u.fields.some((f) => f.key === 'kw' && f.enabled)).map((u) => u.id);
   const series = useMemo(() => ids.map((id) => ({ id, metric: 'kw' })), [ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: raw } = useRangeHistory(series, agg, start, end);
@@ -421,22 +425,22 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
     return ids.map((id) => {
       const u = units.find((x) => x.id === id);
       const name = u ? pointName(u, isEn) : id;
-      if (!isYear) {
+      if (!isBar) {
         const avg = valuesOf(data, id, 'kw', 'avg');
         return { name, data: ts.map((x, i) => ({ x, y: avg[i] === null || avg[i] === undefined ? null : Number(avg[i]!.toFixed(2)) })) };
       }
-      // ปี: ค่าสูงสุดของแต่ละปี (จากค่าสูงสุดรายวัน)
+      // เดือน/ปี: ค่าสูงสุดของแต่ละวัน/ปี (จากค่าสูงสุดรายวัน)
       const mx = valuesOf(data, id, 'kw', 'max');
       const out: (number | null)[] = slots.map(() => null);
       ts.forEach((x, i) => {
         const v = mx[i];
-        const k = pos.get(slotKey('year', new Date(x)));
+        const k = pos.get(slotKey(slotPeriod, new Date(x)));
         if (v === null || v === undefined || k === undefined) return;
         out[k] = Math.max(out[k] ?? 0, v);
       });
       return { name, data: out.map((v) => (v === null ? null : Number(v.toFixed(2)))) };
     });
-  }, [data, units, isEn, slots, isYear, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, units, isEn, slots, isBar, slotPeriod, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const yFmt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${fmtNum(v, 2)} kW`);
   const common = {
     colors: FREE_SYSTEMS.solar.chart,
@@ -446,24 +450,26 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
     legend: { position: 'top' as const, horizontalAlign: 'left' as const },
     noData: { text: t('points.no_history') },
   };
-  const options = isYear
+  const options = isBar
     ? base({
         ...common,
-        chart: { type: 'area', stacked: false, id: 'solar-dash-power' },
-        markers: { size: 4 },
-        xaxis: { categories: slots.map((d) => slotLabel('year', d, isEn)), tooltip: { enabled: false } },
+        chart: { type: 'bar', stacked: false, id: 'solar-dash-power' },
+        fill: { opacity: 1 },
+        stroke: { show: false },
+        plotOptions: { bar: { columnWidth: period === 'month' ? '70%' : '55%', borderRadius: 2 } },
+        xaxis: { categories: slots.map((d) => slotLabel(slotPeriod, d, isEn)), labels: { rotate: -45, hideOverlappingLabels: true }, tooltip: { enabled: false } },
         tooltip: { shared: true, intersect: false, y: { formatter: yFmt } },
       })
     : base({
         ...common,
         chart: { type: 'area', stacked: true, id: 'solar-dash-power' },
-        xaxis: { type: 'datetime', min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: POWER_RANGE[period].fmt }, tooltip: { enabled: false } },
-        tooltip: { shared: true, x: { format: POWER_RANGE[period].tip }, y: { formatter: yFmt } },
+        xaxis: { type: 'datetime', min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: POWER_RANGE[period as 'day' | 'week'].fmt }, tooltip: { enabled: false } },
+        tooltip: { shared: true, x: { format: POWER_RANGE[period as 'day' | 'week'].tip }, y: { formatter: yFmt } },
       });
   return (
     <Card title={t(`solar_dash.power_${period}`)} icon={<Activity className="h-4 w-4" />} className={className} action={<PeriodPicker value={period} onChange={setPowerPeriod} />}>
       <div className="min-h-[300px] flex-1">
-        <Chart key={period} options={options} series={chartSeries} type="area" height="100%" />
+        <Chart key={period} options={options} series={chartSeries} type={isBar ? 'bar' : 'area'} height="100%" />
       </div>
     </Card>
   );
