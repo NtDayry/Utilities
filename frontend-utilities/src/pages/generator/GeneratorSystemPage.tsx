@@ -14,6 +14,7 @@ import {
   Gauge,
   Lock,
   Network,
+  Plus,
   Power,
   RotateCcw,
   Settings,
@@ -77,7 +78,8 @@ export default function GeneratorSystemPage() {
   const gen = gens[gIdx] ?? null;
   // ATS คู่กับเครื่องปั่นไฟตามลำดับ (เครื่องที่ 1 ↔ ATS ตัวที่ 1) — มี ATS ตัวเดียว = ใช้ร่วมกัน
   const ats = atss[gIdx] ?? atss[0] ?? null;
-  const [editing, setEditing] = useState<PointConfig | null>(null);
+  // แก้จุดเดิม (point) หรือเพิ่มจุดใหม่ตามชนิด (point = null)
+  const [editing, setEditing] = useState<{ point: PointConfig | null; type: 'generator' | 'ats' } | null>(null);
   const canSettings = useHasPermission('electrical:settings');
   const canControl = useHasPermission('electrical:control');
 
@@ -180,16 +182,21 @@ export default function GeneratorSystemPage() {
                 {t('electrical.gen.supply_gen')}
               </span>
             )}
+            {/* ปุ่มตั้งค่าแยกกัน: เครื่องปั่นไฟ (DSE) และ ATS — คนละจุด คนละ IP ; ยังไม่มีจุด = เพิ่มจุดใหม่ */}
             {canSettings &&
-              [gen, ats].filter((p): p is PointConfig => !!p).map((p) => (
+              ([
+                { type: 'generator', p: gen, label: t('generator_page.settings_gen') },
+                { type: 'ats', p: ats, label: t('generator_page.settings_ats') },
+              ] as const).map(({ type, p, label }) => (
                 <button
-                  key={p.id}
+                  key={type}
                   type="button"
-                  onClick={() => setEditing(p)}
+                  onClick={() => setEditing({ point: p, type })}
+                  title={p ? `${pointName(p, isEn)} · ${isConnected(p) ? sourceAddress(p) : t('points.status.not_connected')}` : undefined}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                 >
-                  <Settings className="h-3.5 w-3.5 text-gray-500" />
-                  {p.type === 'ats' ? t('generator_page.settings_ats') : t('generator_page.settings_gen')}
+                  {p ? <Settings className="h-3.5 w-3.5 text-gray-500" /> : <Plus className="h-3.5 w-3.5 text-gray-500" />}
+                  {label}
                 </button>
               ))}
           </div>
@@ -291,7 +298,7 @@ export default function GeneratorSystemPage() {
         <GeneratorReport gen={gen ?? null} ats={ats ?? null} />
       </Suspense>
 
-      {editing && <PointEditorModal domain="electrical" point={editing} onClose={() => setEditing(null)} />}
+      {editing && <PointEditorModal domain="electrical" point={editing.point} initialType={editing.type} onClose={() => setEditing(null)} />}
     </div>
   );
 }

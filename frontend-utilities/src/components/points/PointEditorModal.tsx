@@ -142,23 +142,34 @@ interface Props {
   point: PointConfig | null;
   onClose: () => void;
   onSaved?: (p: PointConfig) => void;
+  /** เพิ่มจุดใหม่: ชนิดเริ่มต้น (เช่น ปุ่ม "ตั้งค่า ATS" ในหน้าเครื่องปั่นไฟ) */
+  initialType?: PointConfig['type'];
 }
 
-export default function PointEditorModal({ domain, point, onClose, onSaved }: Props) {
+/** จุดใหม่ตามชนิดเริ่มต้น — เครื่องปั่นไฟ/ATS เปิดค่าของชนิดนั้นให้ (ATS ใช้ Modbus เป็นค่าเริ่มต้น) */
+function initialDraft(domain: PointDomain, type?: PointConfig['type']): PointConfig {
+  const p = newPoint(domain);
+  if (domain !== 'electrical' || !type) return p;
+  if (type === 'generator') return { ...p, type, fields: p.fields.map((f) => (EL_GENERATOR_ON.includes(f.key) ? { ...f, enabled: true } : f)) };
+  if (type === 'ats') return { ...p, type, source: 'modbus', fields: p.fields.map((f) => ({ ...f, enabled: EL_ATS_KEYS.includes(f.key) })) };
+  return { ...p, type };
+}
+
+export default function PointEditorModal({ domain, point, onClose, onSaved, initialType }: Props) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const creating = point === null;
   const accent = ACCENT[domain];
   const all = usePointsStore((s) => s.domains[domain].points);
   const save = usePointsStore((s) => s.save);
-  const [draft, setDraft] = useState<PointConfig>(() => (point ? structuredClone(point) : newPoint(domain)));
+  const [draft, setDraft] = useState<PointConfig>(() => (point ? structuredClone(point) : initialDraft(domain, initialType)));
   const [custom, setCustom] = useState(() => point?.broker != null);
   const [broker, setBroker] = useState<BrokerConfig>(() => (point?.broker ? { ...point.broker } : { url: '', username: '', password: '' }));
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const [source, setSource] = useState<PointSource>(() => (point ? sourceOf(point) : 'mqtt'));
+  const [source, setSource] = useState<PointSource>(() => (point ? sourceOf(point) : initialType === 'ats' ? 'modbus' : 'mqtt'));
   const [modbus, setModbus] = useState<ModbusConfig>(() => ({ ...defaultModbus(), ...(point?.modbus ?? {}) }));
   const [mbTest, setMbTest] = useState<ModbusTest | null>(null);
   const [templates, setTemplates] = useState<ModbusTemplate[]>([]);
