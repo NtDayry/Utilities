@@ -18,6 +18,7 @@ import { isConnected, isOn, pointLocation, pointName, sourceAddress, sourceOf } 
 import { energyOf, pointStatus, readingOf } from '@/lib/points/electrical';
 import type { ElectricalType, PointConfig } from '@/types/point.types';
 import { useHasPermission } from '@/hooks/usePermission';
+import { useElectricalChartPrefs, type EnergyPeriod } from '@/store/electricalChartPrefs';
 
 const TYPE_ICON: Record<ElectricalType, ReactNode> = {
   main: <Zap className="h-5 w-5" />,
@@ -31,6 +32,17 @@ const DAY_MS = 86_400_000;
 const LOAD_BUCKET_MS = 5 * 60_000; // ความละเอียดของประวัติกราฟโหลด (5m)
 const LOAD_REFRESH_MS = 60_000; // ดึงประวัติใหม่ทุก 1 นาที
 const LIVE_FRESH_MS = 30_000; // ค่าล่าสุดเก่ากว่านี้ = ไม่แสดงป้าย LIVE
+/** field ที่ไม่ใช่ค่าต่อเนื่อง — ไม่ให้เลือกในกราฟโปรไฟล์ (นอกจาก kind counter / onoff) */
+const LOAD_SKIP = new Set(['fuel_l', 'run_hours']);
+const ENERGY_PERIODS: EnergyPeriod[] = ['day', 'week', 'month', 'year'];
+/** กราฟพลังงาน: aggregate ที่ดึง + ช่วงย้อนหลัง (สัปดาห์ = ดึงรายวันแล้วรวมเป็นสัปดาห์ จันทร์–อาทิตย์) */
+const ENERGY_RANGE: Record<EnergyPeriod, { agg: '1d' | '1mo' | '1y'; spanMs: number }> = {
+  day: { agg: '1d', spanMs: 14 * DAY_MS },
+  week: { agg: '1d', spanMs: 12 * 7 * DAY_MS },
+  month: { agg: '1mo', spanMs: 365 * DAY_MS },
+  year: { agg: '1y', spanMs: 5 * 366 * DAY_MS },
+};
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
 const pfTone = (pf: number | null): Tone => (pf === null ? 'idle' : pf < 0.85 ? 'error' : pf < 0.9 ? 'warn' : 'ok');
 const vTone = (vLL: number | null): Tone => (vLL === null ? 'idle' : Math.abs(vLL - 400) / 400 > 0.05 ? 'warn' : 'ok');
@@ -56,20 +68,37 @@ function PointView({ p }: { p: PointConfig }) {
   const st = pointStatus(p, r);
   const kva = p.ratingKva > 0 ? p.ratingKva : null;
 
+  // ค่าที่เลือกในกราฟ (จำไว้ด้วย zustand persist)
+  const { loadMetric: prefMetric, energyPeriod, setLoadMetric, setEnergyPeriod } = useElectricalChartPrefs();
+  const metricOptions = useMemo(
+    () => p.fields.filter((f) => f.enabled && f.kind === 'value' && !LOAD_SKIP.has(f.key)),
+    [p.fields],
+  );
+  const mf = metricOptions.find((f) => f.key === prefMetric) ?? metricOptions.find((f) => f.key === 'kw') ?? metricOptions[0];
+  const metric = mf?.key ?? 'kw';
+  const mUnit = mf?.unit ?? '';
+  const mDp = mf?.dp ?? 1;
+  const metricLabel = (key: string) => t(`points.el_field.${key}`, { defaultValue: key });
+
   // กราฟโหลด 24 ชม. แบบ realtime: ช่วงเลื่อน [now − 24 ชม., now]
   // - ประวัติ: ค่าเฉลี่ยทุก 5 นาที ดึงใหม่ทุก 1 นาที (bucket สุดท้าย = ช่วง 5 นาทีที่ยังไม่ครบ)
   // - ส่วนท้าย: ค่าสดจาก WebSocket (~1 วินาที) ต่อหลังเวลาเริ่มของ bucket สุดท้าย จนกว่าการดึงรอบถัดไปจะครอบคลุม
-  const loadSeries = useMemo(() => [{ id: p.id, metric: 'kw' }], [p.id]);
-  const { data: hist } = useHistory('electrical', loadSeries, '5m', DAY_MS, LOAD_REFRESH_MS);
-  const [live, setLive] = useState<{ t: number; kw: number }[]>([]);
+  const loadSeries = useMemo(() => [{ id: p.id, metric }], [p.id, metric]);
+  const { data: histRaw } = useHistory('electrical', loadSeries, '5m', DAY_MS, LOAD_REFRESH_MS);
+  // ตอนเปลี่ยนค่าที่เลือก ข้อมูลเก่ายังค้างจนกว่าจะดึงใหม่เสร็จ — ใช้เฉพาะข้อมูลของ metric ปัจจุบัน
+  const hist = histRaw?.series[0]?.metric === metric ? histRaw : null;
+  const [live, setLive] = useState<{ t: number; v: number; m: string }[]>([]);
   const liveAt = latest[p.id]?.stale ? null : r.at;
+  const liveVal = latest[p.id]?.metrics?.[metric];
+  const liveV = typeof liveVal === 'number' && Number.isFinite(liveVal) ? liveVal : null;
   useEffect(() => {
-    if (!liveAt || r.kw === null) return;
+    if (!liveAt || liveV === null) return;
     const t = liveAt;
-    if (!Number.isFinite(t)) return;
-    const kw = r.kw;
-    setLive((prev) => (prev.length && prev[prev.length - 1].t >= t ? prev : [...prev, { t, kw }].filter((x) => x.t > Date.now() - DAY_MS)));
-  }, [liveAt, r.kw]);
+    setLive((prev) => {
+      const cur = prev.length && prev[0].m !== metric ? [] : prev;
+      return cur.length && cur[cur.length - 1].t >= t ? cur : [...cur, { t, v: liveV, m: metric }].filter((x) => x.t > Date.now() - DAY_MS);
+    });
+  }, [liveAt, liveV, metric]);
   const histTail = hist?.buckets.length ? Date.parse(hist.buckets[hist.buckets.length - 1]) : null;
   // ตัดค่าสดที่ประวัติครอบคลุมแล้วออก (ไม่ให้ buffer โตเรื่อย ๆ)
   useEffect(() => {
@@ -79,7 +108,7 @@ function PointView({ p }: { p: PointConfig }) {
     const s = hist?.series[0];
     const cutoff = Date.now() - DAY_MS;
     const cats: string[] = [];
-    const kw: (number | null)[] = [];
+    const vals: (number | null)[] = [];
     let peak: number | null = null;
     const avgVals: number[] = [];
     (hist?.buckets ?? []).forEach((b, i) => {
@@ -87,51 +116,79 @@ function PointView({ p }: { p: PointConfig }) {
       const mx = s?.max?.[i] ?? a;
       if (Date.parse(b) + LOAD_BUCKET_MS <= cutoff) return;
       cats.push(b);
-      kw.push(a === null ? null : Number(a.toFixed(1)));
+      vals.push(a === null ? null : Number(a.toFixed(mDp)));
       if (a !== null) avgVals.push(a);
       if (mx !== null && (peak === null || mx > peak)) peak = mx;
     });
     for (const x of live) {
-      if (histTail !== null && x.t <= histTail) continue;
+      if (x.m !== metric || (histTail !== null && x.t <= histTail)) continue;
       cats.push(new Date(x.t).toISOString());
-      kw.push(Number(x.kw.toFixed(1)));
-      if (peak === null || x.kw > peak) peak = x.kw;
+      vals.push(Number(x.v.toFixed(mDp)));
+      if (peak === null || x.v > peak) peak = x.v;
     }
     return {
       cats,
-      kw,
+      vals,
       peak: peak as number | null,
       avg: avgVals.length ? avgVals.reduce((a, b) => a + b, 0) / avgVals.length : null,
     };
-  }, [hist, live, histTail]);
+  }, [hist, live, histTail, metric, mDp]);
   const isLive = !!liveAt && Date.now() - liveAt < LIVE_FRESH_MS;
   // จุดค่าล่าสุด (ปลายกราฟ) + ป้ายตัวเลข — ช่วง 24 ชม. กว้างมาก ค่าใหม่ทุกวินาทีขยับเส้นแค่เศษพิกเซล จึงต้องมีจุดให้เห็นว่ากราฟสดอยู่
-  const lastIdx = load.kw.length - 1;
-  const lastPoint = isLive && lastIdx >= 0 && load.kw[lastIdx] !== null ? { x: Date.parse(load.cats[lastIdx]), y: load.kw[lastIdx] as number } : null;
+  const lastIdx = load.vals.length - 1;
+  const lastPoint = isLive && lastIdx >= 0 && load.vals[lastIdx] !== null ? { x: Date.parse(load.cats[lastIdx]), y: load.vals[lastIdx] as number } : null;
+  // เส้นเตือน 80% ของพิกัดหม้อแปลง: kW (แปลงด้วย PF มาตรฐาน) หรือ kVA
+  const limit80 = kva ? (metric === 'kw' ? kva * TR_PF * 0.8 : metric === 'kva' ? kva * 0.8 : null) : null;
 
-  // พลังงานรายวัน 14 วันล่าสุด: ผลต่างเลขมิเตอร์ kWh (หรืออินทิเกรต kW ถ้าไม่มีมิเตอร์)
+  // KPI "สูงสุด 24 ชม." เป็น kW เสมอ — ถ้ากราฟแสดงค่าอื่น ดึงค่าสูงสุด kW รายชั่วโมงแยก
+  const kwPeakSeries = useMemo(() => (metric === 'kw' ? [] : [{ id: p.id, metric: 'kw' }]), [p.id, metric]);
+  const { data: kwPeakHist } = useHistory('electrical', kwPeakSeries, '1h', DAY_MS);
+  const kwPeak = useMemo(() => {
+    if (metric === 'kw') return load.peak;
+    const mx = (kwPeakHist?.series[0]?.max ?? []).filter((v): v is number => v !== null);
+    return mx.length ? Math.max(...mx) : null;
+  }, [metric, load.peak, kwPeakHist]);
+
+  // พลังงานต่อช่วง (วัน / สัปดาห์ / เดือน / ปี): ผลต่างเลขมิเตอร์ kWh (หรืออินทิเกรต kW ถ้าไม่มีมิเตอร์)
   const useKwh = isOn(p, 'kwh');
+  const range = ENERGY_RANGE[energyPeriod];
   const dailySeries = useMemo(() => [{ id: p.id, metric: useKwh ? 'kwh' : 'kw' }], [p.id, useKwh]);
-  const { data: dailyHist } = useHistory('electrical', dailySeries, '1d', 14 * DAY_MS, 600_000);
+  const { data: energyHistRaw } = useHistory('electrical', dailySeries, range.agg, range.spanMs, 600_000);
+  const energyHist = energyHistRaw?.aggregate === range.agg ? energyHistRaw : null;
   const daily = useMemo(() => {
-    if (!dailyHist?.series[0]) return [];
-    const s = dailyHist.series[0];
+    const s = energyHist?.series[0];
+    if (!energyHist || !s) return [];
+    const buckets = energyHist.buckets;
     let prev: number | null = null;
-    return dailyHist.buckets.map((b, i) => {
-      const d = new Date(b);
-      const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const rows = buckets.map((b, i) => {
       let kwh: number | null;
       if (useKwh) {
         const mx = s.max[i];
         kwh = mx === null ? null : Math.max(0, mx - (prev ?? s.min[i] ?? mx));
         if (mx !== null) prev = mx;
       } else {
-        const hours = i === dailyHist.buckets.length - 1 ? (Date.now() - Date.parse(b)) / 3_600_000 : 24;
-        kwh = s.avg[i] === null ? null : s.avg[i]! * Math.min(24, hours);
+        const end = i + 1 < buckets.length ? Date.parse(buckets[i + 1]) : Date.now();
+        kwh = s.avg[i] === null ? null : s.avg[i]! * Math.max(0, end - Date.parse(b)) / 3_600_000;
       }
-      return { label, kwh: kwh === null ? null : Math.round(kwh) };
+      return { d: new Date(b), kwh };
     });
-  }, [dailyHist, useKwh]);
+    const fmt = (d: Date) =>
+      energyPeriod === 'year'
+        ? String(d.getFullYear())
+        : energyPeriod === 'month'
+          ? d.toLocaleDateString(isEn ? 'en-GB' : 'th-TH', { month: 'short', year: '2-digit' })
+          : `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
+    if (energyPeriod !== 'week') return rows.map((x) => ({ label: fmt(x.d), kwh: x.kwh === null ? null : Math.round(x.kwh) }));
+    // รวมรายวันเป็นรายสัปดาห์ (เริ่มวันจันทร์) — ป้าย = วันแรกของสัปดาห์
+    const weeks = new Map<number, { d: Date; kwh: number | null }>();
+    for (const x of rows) {
+      const w = new Date(x.d.getFullYear(), x.d.getMonth(), x.d.getDate() - ((x.d.getDay() + 6) % 7));
+      const cur = weeks.get(w.getTime()) ?? { d: w, kwh: null };
+      if (x.kwh !== null) cur.kwh = (cur.kwh ?? 0) + x.kwh;
+      weeks.set(w.getTime(), cur);
+    }
+    return [...weeks.values()].slice(-12).map((x) => ({ label: fmt(x.d), kwh: x.kwh === null ? null : Math.round(x.kwh) }));
+  }, [energyHist, useKwh, energyPeriod, isEn]);
 
   const name = pointName(p, isEn);
   const obj = OBJECTS.find((o) => o.id === p.objectId);
@@ -222,7 +279,7 @@ function PointView({ p }: { p: PointConfig }) {
           label={t('electrical.kpi_power')}
           value={fmtNum(r.kw, 1)}
           unit="kW"
-          sub={`${t('electrical.peak_24h')}: ${fmtNum(load.peak, 1)} kW`}
+          sub={`${t('electrical.peak_24h')}: ${fmtNum(kwPeak, 1)} kW`}
         />
         <KpiCard
           icon={<CalendarDays className="h-4.5 w-4.5" />}
@@ -248,10 +305,10 @@ function PointView({ p }: { p: PointConfig }) {
             <AreaChart
               id={`elec-load-${p.id}`}
               categories={load.cats}
-              series={[{ name: `${t('electrical.kpi_power')} (kW)`, data: load.kw as number[] }]}
+              series={[{ name: `${metricLabel(metric)}${mUnit && !metricLabel(metric).includes(mUnit) ? ` (${mUnit})` : ''}`, data: load.vals as number[] }]}
               height={280}
-              avg={load.avg === null ? undefined : load.avg.toFixed(1)}
-              warningMax={kva ? Number((kva * TR_PF * 0.8).toFixed(0)) : undefined}
+              avg={load.avg === null ? undefined : load.avg.toFixed(mDp)}
+              warningMax={limit80 === null ? undefined : Number(limit80.toFixed(0))}
               // ต้องมีป้ายบนเส้นเสมอ: annotation ที่ไม่มี label ทำให้ ApexCharts โยน TypeError (reading 'text') ทุกครั้งที่กราฟอัปเดต (ทุก ~1 วินาที)
               options={{
                 colors: ['#f59e0b'],
@@ -263,7 +320,7 @@ function PointView({ p }: { p: PointConfig }) {
                         x: lastPoint.x,
                         y: lastPoint.y,
                         marker: { size: 5, fillColor: '#f59e0b', strokeColor: '#fff', strokeWidth: 2 },
-                        label: { text: `${lastPoint.y.toFixed(1)} kW`, borderColor: '#f59e0b', textAnchor: 'end', offsetX: -8, offsetY: 0, style: { background: '#f59e0b', color: '#fff', fontSize: '11px', fontWeight: 700 } },
+                        label: { text: `${lastPoint.y.toFixed(mDp)} ${mUnit}`.trim(), borderColor: '#f59e0b', textAnchor: 'end', offsetX: -8, offsetY: 0, style: { background: '#f59e0b', color: '#fff', fontSize: '11px', fontWeight: 700 } },
                       }]
                     : [],
                 },
@@ -282,18 +339,48 @@ function PointView({ p }: { p: PointConfig }) {
                         {t('electrical.load_profile_live')}
                       </span>
                     )}
+                    {metricOptions.length > 1 && (
+                      <select
+                        value={metric}
+                        onChange={(e) => setLoadMetric(e.target.value)}
+                        aria-label={t('electrical.load_metric')}
+                        className="ms-auto rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-semibold text-gray-700 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+                      >
+                        {metricOptions.map((f) => (
+                          <option key={f.key} value={f.key}>
+                            {metricLabel(f.key)}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </h3>
                   <div className="flex flex-wrap gap-3 text-xs font-semibold sm:text-sm">
-                    <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.peak, 1)} kW</span>
-                    <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(load.avg, 1)} kW</span>
-                    {kva && <span className="text-warning-500">{t('electrical.limit_80')}: {fmtNum(kva * TR_PF * 0.8, 0)} kW</span>}
+                    <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.peak, mDp)} {mUnit}</span>
+                    <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(load.avg, mDp)} {mUnit}</span>
+                    {limit80 !== null && <span className="text-warning-500">{t('electrical.limit_80')}: {fmtNum(limit80, 0)} {mUnit}</span>}
                   </div>
                 </div>
               }
             />
           </div>
 
-          <Panel title={t('electrical.daily_energy')} icon={<CalendarDays className="h-4 w-4" />}>
+          <Panel
+            title={t(`electrical.energy_title_${energyPeriod}`)}
+            icon={<CalendarDays className="h-4 w-4" />}
+            action={
+              <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800">
+                {ENERGY_PERIODS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setEnergyPeriod(k)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold ${energyPeriod === k ? 'bg-white text-brand-600 shadow-sm dark:bg-gray-900 dark:text-brand-400' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400'}`}
+                  >
+                    {t(`electrical.period_${k}`)}
+                  </button>
+                ))}
+              </div>
+            }>
             <Chart options={barOptions} series={[{ name: 'kWh', data: daily.map((d) => d.kwh) }]} type="bar" height={240} />
           </Panel>
         </div>
