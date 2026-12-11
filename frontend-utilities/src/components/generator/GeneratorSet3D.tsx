@@ -41,6 +41,15 @@ export default function GeneratorSet3D({ state, title, className = '' }: { state
     sceneRef.current?.update(state);
   }, [state]);
 
+  // ตามธีม Dark / Light
+  useEffect(() => {
+    const sync = () => sceneRef.current?.setTheme(document.documentElement.classList.contains('dark'));
+    sync();
+    const ob = new MutationObserver(sync);
+    ob.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => ob.disconnect();
+  }, [ready]);
+
   const btn =
     'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300';
   return (

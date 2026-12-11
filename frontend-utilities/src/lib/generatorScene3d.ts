@@ -46,6 +46,10 @@ export class GeneratorScene3D {
   private fan!: THREE.Mesh;
   private smoke: THREE.Mesh[] = [];
   private flowDots: { mesh: THREE.Mesh; path: THREE.CurvePath<THREE.Vector3>; t: number; side: 'mains' | 'gen' | 'load' }[] = [];
+  private hemi!: THREE.HemisphereLight;
+  private sun!: THREE.DirectionalLight;
+  private floorMat!: THREE.MeshStandardMaterial;
+  private lamps: { head: THREE.MeshStandardMaterial; light: THREE.SpotLight }[] = [];
   private state: GenSceneState = { running: null, alarm: false, source: null, mainsOk: null, offline: true };
   autoRotate = false;
 
@@ -70,6 +74,7 @@ export class GeneratorScene3D {
     this.controls.maxDistance = 45;
 
     this.build();
+    this.setTheme(document.documentElement.classList.contains('dark'));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
     this.resize();
@@ -91,24 +96,41 @@ export class GeneratorScene3D {
 
   private build() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.1);
+    s.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.sun = sun;
     sun.position.set(12, 20, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 });
     s.add(sun);
 
-    // พื้นคอนกรีต + ฐานเครื่อง
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), this.mat(0xb9c0c8, { roughness: 0.95 }));
+    // พื้นลานแบบตาราง (กระเบื้องคอนกรีต 2 ม. + ร่องยาแนว) — สีเปลี่ยนตามธีมใน setTheme()
+    const tex = this.canvasTex(256, 256, (c, w, h) => {
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = '#f3f4f6';
+      c.fillRect(0, 0, w / 2, h / 2);
+      c.fillRect(w / 2, h / 2, w / 2, h / 2);
+      c.strokeStyle = '#b6bcc5';
+      c.lineWidth = 4;
+      c.strokeRect(0, 0, w, h);
+      c.beginPath();
+      c.moveTo(w / 2, 0);
+      c.lineTo(w / 2, h);
+      c.moveTo(0, h / 2);
+      c.lineTo(w, h / 2);
+      c.lineWidth = 2;
+      c.stroke();
+    });
+    tex.repeat.set(30, 30);
+    tex.anisotropy = 8;
+    this.floorMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 });
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(120, 72), this.floorMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     s.add(ground);
-    const grid = new THREE.GridHelper(120, 60, 0xa9b0b8, 0xa9b0b8);
-    (grid.material as THREE.Material).opacity = 0.35;
-    (grid.material as THREE.Material).transparent = true;
-    grid.position.y = 0.01;
-    s.add(grid);
     this.box(10.5, 0.3, 5, this.mat(0xcfd4da, { roughness: 0.9 }), 0, 0.15, 0);
 
     // ---- เครื่องปั่นไฟ (ตู้ครอบเก็บเสียงสีขาวครีม)
@@ -185,6 +207,9 @@ export class GeneratorScene3D {
     const trfOut = this.buildTransformer();
     this.box(4, 3.2, 4, this.mat(0xc9d2dc, { roughness: 0.8 }), -9, 1.6, -7);
     this.box(4.2, 0.2, 4.2, this.mat(0x9aa6b2), -9, 3.3, -7);
+
+    // ---- โคมไฟส่องลาน (ติดเมื่อธีม dark)
+    for (const [x, z, ry] of [[-6.5, 3.6, 0.6], [6.5, 3.6, -0.6], [3.5, -10.5, Math.PI - 0.4], [-5, -10.5, Math.PI + 0.4]] as [number, number, number][]) this.buildLamp(x, z, ry);
 
     // ---- สายไฟ (สีเปลี่ยนตามการจ่าย)
     this.mainsCable = this.mat(GREY, { emissive: 0x000000 });
@@ -349,23 +374,55 @@ export class GeneratorScene3D {
     // แท่นเหล็กข้างเสาซ้าย
     add(Bx(1.3, 0.06, 0.8), stl, -PX - 0.75, tY + 1.0, 0);
     for (const t of [-1, 1]) add(Bx(0.05, 1.15, 0.05), stl, -PX - 0.55, tY + 0.55, t * 0.35, 0, 0, -0.75);
-    // สายแรงสูงจากคอนบนยอดเสา ยื่นออกไปทั้งสองฝั่ง (ห้อยตกท้องช้างเล็กน้อย)
-    const wire = new THREE.LineBasicMaterial({ color: 0x222222 });
-    for (const iz of [-1.4, 0, 1.4]) {
-      const pts: THREE.Vector3[] = [];
-      for (let j = 0; j <= 30; j++) {
-        const t = j / 30;
-        pts.push(V(-30 + 60 * t, H - 0.45 - 2.2 * 4 * ((t * 2) % 1) * (1 - ((t * 2) % 1)), iz));
-      }
-      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wire));
-    }
-
     g.scale.setScalar(TRF_SCALE);
     g.position.set(TRF_POS[0], 0, TRF_POS[1]);
     g.rotation.y = -0.35;
     this.scene.add(g);
     g.updateMatrixWorld(true);
     return g.localToWorld(V(cX[1], 0, cZ));
+  }
+
+  /** เสาโคมไฟส่องลาน: เสาเหล็ก + แขน + โคม LED (ไฟจริงเปิดเฉพาะธีม dark) */
+  private buildLamp(x: number, z: number, ry: number) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    this.scene.add(g);
+    const pole = this.mat(0x6b7280, { metalness: 0.6, roughness: 0.4 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.4, 16), this.mat(0xc7ccd3, { roughness: 0.9 }));
+    base.position.y = 0.2;
+    g.add(base);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 6, 12), pole);
+    p.position.y = 3.2;
+    p.castShadow = true;
+    g.add(p);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 10), pole);
+    arm.rotation.z = Math.PI / 2 - 0.12;
+    arm.position.set(0.75, 6.15, 0);
+    g.add(arm);
+    this.box(0.8, 0.14, 0.36, this.mat(0x4b5563, { metalness: 0.5, roughness: 0.4 }), 1.55, 6.25, 0, g);
+    const head = this.mat(0xf8fafc, { emissive: 0xfff4d6, emissiveIntensity: 0 });
+    this.box(0.7, 0.04, 0.3, head, 1.55, 6.16, 0, g);
+    const light = new THREE.SpotLight(0xfff1d0, 0, 22, Math.PI / 3.2, 0.6, 1.4);
+    light.position.set(1.55, 6.1, 0);
+    light.target.position.set(2.6, 0, 0);
+    g.add(light, light.target);
+    this.lamps.push({ head, light });
+  }
+
+  /** ธีม dark / light: ฟ้า/หมอก, สีพื้นตาราง, ความสว่างแสง และโคมไฟ */
+  setTheme(isDark: boolean) {
+    const bg = new THREE.Color(isDark ? 0x0f172a : 0xdfe6ee);
+    this.scene.background = bg;
+    (this.scene.fog as THREE.Fog).color.copy(bg);
+    this.floorMat.color.set(isDark ? 0x4a5566 : 0xc9cfd6);
+    this.hemi.intensity = isDark ? 0.35 : 1.1;
+    this.hemi.groundColor.set(isDark ? 0x1e293b : 0x8a8f99);
+    this.sun.intensity = isDark ? 0.25 : 1.6;
+    for (const l of this.lamps) {
+      l.light.intensity = isDark ? 60 : 0;
+      l.head.emissiveIntensity = isDark ? 1.4 : 0;
+    }
   }
 
   update(st: GenSceneState) {
