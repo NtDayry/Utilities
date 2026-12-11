@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
@@ -228,17 +228,24 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
   const failed = isModbus ? mbTest?.status === 'bad' : snap?.status === 'offline';
   const slow = !isModbus && target !== null && !connected && now - target.since > SLOW_CONNECT_MS;
 
+  // ลำดับของการกด "ทดสอบอ่าน" — คำตอบของรอบเก่า (ที่มาช้ากว่ารอบใหม่ / หลังเปลี่ยนการเชื่อมต่อ) ไม่ให้ทับสถานะปัจจุบัน
+  const mbSeq = useRef(0);
   const changeConnection = (fn: () => void) => {
     fn();
     setTarget(null);
+    mbSeq.current += 1;
     setMbTest(null);
   };
   /** Modbus: ให้ backend อ่าน register ของทุกแถว (ไม่บันทึก) */
   const runModbusTest = (fields: PointField[] = draft.fields, dev: ModbusConfig = modbus) => {
+    const seq = ++mbSeq.current;
     setMbTest({ status: 'busy', result: null, error: null });
     testModbus(domain, { modbus: dev, fields })
-      .then((r) => setMbTest({ status: r.ok ? 'ok' : 'bad', result: r, error: r.error }))
+      .then((r) => {
+        if (seq === mbSeq.current) setMbTest({ status: r.ok ? 'ok' : 'bad', result: r, error: r.error });
+      })
       .catch((e) => {
+        if (seq !== mbSeq.current) return;
         const code = e?.response?.status;
         setMbTest({ status: 'bad', result: null, error: code === 401 ? t('water_systems.error.unauthorized') : code === 403 ? t('water_systems.error.forbidden') : (e?.message ?? 'error') });
       });

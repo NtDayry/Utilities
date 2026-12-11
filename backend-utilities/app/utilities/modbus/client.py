@@ -122,17 +122,9 @@ class ModbusTcpClient:
             try:
                 if self._writer is None or self._reader is None:
                     raise ModbusError("not connected")
-                self._writer.write(frame)
-                await asyncio.wait_for(self._writer.drain(), self.timeout)
-                while True:
-                    head = await asyncio.wait_for(self._reader.readexactly(7), self.timeout)
-                    r_tid, proto, length, _unit = struct.unpack(">HHHB", head)
-                    if proto != 0 or not 2 <= length <= 260:
-                        raise ModbusError("bad MBAP header")
-                    body = await asyncio.wait_for(self._reader.readexactly(length - 1), self.timeout)
-                    if r_tid == tid:
-                        break
-                    # คำตอบค้างของคำขอเก่า (หมดเวลาไปแล้ว) — ทิ้ง
+                # ทั้งคำขอ (ส่ง + รอคำตอบที่ tid ตรง) ต้องจบใน timeout เดียว — เดิมจับเวลาทีละท่อน
+                #   gateway ที่ส่งเศษคำตอบเก่ามาเรื่อย ๆ (tid ไม่ตรง) ทำให้วนรอได้ไม่รู้จบ → ปุ่ม "ทดสอบอ่าน" ค้าง
+                body = await asyncio.wait_for(self._exchange(frame, tid), self.timeout)
             except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as exc:
                 await self.close()
                 raise ModbusError(f"read {self.host}:{self.port} unit {unit} @{address} failed: {exc.__class__.__name__}") from exc
@@ -150,6 +142,20 @@ class ModbusTcpClient:
             data = body[2 : 2 + nbytes]
             return [(data[i // 8] >> (i % 8)) & 1 for i in range(count)]
         return list(struct.unpack(f">{count}H", body[2 : 2 + count * 2]))
+
+    async def _exchange(self, frame: bytes, tid: int) -> bytes:
+        """ส่งคำขอแล้วอ่านจนเจอคำตอบที่ tid ตรง (ทิ้งคำตอบค้างของคำขอเก่า) — ผู้เรียกครอบด้วย timeout"""
+        assert self._writer is not None and self._reader is not None
+        self._writer.write(frame)
+        await self._writer.drain()
+        while True:
+            head = await self._reader.readexactly(7)
+            r_tid, proto, length, _unit = struct.unpack(">HHHB", head)
+            if proto != 0 or not 2 <= length <= 260:
+                raise ModbusError("bad MBAP header")
+            body = await self._reader.readexactly(length - 1)
+            if r_tid == tid:
+                return body
 
 
 # ---------------------------------------------------------------- แบ่งคำขอ

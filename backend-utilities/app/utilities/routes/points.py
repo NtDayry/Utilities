@@ -14,6 +14,7 @@ POST   /points/{domain}/modbus/test   (admin)  ทดสอบอ่าน Modbu
 """
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -54,6 +55,12 @@ async def modbus_templates(_: User = Depends(current_user)) -> list[dict]:
     return list(TEMPLATES.values())
 
 
+def test_limit(timeout_sec: float) -> float:
+    """เพดานเวลาของปุ่ม "ทดสอบอ่าน" ทั้งชุด = 4 เท่าของ timeout (อย่างน้อย 5 วินาที ไม่เกิน 45 — ต่ำกว่า timeout ของหน้าเว็บ / nginx)
+    แต่ละคำขอหมดเวลาตาม timeout อยู่แล้ว อุปกรณ์ที่ไม่ตอบจะจบใน ~1–2 เท่าของ timeout ; เพดานนี้กันกรณีตอบช้าทีละนิดจนรวมแล้วนานเกิน"""
+    return min(45.0, max(5.0, timeout_sec * 4))
+
+
 @router.post("/{domain}/modbus/test")
 async def modbus_test(domain: PointDomain, body: dict = Body(...), user_: User = Depends(current_user)) -> dict:
     ensure(user_, f"{domain}:settings")
@@ -66,9 +73,16 @@ async def modbus_test(domain: PointDomain, body: dict = Body(...), user_: User =
     specs = specs_of({"modbus": dev, "fields": fields}, only_enabled=False)
     client = ModbusTcpClient(dev["host"], dev["port"], dev["timeoutSec"])
     started = time.monotonic()
-    try:
+    limit = test_limit(dev["timeoutSec"])
+
+    async def run() -> tuple[dict, dict]:
         await client.connect()
-        values, errors = await read_specs(client, specs) if specs else ({}, {})
+        return await read_specs(client, specs) if specs else ({}, {})
+
+    try:
+        values, errors = await asyncio.wait_for(run(), limit)
+    except asyncio.TimeoutError:
+        return {"ok": False, "ms": int((time.monotonic() - started) * 1000), "error": f"timeout: no complete reply within {limit:g} s", "values": {}, "errors": {}}
     except ModbusError as exc:
         return {"ok": False, "ms": int((time.monotonic() - started) * 1000), "error": str(exc), "values": {}, "errors": {}}
     finally:
