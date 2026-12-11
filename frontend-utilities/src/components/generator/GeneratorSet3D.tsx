@@ -10,7 +10,7 @@ const LEGEND = [
   { key: 'offline', color: 'bg-slate-400' },
 ] as const;
 
-/** เครื่องปั่นไฟ 3 มิติ (ตู้ครอบสีขาวครีม) + ตู้ ATS + เส้นจ่ายไฟ — ฉาก three.js โหลดแยก (lazy) */
+/** เครื่องปั่นไฟ 3 มิติ (ตู้ครอบสีขาว) + ตู้ ATS + เส้นจ่ายไฟ — ฉาก three.js โหลดแยก (lazy) */
 export default function GeneratorSet3D({ state, title, className = '' }: { state: GenSceneState; title: string; className?: string }) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -18,7 +18,7 @@ export default function GeneratorSet3D({ state, title, className = '' }: { state
   const latest = useRef(state);
   latest.current = state;
   const [ready, setReady] = useState(false);
-  const [auto, setAuto] = useState(false);
+  const [auto, setAuto] = useState(true); // ค่าเริ่มต้น: หมุนอัตโนมัติ
 
   useEffect(() => {
     let disposed = false;
@@ -26,6 +26,7 @@ export default function GeneratorSet3D({ state, title, className = '' }: { state
       if (disposed || !hostRef.current) return;
       const scene = new GeneratorScene3D(hostRef.current);
       scene.update(latest.current);
+      scene.setAutoRotate(true);
       sceneRef.current = scene;
       setReady(true);
     });
@@ -43,7 +44,7 @@ export default function GeneratorSet3D({ state, title, className = '' }: { state
   const btn =
     'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300';
   return (
-    <section className={`rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${className}`}>
+    <section className={`flex flex-col rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${className}`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h2>
         <div className="flex gap-2">
@@ -64,7 +65,7 @@ export default function GeneratorSet3D({ state, title, className = '' }: { state
           </button>
         </div>
       </div>
-      <div className="relative h-[420px] overflow-hidden rounded-xl">
+      <div className="relative min-h-[420px] flex-1 overflow-hidden rounded-xl">
         <div ref={hostRef} className="absolute inset-0 [&>canvas]:!h-full [&>canvas]:!w-full" />
         {!ready && (
           <div className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-900">

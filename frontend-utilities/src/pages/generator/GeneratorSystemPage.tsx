@@ -339,57 +339,154 @@ function SingleLine({ t, src, a, r, mainsOk, mainsV }: { t: T; src: Source; a: A
   // CB ปิด = มีเส้นต่อ ; ไม่รู้สถานะ CB → ใช้แหล่งจ่ายที่คำนวณได้
   const cb1Closed = a?.cb1 != null ? a.cb1 === 2 : src === 'mains';
   const cb2Closed = a?.cb2 != null ? a.cb2 === 2 : src === 'gen';
-  const live = { mains: mainsOk === true && cb1Closed, gen: !!r.gen.running && cb2Closed };
+  const genRun = !!r.gen.running;
+  const live = { mains: mainsOk === true && cb1Closed, gen: genRun && cb2Closed };
+  const busOn = live.mains || live.gen;
+  const busTone: 'mains' | 'gen' = live.gen ? 'gen' : 'mains';
   const known = (v: number | null | undefined, fallback: Source) => v != null || fallback !== null;
-  const color = (on: boolean, tone: 'mains' | 'gen') => (on ? (tone === 'mains' ? '#10b981' : '#f59e0b') : '#9ca3af');
-  const Flow = ({ d, on, tone }: { d: string; on: boolean; tone: 'mains' | 'gen' }) => (
-    <>
-      <path d={d} stroke={color(on, tone)} strokeWidth={4} fill="none" strokeLinecap="round" />
+  const COL = { mains: '#10b981', gen: '#f59e0b' };
+  const color = (on: boolean, tone: 'mains' | 'gen') => (on ? COL[tone] : undefined);
+  const offCls = 'stroke-slate-300 dark:stroke-slate-600';
+  const ln1V = a?.ln1V ?? mainsV;
+  const ln2V = a?.ln2V ?? r.vLL;
+  const vtxt = (v: number | null, hz: number | null) => (v === null ? '—' : `${fmtNum(v, 0)} V${hz !== null ? ` · ${fmtNum(hz, 1)} Hz` : ''}`);
+
+  const Flow = ({ d, on, tone, w = 5 }: { d: string; on: boolean; tone: 'mains' | 'gen'; w?: number }) => (
+    <g>
+      {on && <path d={d} stroke={COL[tone]} strokeOpacity={0.25} strokeWidth={w + 8} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+      <path d={d} stroke={color(on, tone)} className={on ? undefined : offCls} strokeWidth={w} fill="none" strokeLinecap="round" strokeLinejoin="round" />
       {on && (
-        <path d={d} stroke="#fff" strokeOpacity={0.7} strokeWidth={2} fill="none" strokeDasharray="6 14">
-          <animate attributeName="stroke-dashoffset" from="40" to="0" dur="1s" repeatCount="indefinite" />
+        <path d={d} stroke="#fff" strokeOpacity={0.85} strokeWidth={2} fill="none" strokeDasharray="4 16" strokeLinecap="round">
+          <animate attributeName="stroke-dashoffset" from="40" to="0" dur="0.9s" repeatCount="indefinite" />
         </path>
       )}
-    </>
-  );
-  const Breaker = ({ x, y, closed, label, state, isKnown }: { x: number; y: number; closed: boolean; label: string; state: number | null | undefined; isKnown: boolean }) => (
-    <g>
-      <circle cx={x} cy={y - 24} r={5} fill="#6b7280" />
-      <circle cx={x} cy={y + 24} r={5} fill="#6b7280" />
-      <line x1={x} y1={y + 24} x2={closed ? x : x + 22} y2={y - 22} stroke={!isKnown ? '#9ca3af' : closed ? '#111827' : '#ef4444'} strokeWidth={4} strokeLinecap="round" className="dark:stroke-white" />
-      <text x={x + 30} y={y - 4} className="fill-gray-700 text-[13px] font-bold dark:fill-gray-200">{label}</text>
-      <text x={x + 30} y={y + 14} className="fill-gray-500 text-[11px] dark:fill-gray-400">
-        {state != null ? t(`generator_page.cb.${state}`, { defaultValue: String(state) }) : !isKnown ? '—' : closed ? t('generator_page.cb.2') : t('generator_page.cb.1')}
-      </text>
     </g>
   );
-  const box = 'fill-white stroke-gray-300 dark:fill-gray-900 dark:stroke-gray-700';
+
+  // แหล่งจ่าย: การ์ด + สัญลักษณ์ (หม้อแปลง = วงกลมซ้อน 2 วง, เครื่องปั่นไฟ = วงกลม G~)
+  const SourceCard = ({ x, kind, on, title, line1, chip, chipOn }: { x: number; kind: 'mains' | 'gen'; on: boolean; title: string; line1: string; chip: string; chipOn: boolean | null }) => {
+    const c = on ? COL[kind] : undefined;
+    return (
+      <g>
+        <rect x={x - 130} y={14} width={260} height={92} rx={16} className="fill-white stroke-slate-200 dark:fill-slate-900 dark:stroke-slate-700" strokeWidth={1.5} filter="url(#sld-shadow)" />
+        <rect x={x - 130} y={14} width={6} height={92} rx={3} fill={c} className={on ? undefined : 'fill-slate-300 dark:fill-slate-600'} />
+        <g transform={`translate(${x - 82} 60)`}>
+          <circle r={30} fill={on ? COL[kind] : undefined} fillOpacity={0.12} className={on ? undefined : 'fill-slate-100 dark:fill-slate-800'} />
+          {kind === 'mains' ? (
+            <>
+              <circle cx={0} cy={-8} r={12} fill="none" stroke={c} className={on ? undefined : 'stroke-slate-400'} strokeWidth={2.5} />
+              <circle cx={0} cy={8} r={12} fill="none" stroke={c} className={on ? undefined : 'stroke-slate-400'} strokeWidth={2.5} />
+            </>
+          ) : (
+            <>
+              <circle r={18} fill="none" stroke={c} className={on ? undefined : 'stroke-slate-400'} strokeWidth={2.5} />
+              <text y={2} textAnchor="middle" className={`text-[15px] font-black ${on ? '' : 'fill-slate-400'}`} fill={c}>G</text>
+              <path d="M-7 11 q3.5 -4 7 0 t7 0" fill="none" stroke={c} className={on ? undefined : 'stroke-slate-400'} strokeWidth={1.8} />
+            </>
+          )}
+        </g>
+        <text x={x - 38} y={44} className="fill-slate-800 text-[14px] font-bold dark:fill-slate-100">{title}</text>
+        <text x={x - 38} y={66} className="fill-slate-500 font-mono text-[13px] font-semibold dark:fill-slate-400">{line1}</text>
+        <g transform={`translate(${x - 38} 78)`}>
+          <rect width={Math.max(64, chip.length * 7.5 + 22)} height={20} rx={10} className={chipOn === null ? 'fill-slate-100 dark:fill-slate-800' : ''} fill={chipOn === null ? undefined : chipOn ? COL[kind] : '#ef4444'} fillOpacity={chipOn === null ? 1 : 0.14} />
+          <circle cx={11} cy={10} r={3.5} fill={chipOn === null ? '#94a3b8' : chipOn ? COL[kind] : '#ef4444'} />
+          <text x={20} y={14} className="text-[11px] font-bold" fill={chipOn === null ? '#64748b' : chipOn ? COL[kind] : '#ef4444'}>{chip}</text>
+        </g>
+      </g>
+    );
+  };
+
+  // เบรกเกอร์ (IEC): ขั้วบน/ล่าง + ใบมีด + เครื่องหมาย × ที่ขั้วบน ; เปิด = ใบมีดเอียง
+  const Breaker = ({ x, y, closed, label, state, isKnown, tone }: { x: number; y: number; closed: boolean; label: string; state: number | null | undefined; isKnown: boolean; tone: 'mains' | 'gen' }) => {
+    const stroke = !isKnown ? '#94a3b8' : closed ? COL[tone] : '#ef4444';
+    const txt = state != null ? t(`generator_page.cb.${state}`, { defaultValue: String(state) }) : !isKnown ? '—' : closed ? t('generator_page.cb.2') : t('generator_page.cb.1');
+    return (
+      <g>
+        <path d={`M${x - 6} ${y - 30} l12 12 M${x + 6} ${y - 30} l-12 12`} stroke={stroke} strokeWidth={2.5} strokeLinecap="round" />
+        <circle cx={x} cy={y + 24} r={4.5} fill={stroke} />
+        <line x1={x} y1={y + 24} x2={closed ? x : x - 20} y2={y - 22} stroke={stroke} strokeWidth={4.5} strokeLinecap="round" />
+        <g transform={`translate(${x + 18} ${y - 14})`}>
+          <rect width={Math.max(88, txt.length * 6.6 + 20)} height={40} rx={10} className="fill-white stroke-slate-200 dark:fill-slate-900 dark:stroke-slate-700" strokeWidth={1} />
+          <text x={10} y={16} className="fill-slate-800 text-[12px] font-bold dark:fill-slate-100">{label}</text>
+          <text x={10} y={31} className="text-[11px] font-semibold" fill={stroke}>{txt}</text>
+        </g>
+      </g>
+    );
+  };
+
+  const swText = a?.switching != null ? t(`generator_page.switching.${a.switching}`, { defaultValue: String(a.switching) }) : null;
+  const modeText = a?.auto == null ? null : a.auto ? 'AUTO' : 'MANUAL';
+  const genChip = r.gen.running === null ? '—' : r.gen.running ? t('electrical.gen.running') : t('electrical.gen.standby');
+  const mainsChip = mainsOk === null ? '—' : mainsOk ? t('generator_page.sld.normal') : t('generator_page.sld.no_power');
+
   return (
     <div className="flex h-full min-h-[420px] items-center overflow-x-auto">
-      <svg viewBox="0 0 760 330" className="mx-auto h-auto w-full min-w-[480px]">
-        {/* ไฟหลัก */}
-        <rect x={60} y={10} width={200} height={70} rx={14} className={box} strokeWidth={2} />
-        <text x={160} y={38} textAnchor="middle" className="fill-gray-800 text-[14px] font-bold dark:fill-gray-100">{t('generator_page.mains_ln1')}</text>
-        <text x={160} y={62} textAnchor="middle" className={`text-[13px] font-semibold ${mainsOk === false ? 'fill-error-600' : 'fill-emerald-600'}`}>
-          {mainsV === null ? '—' : `${fmtNum(mainsV, 1)} V`}
-        </text>
-        {/* เครื่องปั่นไฟ */}
-        <rect x={500} y={10} width={200} height={70} rx={14} className={box} strokeWidth={2} />
-        <text x={600} y={38} textAnchor="middle" className="fill-gray-800 text-[14px] font-bold dark:fill-gray-100">{t('generator_page.gen_ln2')}</text>
-        <text x={600} y={62} textAnchor="middle" className={`text-[13px] font-semibold ${r.gen.running ? 'fill-amber-600' : 'fill-gray-500'}`}>
-          {r.gen.running === null ? '—' : r.gen.running ? `${t('electrical.gen.running')} · ${fmtNum(r.kw, 0)} kW` : t('electrical.gen.standby')}
-        </text>
-        <Flow d="M160 80 V126" on={mainsOk === true} tone="mains" />
-        <Flow d="M600 80 V126" on={!!r.gen.running} tone="gen" />
-        <Breaker x={160} y={150} closed={cb1Closed} label="CB1" state={a?.cb1} isKnown={known(a?.cb1, src)} />
-        <Breaker x={600} y={150} closed={cb2Closed} label="CB2" state={a?.cb2} isKnown={known(a?.cb2, src)} />
-        <Flow d="M160 174 V220 H380" on={live.mains} tone="mains" />
-        <Flow d="M600 174 V220 H380" on={live.gen} tone="gen" />
-        <Flow d="M380 220 V262" on={live.mains || live.gen} tone={live.gen ? 'gen' : 'mains'} />
-        {/* โหลด */}
-        <rect x={290} y={262} width={180} height={56} rx={14} className={box} strokeWidth={2} />
-        <text x={380} y={286} textAnchor="middle" className="fill-gray-800 text-[14px] font-bold dark:fill-gray-100">{t('generator_page.load')}</text>
-        <text x={380} y={306} textAnchor="middle" className="fill-gray-500 text-[12px] dark:fill-gray-400">{sourceText(t, src)}</text>
+      <svg viewBox="0 0 760 470" className="mx-auto h-auto w-full min-w-[520px]">
+        <defs>
+          <pattern id="sld-dots" width="18" height="18" patternUnits="userSpaceOnUse">
+            <circle cx="1.5" cy="1.5" r="1.1" className="fill-slate-200 dark:fill-slate-800" />
+          </pattern>
+          <filter id="sld-shadow" x="-10%" y="-10%" width="120%" height="140%">
+            <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#0f172a" floodOpacity="0.08" />
+          </filter>
+        </defs>
+        <rect x={0} y={0} width={760} height={470} rx={18} fill="url(#sld-dots)" />
+
+        <SourceCard x={170} kind="mains" on={mainsOk === true} title={t('generator_page.sld.utility')} line1={vtxt(ln1V, a?.ln1Hz ?? r.gen.mainsHz)} chip={mainsChip} chipOn={mainsOk} />
+        <SourceCard x={590} kind="gen" on={genRun} title={t('generator_page.gen_ln2')} line1={genRun ? `${fmtNum(r.kw, 0)} kW · ${vtxt(ln2V, a?.ln2Hz ?? r.hz)}` : vtxt(ln2V, a?.ln2Hz ?? r.hz)} chip={genChip} chipOn={r.gen.running === null ? null : r.gen.trip || r.gen.fault ? false : genRun ? true : null} />
+
+        {/* ตู้ ATS (กรอบเส้นประ) */}
+        <rect x={60} y={140} width={640} height={150} rx={18} className="fill-slate-50/70 stroke-slate-300 dark:fill-slate-900/40 dark:stroke-slate-600" strokeWidth={1.5} strokeDasharray="7 6" />
+        <g transform="translate(78 152)">
+          <rect width={150} height={24} rx={12} className="fill-slate-800 dark:fill-slate-200" />
+          <text x={75} y={16} textAnchor="middle" className="fill-white text-[11px] font-bold tracking-wide dark:fill-slate-900">ATS · ABB ATS022</text>
+        </g>
+        {(modeText || swText) && (
+          <text x={682} y={168} textAnchor="end" className="fill-slate-500 text-[11px] font-semibold dark:fill-slate-400">
+            {[modeText, swText].filter(Boolean).join(' · ')}
+          </text>
+        )}
+
+        <Flow d="M170 106 V182" on={mainsOk === true} tone="mains" />
+        <Flow d="M590 106 V182" on={genRun} tone="gen" />
+        <Breaker x={170} y={212} closed={cb1Closed} label="CB1" state={a?.cb1} isKnown={known(a?.cb1, src)} tone="mains" />
+        <Breaker x={590} y={212} closed={cb2Closed} label="CB2" state={a?.cb2} isKnown={known(a?.cb2, src)} tone="gen" />
+        {/* interlock ทางกลระหว่าง CB1 / CB2 */}
+        <line x1={300} y1={212} x2={460} y2={212} className="stroke-slate-400 dark:stroke-slate-500" strokeWidth={1.5} strokeDasharray="3 5" />
+        <text x={380} y={206} textAnchor="middle" className="fill-slate-400 text-[10px] font-semibold uppercase tracking-wider">interlock</text>
+
+        <Flow d="M170 236 V320" on={live.mains} tone="mains" />
+        <Flow d="M590 236 V320" on={live.gen} tone="gen" />
+
+        {/* บัสบาร์โหลด */}
+        {busOn && <rect x={140} y={312} width={480} height={16} rx={8} fill={COL[busTone]} fillOpacity={0.22} />}
+        <rect x={146} y={316} width={468} height={8} rx={4} fill={busOn ? COL[busTone] : undefined} className={busOn ? undefined : 'fill-slate-300 dark:fill-slate-600'} />
+        <text x={150} y={344} className="fill-slate-400 text-[10px] font-semibold uppercase tracking-wider">{t('generator_page.sld.bus')}</text>
+
+        <Flow d="M380 324 V372" on={busOn} tone={busTone} />
+
+        {/* โหลดโรงงาน */}
+        <rect x={250} y={372} width={260} height={84} rx={16} className="fill-white stroke-slate-200 dark:fill-slate-900 dark:stroke-slate-700" strokeWidth={1.5} filter="url(#sld-shadow)" />
+        <g transform="translate(272 392)" className={busOn ? undefined : 'text-slate-400'}>
+          <path d="M0 40 V14 l12 8 V14 l12 8 V14 l12 8 V0 h8 v40 Z" fill={busOn ? COL[busTone] : 'currentColor'} fillOpacity={busOn ? 0.85 : 0.6} />
+        </g>
+        <text x={334} y={404} className="fill-slate-800 text-[14px] font-bold dark:fill-slate-100">{t('generator_page.load')}</text>
+        <text x={334} y={426} className="fill-slate-500 text-[12px] font-semibold dark:fill-slate-400">{sourceText(t, src)}</text>
+        {live.gen && r.kw !== null && <text x={334} y={445} className="fill-amber-600 font-mono text-[12px] font-bold">{fmtNum(r.kw, 0)} kW</text>}
+
+        {/* คำอธิบายสี */}
+        <g transform="translate(560 400)" className="text-[11px] font-semibold">
+          {([['mains', t('generator_page.mains_short')], ['gen', t('generator_page.gen_short')]] as const).map(([k, l], i) => (
+            <g key={k} transform={`translate(0 ${i * 20})`}>
+              <rect width={22} height={6} y={-5} rx={3} fill={COL[k]} />
+              <text x={30} className="fill-slate-500 dark:fill-slate-400">{l}</text>
+            </g>
+          ))}
+          <g transform="translate(0 40)">
+            <rect width={22} height={6} y={-5} rx={3} className="fill-slate-300 dark:fill-slate-600" />
+            <text x={30} className="fill-slate-500 dark:fill-slate-400">{t('generator_page.sld.off')}</text>
+          </g>
+        </g>
       </svg>
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * ฉาก 3 มิติของเครื่องปั่นไฟ (ตู้ครอบเก็บเสียงสีขาวครีม) + ตู้ ATS + เส้นจ่ายไฟไปโหลด — three.js
+ * ฉาก 3 มิติของเครื่องปั่นไฟ (ตู้ครอบเก็บเสียงสีขาว) + ตู้ ATS + หม้อแปลงบนนั่งร้านเสาคู่ (แบบเดียวกับโมเดลโรงงาน) + เส้นจ่ายไฟไปโหลด — three.js
  * import แบบ lazy จาก components/generator/GeneratorSet3D.tsx (ไม่ถ่วงการโหลดหน้า)
  */
 import * as THREE from 'three';
@@ -14,14 +14,19 @@ export interface GenSceneState {
   offline: boolean;
 }
 
-const CREAM = 0xf3ecd9;
-const CREAM_DARK = 0xe2d8bf;
+const CREAM = 0xfbf9f3;
+const CREAM_DARK = 0xefebe0;
 const STEEL = 0x5b6470;
 const DARK = 0x2b2f36;
 const GREEN = 0x10b981;
 const AMBER = 0xf59e0b;
 const RED = 0xef4444;
 const GREY = 0x9ca3af;
+const CAM_POS: [number, number, number] = [11, 7.5, 13];
+const CAM_TARGET: [number, number, number] = [1, 2.2, -3];
+/** ตำแหน่ง/ขนาดหม้อแปลง (ย่อจากขนาดจริงในโมเดลโรงงาน) */
+const TRF_POS: [number, number] = [8.5, -7.5];
+const TRF_SCALE = 0.68;
 
 export class GeneratorScene3D {
   private renderer: THREE.WebGLRenderer;
@@ -56,9 +61,9 @@ export class GeneratorScene3D {
     this.scene.fog = new THREE.Fog(0xdfe6ee, 40, 90);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
-    this.camera.position.set(9, 6.5, 11);
+    this.camera.position.set(...CAM_POS);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 1.5, -2.5);
+    this.controls.target.set(...CAM_TARGET);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI * 0.48;
     this.controls.minDistance = 8;
@@ -176,9 +181,8 @@ export class GeneratorScene3D {
     al.position.set(0.7, 2.2, 0.55);
     ats.add(al);
 
-    // ---- เสาไฟหลัก (การไฟฟ้า) และอาคารโหลด
-    this.box(0.3, 5, 0.3, this.mat(0x8b8f96), 9, 2.5, -7);
-    this.box(2.2, 0.15, 0.15, this.mat(0x8b8f96), 9, 4.8, -7);
+    // ---- หม้อแปลงไฟหลัก (การไฟฟ้า) บนนั่งร้านเสาคู่ และอาคารโหลด
+    const trfOut = this.buildTransformer();
     this.box(4, 3.2, 4, this.mat(0xc9d2dc, { roughness: 0.8 }), -9, 1.6, -7);
     this.box(4.2, 0.2, 4.2, this.mat(0x9aa6b2), -9, 3.3, -7);
 
@@ -199,9 +203,169 @@ export class GeneratorScene3D {
         this.flowDots.push({ mesh: dot, path, t: k / 6, side });
       }
     };
-    cable([[9, 4.7, -7], [9, 0.15, -7], [1.2, 0.15, -7]], this.mainsCable, 'mains');
+    cable([[trfOut.x, 0.15, trfOut.z], [trfOut.x, 0.15, -7], [1.2, 0.15, -7]], this.mainsCable, 'mains');
     cable([[0, 0.2, -1.6], [0, 0.15, -6.5]], this.genCable, 'gen');
     cable([[-1.2, 0.15, -7], [-7, 0.15, -7]], this.loadCable, 'load');
+  }
+
+  /** canvas texture เล็กๆ สำหรับครีบระบายความร้อน / ป้ายชื่อ */
+  private canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    draw(c.getContext('2d')!, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  /**
+   * หม้อแปลงบนนั่งร้านเสาคู่ — แบบเดียวกับหม้อแปลงในโมเดล 3D โรงงาน (lib/factoryScene3d.ts):
+   * เสาคอนกรีตสี่เหลี่ยม 2 ต้น คาดแถบขาว, คานรับหม้อแปลง, คอนสาย/ลูกถ้วย, คัทเอาท์, กับดักฟ้าผ่า, ท่อร้อยสายแรงต่ำลงดิน
+   * พิกัดภายในกลุ่ม: x = ตามแนวสายแรงสูง, z+ = ด้านหน้า · คืนตำแหน่งโลกของโคนท่อร้อยสายแรงต่ำ (ต้นสายไป ATS)
+   */
+  private buildTransformer(): THREE.Vector3 {
+    const g = new THREE.Group();
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const add = (ge: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
+      const o = new THREE.Mesh(ge, m);
+      o.position.set(x, y, z);
+      o.rotation.set(rx, ry, rz);
+      o.castShadow = true;
+      o.receiveShadow = true;
+      g.add(o);
+      return o;
+    };
+    const cab = (pts: [number, number, number][], r: number, m: THREE.Material) => {
+      const o = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), 24, r, 6), m);
+      o.castShadow = true;
+      g.add(o);
+    };
+    const Bx = (a: number, b: number, c: number) => new THREE.BoxGeometry(a, b, c);
+    const Cy = (r1: number, r2: number, h: number, n = 12) => new THREE.CylinderGeometry(r1, r2, h, n);
+    const cn = this.mat(0xcfcfc8, { roughness: 0.9 });
+    const armM = this.mat(0x4a4f57);
+    const blk = this.mat(0x15171a, { roughness: 0.7 });
+    const whP = this.mat(0xe9e5dc, { roughness: 0.3 });
+    const brn = this.mat(0x3a1f18, { roughness: 0.35 });
+    const gry = this.mat(0xb0b4b8, { metalness: 0.4, roughness: 0.5 });
+    const tkM = this.mat(0xc4c8cc, { metalness: 0.45, roughness: 0.45 });
+    const bandM = this.mat(0xf2f2ee, { roughness: 0.4 });
+    const stl = this.mat(0x8f969f, { metalness: 0.6, roughness: 0.4 });
+    const cndM = this.mat(0xb7bcc2, { metalness: 0.7, roughness: 0.35 });
+    const fin = (n: number) => {
+      const t = this.canvasTex(16, 16, (c, w, h) => {
+        c.fillStyle = '#d3d6da';
+        c.fillRect(0, 0, w, h);
+        c.fillStyle = '#8e9399';
+        c.fillRect(0, 0, 5, h);
+      });
+      t.repeat.set(n, 1);
+      return new THREE.MeshStandardMaterial({ map: t, metalness: 0.4, roughness: 0.5 });
+    };
+    const finZ = fin(16);
+    const finX = fin(9);
+    const plM = new THREE.MeshStandardMaterial({
+      map: this.canvasTex(128, 64, (c, w, h) => {
+        c.fillStyle = '#fff';
+        c.fillRect(0, 0, w, h);
+        c.fillStyle = '#222';
+        c.font = 'bold 30px sans-serif';
+        c.textAlign = 'center';
+        c.fillText('PEA-TR', w / 2, 40);
+      }),
+    });
+
+    const PX = 1.75, H = 13, bY = 4.2, tY = bY + 0.225, cY = 9.4, aY = 8.1, cz = 0.3;
+    // เสาคอนกรีตสี่เหลี่ยมเรียว 2 ต้น + แถบขาวสะท้อนแสง + ฐาน + คอนสาย 2 ชั้น + ลูกถ้วย
+    for (const sgn of [-1, 1]) {
+      const px = sgn * PX;
+      add(Cy(0.14, 0.21, H, 4), cn, px, H / 2, 0, 0, Math.PI / 4);
+      add(Cy(0.205, 0.205, 0.8, 4), bandM, px, 3, 0, 0, Math.PI / 4);
+      add(Bx(0.7, 0.3, 0.7), cn, px, 0.15, 0);
+      for (const yy of [H - 0.6, H - 1.3]) add(Bx(0.12, 0.12, 3.4), armM, px, yy, 0);
+      for (const iz of [-1.4, 0, 1.4]) {
+        add(Cy(0.05, 0.07, 0.25, 10), brn, px, H - 0.6 + 0.19, iz);
+        add(Cy(0.09, 0.09, 0.03, 10), brn, px, H - 0.6 + 0.12, iz);
+        add(Cy(0.055, 0.055, 0.35, 10), brn, px, H - 1.3, iz, 0, 0, Math.PI / 2);
+      }
+      for (const t of [-1, 1]) add(Bx(0.05, 0.95, 0.05), armM, px, H - 1.0, t * 0.42, t * 0.85, 0, 0);
+    }
+    // คานคอนกรีตคู่รับหม้อแปลง + คานรองขวาง
+    for (const t of [-1, 1]) add(Bx(5.2, 0.45, 0.22), cn, 0, bY, t * 0.36);
+    for (const sx of [-0.45, 0.45]) add(Bx(0.22, 0.12, 0.95), cn, sx, bY + 0.17, 0);
+    // ตัวหม้อแปลง: ถัง + ครีบรอบด้าน + ฝา + ป้ายชื่อ + conservator + breather + บุชชิ่ง
+    add(Bx(1.2, 0.1, 0.8), tkM, 0, tY + 0.05, 0);
+    add(Bx(1.1, 1.0, 0.75), tkM, 0, tY + 0.6, 0);
+    for (const t of [-1, 1]) {
+      add(Bx(1.05, 0.85, 0.28), [tkM, tkM, tkM, tkM, finZ, finZ], 0, tY + 0.57, t * 0.515);
+      add(Bx(0.26, 0.85, 0.6), [finX, finX, tkM, tkM, tkM, tkM], t * 0.68, tY + 0.57, 0);
+    }
+    add(Bx(1.25, 0.08, 0.9), tkM, 0, tY + 1.14, 0);
+    add(Bx(0.02, 0.2, 0.34), plM, 0.82, tY + 0.6, 0);
+    for (const sx of [-0.3, 0.3]) add(Bx(0.06, 0.22, 0.06), tkM, sx, tY + 1.28, -0.25);
+    add(Cy(0.22, 0.22, 0.95, 18), tkM, -0.05, tY + 1.55, -0.25, 0, 0, Math.PI / 2);
+    add(Cy(0.23, 0.23, 0.04, 18), bandM, 0.44, tY + 1.55, -0.25, 0, 0, Math.PI / 2);
+    add(Cy(0.05, 0.05, 0.25, 10), this.mat(0x3d8fd0, { roughness: 0.4 }), -0.62, tY + 1.25, -0.25);
+    const hvX = [-0.35, 0, 0.35];
+    const lvX = [-0.42, -0.14, 0.14, 0.42];
+    for (const hx of hvX) {
+      add(Cy(0.08, 0.08, 0.1, 10), tkM, hx, tY + 1.23, 0.15);
+      add(Cy(0.045, 0.07, 0.48, 10), brn, hx, tY + 1.52, 0.15);
+      for (let k = 0; k < 3; k++) add(Cy(0.085, 0.085, 0.025, 10), brn, hx, tY + 1.38 + k * 0.12, 0.15);
+    }
+    for (const lx of lvX) {
+      add(Cy(0.04, 0.05, 0.22, 8), blk, lx, tY + 1.29, 0.38);
+      add(Cy(0.05, 0.05, 0.05, 8), whP, lx, tY + 1.42, 0.38);
+    }
+    // คอนเหล็กระหว่างเสา 2 ระดับ: คัทเอาท์ฟิวส์ (บน) และกับดักฟ้าผ่า (ล่าง)
+    for (const yy of [cY, aY]) for (const t of [-1, 1]) add(Bx(2 * PX + 0.3, 0.1, 0.08), armM, 0, yy, t * cz);
+    for (const t of [-1, 1]) add(Bx(0.05, cY - aY, 0.05), armM, 0, (cY + aY) / 2, t * cz);
+    [-1, 0, 1].forEach((lx, i) => {
+      add(Bx(0.08, 0.12, 0.16), gry, lx, cY + 0.08, cz + 0.08);
+      add(Cy(0.05, 0.05, 0.42, 10), brn, lx, cY + 0.3, cz + 0.12, 0.35);
+      add(Cy(0.032, 0.032, 0.5, 8), gry, lx, cY + 0.3, cz + 0.3, 0.35);
+      add(Bx(0.1, 0.06, 0.12), gry, lx, cY + 0.56, cz + 0.36);
+      add(Bx(0.1, 0.06, 0.12), gry, lx, cY + 0.05, cz + 0.22);
+      add(Bx(0.1, 0.06, 0.14), gry, lx, aY + 0.08, cz + 0.06);
+      add(Cy(0.055, 0.06, 0.4, 10), brn, lx, aY + 0.32, cz + 0.06);
+      for (let k = 0; k < 4; k++) add(Cy(0.085, 0.085, 0.02, 10), brn, lx, aY + 0.17 + k * 0.1, cz + 0.06);
+      add(Cy(0.03, 0.03, 0.06, 8), gry, lx, aY + 0.55, cz + 0.06);
+      const hx = hvX[i];
+      cab([[lx, cY + 0.03, cz + 0.24], [lx * 1.08, (cY + aY) / 2 + 0.25, cz + 0.45], [lx, aY + 0.58, cz + 0.06]], 0.02, blk);
+      cab([[lx, aY + 0.58, cz + 0.06], [lx * 0.9 + 0.1, aY - 0.6, cz + 0.5], [hx * 1.3, tY + 2.3, 0.45], [hx, tY + 1.77, 0.15]], 0.02, blk);
+    });
+    // ท่อร้อยสายแรงต่ำ 3 ท่อลงดินข้างเสาขวา + เข็มขัดรัด + โครงเหล็ก
+    const cX = [PX + 0.32, PX + 0.45, PX + 0.58], cZ = 0.12, cTop = tY + 0.2;
+    for (const xx of cX) {
+      add(Cy(0.05, 0.05, cTop, 10), cndM, xx, cTop / 2, cZ);
+      add(Cy(0.05, 0.05, 0.35, 10), cndM, xx - 0.1, cTop + 0.12, cZ + 0.05, 0, 0, 0.9);
+    }
+    for (const yy of [1, 2.2, 3.4]) add(Bx(0.5, 0.04, 0.14), stl, PX + 0.4, yy, cZ);
+    add(Bx(0.06, 1.2, 0.06), stl, PX + 0.75, 0.6, cZ);
+    add(Bx(0.6, 0.06, 0.06), stl, PX + 0.45, 1.15, cZ);
+    lvX.forEach((lx, i) => cab([[lx, tY + 1.45, 0.38], [(lx + PX) / 2, tY + 1.6, 0.62], [cX[i % 3] - 0.2, cTop + 0.35, cZ + 0.1]], 0.03, blk));
+    // แท่นเหล็กข้างเสาซ้าย
+    add(Bx(1.3, 0.06, 0.8), stl, -PX - 0.75, tY + 1.0, 0);
+    for (const t of [-1, 1]) add(Bx(0.05, 1.15, 0.05), stl, -PX - 0.55, tY + 0.55, t * 0.35, 0, 0, -0.75);
+    // สายแรงสูงจากคอนบนยอดเสา ยื่นออกไปทั้งสองฝั่ง (ห้อยตกท้องช้างเล็กน้อย)
+    const wire = new THREE.LineBasicMaterial({ color: 0x222222 });
+    for (const iz of [-1.4, 0, 1.4]) {
+      const pts: THREE.Vector3[] = [];
+      for (let j = 0; j <= 30; j++) {
+        const t = j / 30;
+        pts.push(V(-30 + 60 * t, H - 0.45 - 2.2 * 4 * ((t * 2) % 1) * (1 - ((t * 2) % 1)), iz));
+      }
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wire));
+    }
+
+    g.scale.setScalar(TRF_SCALE);
+    g.position.set(TRF_POS[0], 0, TRF_POS[1]);
+    g.rotation.y = -0.35;
+    this.scene.add(g);
+    g.updateMatrixWorld(true);
+    return g.localToWorld(V(cX[1], 0, cZ));
   }
 
   update(st: GenSceneState) {
@@ -228,8 +392,8 @@ export class GeneratorScene3D {
   }
 
   resetView() {
-    this.camera.position.set(9, 6.5, 11);
-    this.controls.target.set(0, 1.5, -2.5);
+    this.camera.position.set(...CAM_POS);
+    this.controls.target.set(...CAM_TARGET);
   }
 
   private resize() {

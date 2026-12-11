@@ -4025,6 +4025,13 @@
     }
   },
   "generator_page": {
+    "sld": {
+      "utility": "Utility (Transformer LN1)",
+      "normal": "Normal",
+      "no_power": "No power",
+      "bus": "Load busbar",
+      "off": "De-energised / unknown"
+    },
     "report": {
       "title": "Generator & ATS Report",
       "subtitle": "Run hours, energy produced, fuel, engine readings, mains and alarms for the selected period"
