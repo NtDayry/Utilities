@@ -30,6 +30,7 @@ import { Panel, toneBadgeCls, type Tone } from '@/components/common/widgets/Stat
 import { Modal } from '@/components/ui/modal';
 import PointEditorModal from '@/components/points/PointEditorModal';
 import GeneratorSet3D from '@/components/generator/GeneratorSet3D';
+import useSwalAlert from '@/hooks/useSwalAlert';
 
 // ตารางรายงานท้ายหน้า (ApexCharts + ตัวเลือกวันที่) โหลดแยกหลังส่วนบนของหน้าแสดงแล้ว
 const GeneratorReport = lazy(() => import('@/components/generator/GeneratorReport'));
@@ -677,16 +678,23 @@ function ControlPanel({ gen, r, canControl, canSettings, mainsOk }: { gen: Point
   const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
   const enabled = !!gen.control?.enabled;
   const canToggle = canControl && canSettings;
+  const swal = useSwalAlert();
 
   const toggle = async () => {
-    if (!window.confirm(enabled ? t('generator_page.ctl.confirm_disable') : t('generator_page.ctl.confirm_enable'))) return;
+    const ok = await swal.confirm({
+      title: t('generator_page.ctl.title'),
+      message: enabled ? t('generator_page.ctl.confirm_disable') : t('generator_page.ctl.confirm_enable'),
+      icon: enabled ? 'question' : 'warning',
+    });
+    if (!ok.isConfirmed) return;
     setToggling(true);
     try {
       await setGenControlEnabled(gen.id, !enabled);
       await reload('electrical', true);
-      setMsg({ tone: 'ok', text: !enabled ? t('generator_page.ctl.enabled_msg') : t('generator_page.ctl.disabled_msg') });
+      // เปิด = ไอคอนเขียว ; ปิด = ไอคอนสีแดง
+      swal.success({ title: t('generator_page.ctl.title'), message: !enabled ? t('generator_page.ctl.enabled_msg') : t('generator_page.ctl.disabled_msg'), iconColor: !enabled ? '#10b981' : '#ef4444' });
     } catch {
-      setMsg({ tone: 'error', text: t('generator_page.ctl.toggle_failed') });
+      swal.error({ title: t('generator_page.ctl.title'), message: t('generator_page.ctl.toggle_failed') });
     } finally {
       setToggling(false);
     }
@@ -702,13 +710,13 @@ function ControlPanel({ gen, r, canControl, canSettings, mainsOk }: { gen: Point
             type="button"
             disabled={toggling}
             onClick={toggle}
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold transition ${enabled ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-gray-100 text-gray-600 ring-1 ring-gray-300 dark:bg-gray-800 dark:text-gray-300'}`}
+            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold transition ${enabled ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-error-50 text-error-700 ring-1 ring-error-300 dark:bg-error-500/10 dark:text-error-400 dark:ring-error-800'}`}
           >
-            <span className={`h-2 w-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-gray-400'}`} />
+            <span className={`h-2 w-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-error-500'}`} />
             {enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}
           </button>
         ) : (
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ${enabled ? toneBadgeCls.ok : toneBadgeCls.idle}`}>{enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}</span>
+          <span className={`rounded-full px-3 py-1 text-xs font-bold ${enabled ? toneBadgeCls.ok : 'bg-error-50 text-error-700 ring-1 ring-error-300 dark:bg-error-500/10 dark:text-error-400 dark:ring-error-800'}`}>{enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}</span>
         )
       }
     >
