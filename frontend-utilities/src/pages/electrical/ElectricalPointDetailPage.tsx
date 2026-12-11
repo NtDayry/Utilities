@@ -183,6 +183,13 @@ function PointView({ p }: { p: PointConfig }) {
         return y === null || y === undefined ? [] : [{ key: f.key, x: Date.parse(load.cats[lastIdx]), y, color, dp: f.dp, unit: f.unit }];
       })
     : [];
+  // สรุปทั้งกลุ่ม (หัวกราฟ + เส้น AVG): ค่าสด = เฉลี่ยค่าล่าสุดของทุกเส้น, เฉลี่ย = เฉลี่ยของค่าเฉลี่ยแต่ละเส้น, สูงสุด = สูงสุดของทุกเส้น
+  const mean = (xs: (number | null | undefined)[]) => {
+    const v = xs.filter((x): x is number => typeof x === 'number');
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const groupAvg = mean(gKeys.map((k) => load.avg[k]));
+  const groupNow = mean(lastPoints.map((x) => x.y));
   // เส้นเตือน 80% ของพิกัดหม้อแปลง (kW แปลงด้วย PF มาตรฐาน) — เฉพาะกลุ่มกำลังไฟฟ้า
   const limit80 = kva && gKeys.includes('kw') ? kva * TR_PF * 0.8 : null;
 
@@ -354,7 +361,7 @@ function PointView({ p }: { p: PointConfig }) {
               categories={load.cats}
               series={gFields.map(({ f }) => ({ name: `${fieldLabel(f.key)}${f.unit && !fieldLabel(f.key).includes(f.unit) ? ` (${f.unit})` : ''}`, data: load.vals[f.key] as number[] }))}
               height={280}
-              avg={multi || load.avg[gKeys[0]] == null ? undefined : load.avg[gKeys[0]]!.toFixed(mDp)}
+              avg={groupAvg === null ? undefined : groupAvg.toFixed(mDp)}
               warningMax={limit80 === null ? undefined : Number(limit80.toFixed(0))}
               fitToData={!gKeys.some((k) => k.startsWith('kw') || k.startsWith('kva') || k.startsWith('a_'))}
               // ต้องมีป้ายบนเส้นเสมอ: annotation ที่ไม่มี label ทำให้ ApexCharts โยน TypeError (reading 'text') ทุกครั้งที่กราฟอัปเดต (ทุก ~1 วินาที)
@@ -404,22 +411,9 @@ function PointView({ p }: { p: PointConfig }) {
                     )}
                   </h3>
                   <div className="flex flex-wrap gap-3 text-xs font-semibold sm:text-sm">
-                    {multi ? (
-                      gFields.map(({ f, color }) => (
-                        <span key={f.key} className="inline-flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
-                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-                          {fieldLabel(f.key)}: <span style={{ color }}>{fmtNum(lastPoints.find((x) => x.key === f.key)?.y ?? null, f.dp)}</span>
-                          <span className="font-normal text-gray-400">
-                            ({t('page.reports.charts.avg')} {fmtNum(load.avg[f.key], f.dp)} · {t('page.reports.charts.max')} {fmtNum(load.peak[f.key], f.dp)}) {f.unit}
-                          </span>
-                        </span>
-                      ))
-                    ) : (
-                      <>
-                        <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.maxAll, mDp)} {mUnit}</span>
-                        <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(load.avg[gKeys[0]] ?? null, mDp)} {mUnit}</span>
-                      </>
-                    )}
+                    {multi && <span className="text-gray-600 dark:text-gray-300">{t('electrical.load_group_now')}: {fmtNum(groupNow, mDp)} {mUnit}</span>}
+                    <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.maxAll, mDp)} {mUnit}</span>
+                    <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(groupAvg, mDp)} {mUnit}</span>
                     {limit80 !== null && <span className="text-warning-500">{t('electrical.limit_80')}: {fmtNum(limit80, 0)} {mUnit}</span>}
                   </div>
                 </div>
