@@ -29,6 +29,8 @@ interface AreaChartProps {
   // Display
   // =========================
   showLimitLabel?: boolean;
+  /** แกน Y เริ่มใกล้ค่าต่ำสุดของข้อมูลแทน 0 (เช่น แรงดัน ~220 V, ความถี่ ~50 Hz ที่ถ้าเริ่ม 0 จะเห็นเป็นเส้นแบน) */
+  fitToData?: boolean;
 }
 
 export default function AreaChart({
@@ -46,6 +48,7 @@ export default function AreaChart({
   warningMax,
 
   showLimitLabel = true,
+  fitToData = false,
 }: AreaChartProps) {
   // ============================================================
   // Normalize Number
@@ -80,10 +83,14 @@ export default function AreaChart({
     return niceStep * magnitude;
   };
 
-  const yAxisMin =
+  const yAxisMinBase =
     dataMinValue !== undefined && (warningMinValue !== undefined ? dataMinValue < warningMinValue : dataMinValue < 0)
       ? dataMinValue
       : 0;
+  const yAxisMin =
+    fitToData && dataMinValue !== undefined && dataMaxValue !== undefined && dataMinValue > 0
+      ? Math.max(0, dataMinValue - getScalePadding(dataMinValue, dataMaxValue))
+      : yAxisMinBase;
 
   const yAxisMaxBase =
     dataMaxValue !== undefined && warningMaxValue !== undefined

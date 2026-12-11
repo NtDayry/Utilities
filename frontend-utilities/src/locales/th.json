@@ -1893,7 +1893,17 @@
     "load_profile_live": "สด",
     "limit_80": "เส้นเตือน 80% พิกัด",
     "daily_energy": "พลังงานไฟฟ้ารายวัน (14 วันล่าสุด)",
-    "load_metric": "ค่าที่แสดง",
+    "load_metric": "กลุ่มข้อมูล",
+    "load_group": {
+      "power": "กำลังไฟฟ้า (kW / kVA / kVAR)",
+      "power_phase": "กำลังไฟฟ้าแยกเฟส (L1 / L2 / L3)",
+      "voltage_ln": "แรงดัน L-N (L1 / L2 / L3)",
+      "voltage_ll": "แรงดัน L-L",
+      "current": "กระแส (L1 / L2 / L3)",
+      "current_avg": "กระแสเฉลี่ย",
+      "pf": "ตัวประกอบกำลัง (PF)",
+      "hz": "ความถี่"
+    },
     "period_day": "วัน",
     "period_week": "สัปดาห์",
     "period_month": "เดือน",

@@ -5,10 +5,10 @@ import { persist } from 'zustand/middleware';
 export type EnergyPeriod = 'day' | 'week' | 'month' | 'year';
 
 interface ElectricalChartPrefs {
-  /** ค่าที่แสดงในกราฟโปรไฟล์โหลด 24 ชม. (key ของ field เช่น kw, kva, v_ll) — จุดที่ไม่มีค่านี้จะใช้ kw แทน */
-  loadMetric: string;
+  /** กลุ่มข้อมูลในกราฟโปรไฟล์โหลด 24 ชม. (เช่น power, voltage_ln, current) — จุดที่ไม่มีกลุ่มนี้จะใช้กลุ่มแรก */
+  loadGroup: string;
   energyPeriod: EnergyPeriod;
-  setLoadMetric: (m: string) => void;
+  setLoadGroup: (g: string) => void;
   setEnergyPeriod: (p: EnergyPeriod) => void;
 }
 
@@ -16,9 +16,9 @@ interface ElectricalChartPrefs {
 export const useElectricalChartPrefs = create<ElectricalChartPrefs>()(
   persist(
     (set) => ({
-      loadMetric: 'kw',
+      loadGroup: 'power',
       energyPeriod: 'day',
-      setLoadMetric: (loadMetric) => set({ loadMetric }),
+      setLoadGroup: (loadGroup) => set({ loadGroup }),
       setEnergyPeriod: (energyPeriod) => set({ energyPeriod }),
     }),
     { name: 'electrical-chart-prefs' },

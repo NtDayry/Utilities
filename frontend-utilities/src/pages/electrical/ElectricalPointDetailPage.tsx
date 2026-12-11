@@ -34,6 +34,19 @@ const LOAD_REFRESH_MS = 60_000; // ดึงประวัติใหม่ท
 const LIVE_FRESH_MS = 30_000; // ค่าล่าสุดเก่ากว่านี้ = ไม่แสดงป้าย LIVE
 /** field ที่ไม่ใช่ค่าต่อเนื่อง — ไม่ให้เลือกในกราฟโปรไฟล์ (นอกจาก kind counter / onoff) */
 const LOAD_SKIP = new Set(['fuel_l', 'run_hours']);
+const PHASE_COLORS = ['#b45309', '#334155', '#94a3b8']; // L1 น้ำตาล · L2 ดำ · L3 เทา (ตามสีป้ายเฟสในตาราง)
+/** กลุ่มข้อมูลของกราฟโปรไฟล์โหลด — 1 กลุ่ม = 1 กราฟหลายเส้น ; field ที่ไม่อยู่ในกลุ่มใดได้กลุ่มของตัวเอง */
+const LOAD_GROUPS: { id: string; keys: string[]; colors: string[] }[] = [
+  { id: 'power', keys: ['kw', 'kva', 'kvar'], colors: ['#f59e0b', '#3b82f6', '#8b5cf6'] },
+  { id: 'power_phase', keys: ['kw_l1', 'kw_l2', 'kw_l3'], colors: PHASE_COLORS },
+  { id: 'voltage_ln', keys: ['v_l1', 'v_l2', 'v_l3'], colors: PHASE_COLORS },
+  { id: 'voltage_ll', keys: ['v_ll'], colors: ['#0ea5e9'] },
+  { id: 'current', keys: ['a_l1', 'a_l2', 'a_l3'], colors: PHASE_COLORS },
+  { id: 'current_avg', keys: ['a_avg'], colors: ['#10b981'] },
+  { id: 'pf', keys: ['pf'], colors: ['#ec4899'] },
+  { id: 'hz', keys: ['hz'], colors: ['#14b8a6'] },
+];
+const OTHER_COLORS = ['#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ef4444'];
 const ENERGY_PERIODS: EnergyPeriod[] = ['day', 'week', 'month', 'year'];
 /** กราฟพลังงาน: aggregate ที่ดึง + ช่วงย้อนหลัง (สัปดาห์ = ดึงรายวันแล้วรวมเป็นสัปดาห์ จันทร์–อาทิตย์) */
 const ENERGY_RANGE: Record<EnergyPeriod, { agg: '1d' | '1mo' | '1y'; spanMs: number }> = {
@@ -69,85 +82,119 @@ function PointView({ p }: { p: PointConfig }) {
   const kva = p.ratingKva > 0 ? p.ratingKva : null;
 
   // ค่าที่เลือกในกราฟ (จำไว้ด้วย zustand persist)
-  const { loadMetric: prefMetric, energyPeriod, setLoadMetric, setEnergyPeriod } = useElectricalChartPrefs();
-  const metricOptions = useMemo(
-    () => p.fields.filter((f) => f.enabled && f.kind === 'value' && !LOAD_SKIP.has(f.key)),
-    [p.fields],
-  );
-  const mf = metricOptions.find((f) => f.key === prefMetric) ?? metricOptions.find((f) => f.key === 'kw') ?? metricOptions[0];
-  const metric = mf?.key ?? 'kw';
-  const mUnit = mf?.unit ?? '';
-  const mDp = mf?.dp ?? 1;
-  const metricLabel = (key: string) => t(`points.el_field.${key}`, { defaultValue: key });
+  const { loadGroup: prefMetric, energyPeriod, setLoadGroup, setEnergyPeriod } = useElectricalChartPrefs();
+  // กลุ่มที่จุดวัดนี้มี (เฉพาะ field ที่เปิดใช้) — เลือกได้ทีละกลุ่ม, จำไว้ด้วย zustand
+  const loadGroups = useMemo(() => {
+    const on = p.fields.filter((f) => f.enabled && f.kind === 'value' && !LOAD_SKIP.has(f.key));
+    const byKey = new Map(on.map((f) => [f.key, f]));
+    const used = new Set<string>();
+    const groups = LOAD_GROUPS.map((g) => {
+      const fields = g.keys.filter((k) => byKey.has(k)).map((k, i) => ({ f: byKey.get(k)!, color: g.colors[g.keys.indexOf(k)] ?? OTHER_COLORS[i % OTHER_COLORS.length] }));
+      fields.forEach((x) => used.add(x.f.key));
+      return { id: g.id, fields };
+    }).filter((g) => g.fields.length > 0);
+    for (const f of on) if (!used.has(f.key)) groups.push({ id: f.key, fields: [{ f, color: OTHER_COLORS[0] }] });
+    return groups;
+  }, [p.fields]);
+  const grp = loadGroups.find((g) => g.id === prefMetric) ?? loadGroups[0];
+  const gid = grp?.id ?? 'power';
+  const gFields = useMemo(() => grp?.fields ?? [], [grp]);
+  const gKeys = useMemo(() => gFields.map((x) => x.f.key), [gFields]);
+  const mUnit = gFields[0]?.f.unit ?? '';
+  const mDp = gFields[0]?.f.dp ?? 1;
+  const fieldLabel = (key: string) => t(`points.el_field.${key}`, { defaultValue: key });
+  const groupLabel = (id: string) => (LOAD_GROUPS.some((g) => g.id === id) ? t(`electrical.load_group.${id}`) : fieldLabel(id));
+  const multi = gFields.length > 1;
 
   // กราฟโหลด 24 ชม. แบบ realtime: ช่วงเลื่อน [now − 24 ชม., now]
   // - ประวัติ: ค่าเฉลี่ยทุก 5 นาที ดึงใหม่ทุก 1 นาที (bucket สุดท้าย = ช่วง 5 นาทีที่ยังไม่ครบ)
   // - ส่วนท้าย: ค่าสดจาก WebSocket (~1 วินาที) ต่อหลังเวลาเริ่มของ bucket สุดท้าย จนกว่าการดึงรอบถัดไปจะครอบคลุม
-  const loadSeries = useMemo(() => [{ id: p.id, metric }], [p.id, metric]);
+  const loadSeries = useMemo(() => gKeys.map((metric) => ({ id: p.id, metric })), [p.id, gKeys]);
   const { data: histRaw } = useHistory('electrical', loadSeries, '5m', DAY_MS, LOAD_REFRESH_MS);
-  // ตอนเปลี่ยนค่าที่เลือก ข้อมูลเก่ายังค้างจนกว่าจะดึงใหม่เสร็จ — ใช้เฉพาะข้อมูลของ metric ปัจจุบัน
-  const hist = histRaw?.series[0]?.metric === metric ? histRaw : null;
-  const [live, setLive] = useState<{ t: number; v: number; m: string }[]>([]);
+  // ตอนเปลี่ยนกลุ่ม ข้อมูลเก่ายังค้างจนกว่าจะดึงใหม่เสร็จ — ใช้เฉพาะข้อมูลที่ตรงกับกลุ่มปัจจุบัน
+  const hist = histRaw && histRaw.series.map((x) => x.metric).join() === gKeys.join() ? histRaw : null;
+  const [live, setLive] = useState<{ t: number; g: string; v: Record<string, number | null> }[]>([]);
   const liveAt = latest[p.id]?.stale ? null : r.at;
-  const liveVal = latest[p.id]?.metrics?.[metric];
-  const liveV = typeof liveVal === 'number' && Number.isFinite(liveVal) ? liveVal : null;
+  const liveMetrics = latest[p.id]?.metrics;
   useEffect(() => {
-    if (!liveAt || liveV === null) return;
+    if (!liveAt || !liveMetrics) return;
+    const v: Record<string, number | null> = {};
+    let any = false;
+    for (const k of gKeys) {
+      const x = liveMetrics[k];
+      v[k] = typeof x === 'number' && Number.isFinite(x) ? x : null;
+      if (v[k] !== null) any = true;
+    }
+    if (!any) return;
     const t = liveAt;
     setLive((prev) => {
-      const cur = prev.length && prev[0].m !== metric ? [] : prev;
-      return cur.length && cur[cur.length - 1].t >= t ? cur : [...cur, { t, v: liveV, m: metric }].filter((x) => x.t > Date.now() - DAY_MS);
+      const cur = prev.length && prev[0].g !== gid ? [] : prev;
+      return cur.length && cur[cur.length - 1].t >= t ? cur : [...cur, { t, g: gid, v }].filter((x) => x.t > Date.now() - DAY_MS);
     });
-  }, [liveAt, liveV, metric]);
+  }, [liveAt, liveMetrics, gid, gKeys]);
   const histTail = hist?.buckets.length ? Date.parse(hist.buckets[hist.buckets.length - 1]) : null;
   // ตัดค่าสดที่ประวัติครอบคลุมแล้วออก (ไม่ให้ buffer โตเรื่อย ๆ)
   useEffect(() => {
     if (histTail !== null) setLive((prev) => (prev.length && prev[0].t <= histTail ? prev.filter((x) => x.t > histTail) : prev));
   }, [histTail]);
   const load = useMemo(() => {
-    const s = hist?.series[0];
     const cutoff = Date.now() - DAY_MS;
     const cats: string[] = [];
-    const vals: (number | null)[] = [];
-    let peak: number | null = null;
-    const avgVals: number[] = [];
+    const vals: Record<string, (number | null)[]> = Object.fromEntries(gKeys.map((k) => [k, []]));
+    const peak: Record<string, number | null> = Object.fromEntries(gKeys.map((k) => [k, null]));
+    const sums: Record<string, { s: number; n: number }> = Object.fromEntries(gKeys.map((k) => [k, { s: 0, n: 0 }]));
+    const dpOf = (k: string) => gFields.find((x) => x.f.key === k)?.f.dp ?? 1;
+    const bump = (k: string, v: number | null) => {
+      if (v !== null && (peak[k] === null || v > peak[k]!)) peak[k] = v;
+    };
     (hist?.buckets ?? []).forEach((b, i) => {
-      const a = s?.avg[i] ?? null;
-      const mx = s?.max?.[i] ?? a;
       if (Date.parse(b) + LOAD_BUCKET_MS <= cutoff) return;
       cats.push(b);
-      vals.push(a === null ? null : Number(a.toFixed(mDp)));
-      if (a !== null) avgVals.push(a);
-      if (mx !== null && (peak === null || mx > peak)) peak = mx;
+      hist!.series.forEach((s) => {
+        const a = s.avg[i] ?? null;
+        vals[s.metric]?.push(a === null ? null : Number(a.toFixed(dpOf(s.metric))));
+        if (a !== null) {
+          sums[s.metric].s += a;
+          sums[s.metric].n++;
+        }
+        bump(s.metric, s.max?.[i] ?? a);
+      });
     });
     for (const x of live) {
-      if (x.m !== metric || (histTail !== null && x.t <= histTail)) continue;
+      if (x.g !== gid || (histTail !== null && x.t <= histTail)) continue;
       cats.push(new Date(x.t).toISOString());
-      vals.push(Number(x.v.toFixed(mDp)));
-      if (peak === null || x.v > peak) peak = x.v;
+      for (const k of gKeys) {
+        const v = x.v[k];
+        vals[k].push(v === null ? null : Number(v.toFixed(dpOf(k))));
+        bump(k, v);
+      }
     }
-    return {
-      cats,
-      vals,
-      peak: peak as number | null,
-      avg: avgVals.length ? avgVals.reduce((a, b) => a + b, 0) / avgVals.length : null,
-    };
-  }, [hist, live, histTail, metric, mDp]);
+    const avg = Object.fromEntries(gKeys.map((k) => [k, sums[k].n ? sums[k].s / sums[k].n : null])) as Record<string, number | null>;
+    const peaks = gKeys.map((k) => peak[k]).filter((v): v is number => v !== null);
+    return { cats, vals, peak, avg, maxAll: peaks.length ? Math.max(...peaks) : null };
+  }, [hist, live, histTail, gid, gKeys, gFields]);
   const isLive = !!liveAt && Date.now() - liveAt < LIVE_FRESH_MS;
-  // จุดค่าล่าสุด (ปลายกราฟ) + ป้ายตัวเลข — ช่วง 24 ชม. กว้างมาก ค่าใหม่ทุกวินาทีขยับเส้นแค่เศษพิกเซล จึงต้องมีจุดให้เห็นว่ากราฟสดอยู่
-  const lastIdx = load.vals.length - 1;
-  const lastPoint = isLive && lastIdx >= 0 && load.vals[lastIdx] !== null ? { x: Date.parse(load.cats[lastIdx]), y: load.vals[lastIdx] as number } : null;
-  // เส้นเตือน 80% ของพิกัดหม้อแปลง: kW (แปลงด้วย PF มาตรฐาน) หรือ kVA
-  const limit80 = kva ? (metric === 'kw' ? kva * TR_PF * 0.8 : metric === 'kva' ? kva * 0.8 : null) : null;
+  // จุดค่าล่าสุด (ปลายกราฟ) — ช่วง 24 ชม. กว้างมาก ค่าใหม่ทุกวินาทีขยับเส้นแค่เศษพิกเซล จึงต้องมีจุดให้เห็นว่ากราฟสดอยู่
+  // หลายเส้น: จุดอย่างเดียว (ค่าตัวเลขอยู่บนหัวกราฟ ไม่ให้ป้ายซ้อนกัน) ; เส้นเดียว: จุด + ป้ายค่า
+  const lastIdx = load.cats.length - 1;
+  const lastPoints = isLive && lastIdx >= 0
+    ? gFields.flatMap(({ f, color }) => {
+        const y = load.vals[f.key]?.[lastIdx];
+        return y === null || y === undefined ? [] : [{ key: f.key, x: Date.parse(load.cats[lastIdx]), y, color, dp: f.dp, unit: f.unit }];
+      })
+    : [];
+  // เส้นเตือน 80% ของพิกัดหม้อแปลง (kW แปลงด้วย PF มาตรฐาน) — เฉพาะกลุ่มกำลังไฟฟ้า
+  const limit80 = kva && gKeys.includes('kw') ? kva * TR_PF * 0.8 : null;
 
-  // KPI "สูงสุด 24 ชม." เป็น kW เสมอ — ถ้ากราฟแสดงค่าอื่น ดึงค่าสูงสุด kW รายชั่วโมงแยก
-  const kwPeakSeries = useMemo(() => (metric === 'kw' ? [] : [{ id: p.id, metric: 'kw' }]), [p.id, metric]);
+  // KPI "สูงสุด 24 ชม." เป็น kW เสมอ — ถ้ากราฟไม่ได้แสดง kW ดึงค่าสูงสุด kW รายชั่วโมงแยก
+  const hasKw = gKeys.includes('kw');
+  const kwPeakSeries = useMemo(() => (hasKw ? [] : [{ id: p.id, metric: 'kw' }]), [p.id, hasKw]);
   const { data: kwPeakHist } = useHistory('electrical', kwPeakSeries, '1h', DAY_MS);
   const kwPeak = useMemo(() => {
-    if (metric === 'kw') return load.peak;
+    if (hasKw) return load.peak.kw ?? null;
     const mx = (kwPeakHist?.series[0]?.max ?? []).filter((v): v is number => v !== null);
     return mx.length ? Math.max(...mx) : null;
-  }, [metric, load.peak, kwPeakHist]);
+  }, [hasKw, load.peak, kwPeakHist]);
 
   // พลังงานต่อช่วง (วัน / สัปดาห์ / เดือน / ปี): ผลต่างเลขมิเตอร์ kWh (หรืออินทิเกรต kW ถ้าไม่มีมิเตอร์)
   const useKwh = isOn(p, 'kwh');
@@ -305,24 +352,26 @@ function PointView({ p }: { p: PointConfig }) {
             <AreaChart
               id={`elec-load-${p.id}`}
               categories={load.cats}
-              series={[{ name: `${metricLabel(metric)}${mUnit && !metricLabel(metric).includes(mUnit) ? ` (${mUnit})` : ''}`, data: load.vals as number[] }]}
+              series={gFields.map(({ f }) => ({ name: `${fieldLabel(f.key)}${f.unit && !fieldLabel(f.key).includes(f.unit) ? ` (${f.unit})` : ''}`, data: load.vals[f.key] as number[] }))}
               height={280}
-              avg={load.avg === null ? undefined : load.avg.toFixed(mDp)}
+              avg={multi || load.avg[gKeys[0]] == null ? undefined : load.avg[gKeys[0]]!.toFixed(mDp)}
               warningMax={limit80 === null ? undefined : Number(limit80.toFixed(0))}
+              fitToData={!gKeys.some((k) => k.startsWith('kw') || k.startsWith('kva') || k.startsWith('a_'))}
               // ต้องมีป้ายบนเส้นเสมอ: annotation ที่ไม่มี label ทำให้ ApexCharts โยน TypeError (reading 'text') ทุกครั้งที่กราฟอัปเดต (ทุก ~1 วินาที)
               options={{
-                colors: ['#f59e0b'],
+                colors: gFields.map((x) => x.color),
+                ...(multi ? { fill: { type: 'gradient', gradient: { opacityFrom: 0.2, opacityTo: 0 } }, legend: { show: true, position: 'top', horizontalAlign: 'left' } } : {}),
                 // ข้อมูลเข้ามาทุก ~1 วินาที — ปิดแอนิเมชันไม่ให้กราฟกระตุก
                 chart: { animations: { enabled: false } },
                 annotations: {
-                  points: lastPoint
-                    ? [{
-                        x: lastPoint.x,
-                        y: lastPoint.y,
-                        marker: { size: 5, fillColor: '#f59e0b', strokeColor: '#fff', strokeWidth: 2 },
-                        label: { text: `${lastPoint.y.toFixed(mDp)} ${mUnit}`.trim(), borderColor: '#f59e0b', textAnchor: 'end', offsetX: -8, offsetY: 0, style: { background: '#f59e0b', color: '#fff', fontSize: '11px', fontWeight: 700 } },
-                      }]
-                    : [],
+                  points: lastPoints.map((lp) => ({
+                    x: lp.x,
+                    y: lp.y,
+                    marker: { size: 5, fillColor: lp.color, strokeColor: '#fff', strokeWidth: 2 },
+                    ...(multi
+                      ? {}
+                      : { label: { text: `${lp.y.toFixed(lp.dp)} ${lp.unit}`.trim(), borderColor: lp.color, textAnchor: 'end', offsetX: -8, offsetY: 0, style: { background: lp.color, color: '#fff', fontSize: '11px', fontWeight: 700 } } }),
+                  })),
                 },
                 xaxis: { type: 'datetime', min: Date.now() - DAY_MS, max: Date.now(), labels: { datetimeUTC: false, format: 'HH:mm' } },
                 tooltip: { x: { format: 'dd/MM HH:mm' } },
@@ -339,24 +388,38 @@ function PointView({ p }: { p: PointConfig }) {
                         {t('electrical.load_profile_live')}
                       </span>
                     )}
-                    {metricOptions.length > 1 && (
+                    {loadGroups.length > 1 && (
                       <select
-                        value={metric}
-                        onChange={(e) => setLoadMetric(e.target.value)}
+                        value={gid}
+                        onChange={(e) => setLoadGroup(e.target.value)}
                         aria-label={t('electrical.load_metric')}
                         className="ms-auto rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-semibold text-gray-700 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
                       >
-                        {metricOptions.map((f) => (
-                          <option key={f.key} value={f.key}>
-                            {metricLabel(f.key)}
+                        {loadGroups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {groupLabel(g.id)}
                           </option>
                         ))}
                       </select>
                     )}
                   </h3>
                   <div className="flex flex-wrap gap-3 text-xs font-semibold sm:text-sm">
-                    <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.peak, mDp)} {mUnit}</span>
-                    <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(load.avg, mDp)} {mUnit}</span>
+                    {multi ? (
+                      gFields.map(({ f, color }) => (
+                        <span key={f.key} className="inline-flex items-center gap-1.5 text-gray-600 dark:text-gray-300">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+                          {fieldLabel(f.key)}: <span style={{ color }}>{fmtNum(lastPoints.find((x) => x.key === f.key)?.y ?? null, f.dp)}</span>
+                          <span className="font-normal text-gray-400">
+                            ({t('page.reports.charts.avg')} {fmtNum(load.avg[f.key], f.dp)} · {t('page.reports.charts.max')} {fmtNum(load.peak[f.key], f.dp)}) {f.unit}
+                          </span>
+                        </span>
+                      ))
+                    ) : (
+                      <>
+                        <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(load.maxAll, mDp)} {mUnit}</span>
+                        <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(load.avg[gKeys[0]] ?? null, mDp)} {mUnit}</span>
+                      </>
+                    )}
                     {limit80 !== null && <span className="text-warning-500">{t('electrical.limit_80')}: {fmtNum(limit80, 0)} {mUnit}</span>}
                   </div>
                 </div>

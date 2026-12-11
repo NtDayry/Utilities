@@ -1893,7 +1893,17 @@
     "load_profile_live": "Live",
     "limit_80": "80% rating line",
     "daily_energy": "Daily Energy (last 14 days)",
-    "load_metric": "Value to show",
+    "load_metric": "Data group",
+    "load_group": {
+      "power": "Power (kW / kVA / kVAR)",
+      "power_phase": "Power per phase (L1 / L2 / L3)",
+      "voltage_ln": "Voltage L-N (L1 / L2 / L3)",
+      "voltage_ll": "Voltage L-L",
+      "current": "Current (L1 / L2 / L3)",
+      "current_avg": "Average current",
+      "pf": "Power factor (PF)",
+      "hz": "Frequency"
+    },
     "period_day": "Day",
     "period_week": "Week",
     "period_month": "Month",
