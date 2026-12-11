@@ -1,7 +1,6 @@
 import logging
 from pathlib import Path
 from typing import List
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +10,7 @@ from sqlalchemy.future import select
 from app.api.routes.auth import get_db, require_roles
 from app.core.audit_log import create_audit_log
 from app.core.config import settings
+from app.core.image_upload import read_image
 from app.db.models.support_team_model import (
     SupportTeam,
     SupportTeamBase,
@@ -40,12 +40,6 @@ def _support_team_snapshot(member: SupportTeam | None) -> dict | None:
 # รูปโปรไฟล์ทีม Support เก็บใน storage/support-team และอ้างอิงใน DB เป็น "storage/support-team/<ไฟล์>"
 # (รูปแบบเดียวกับข้อมูล seed — nginx /storage/ → backend StaticFiles)
 SUPPORT_IMAGE_PREFIX = "storage/support-team/"
-SUPPORT_IMAGE_TYPES = {
-    "image/jpeg": ".jpg",
-    "image/jpg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
 SUPPORT_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 
 
@@ -85,17 +79,8 @@ async def upload_member_image(
     current_user=Depends(require_roles("support:create", "support:edit")),
 ):
     """อัปโหลดรูปโปรไฟล์ แล้วคืนค่า profile_image ไว้ส่งต่อใน POST / PUT"""
-    extension = SUPPORT_IMAGE_TYPES.get((file.content_type or "").lower())
-    if not extension:
-        raise HTTPException(status_code=400, detail="Invalid image type (jpg, png, webp only)")
-
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Empty file")
-    if len(content) > SUPPORT_IMAGE_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Image larger than 5 MB")
-
-    filename = f"{uuid4().hex}{extension}"
+    # ชนิดไฟล์ดูจากเนื้อไฟล์จริง (magic bytes) ไม่ใช่ content-type ที่ client ส่งมา
+    content, filename = await read_image(file, SUPPORT_IMAGE_MAX_BYTES)
     settings.SUPPORT_TEAM_DIR.mkdir(parents=True, exist_ok=True)
     (settings.SUPPORT_TEAM_DIR / filename).write_bytes(content)
     return {"profile_image": f"{SUPPORT_IMAGE_PREFIX}{filename}"}

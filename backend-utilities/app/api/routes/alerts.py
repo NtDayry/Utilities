@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from app.api.routes.auth import get_db, require_roles, get_current_user
 from app.core.audit_log import create_audit_log
+from app.core.device_auth import require_device_or_perm
 from app.core.notification_delivery import (
     send_single_email,
     send_single_line_messaging_api,
@@ -413,7 +414,7 @@ async def _send_alarm_notifications(
         logger.exception("Unexpected alarm notification error")
 
 
-@router.post("/events", response_model=AlertEventResponse)
+@router.post("/events", response_model=AlertEventResponse, dependencies=[Depends(require_device_or_perm("alerts:rules:edit"))])
 async def create_alert_event(
     event: AlertEventCreate,
     background_tasks: BackgroundTasks,
@@ -495,7 +496,7 @@ async def create_alert_event(
     return new_event
 
 
-@router.put("/events/{event_id}/end", response_model=AlertEventResponse)
+@router.put("/events/{event_id}/end", response_model=AlertEventResponse, dependencies=[Depends(require_device_or_perm("alerts:rules:edit"))])
 async def end_alert_event(
     event_id: int,
     payload: Optional[AlertEventEnd] = None,

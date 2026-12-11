@@ -171,7 +171,7 @@ async def get_sensor_config_history(config_id: int, db: AsyncSession = Depends(g
     return result.scalars().all()
 
 @router.post("/configs/seed")
-async def seed_sensor_configs(db: AsyncSession = Depends(get_db)):
+async def seed_sensor_configs(db: AsyncSession = Depends(get_db), current_user=Depends(require_roles("sensors:configs:edit"))):
     configs = [
         {"device_name": "water_flow", "metric_name": "water_meter", "decode_type": "direct", "unit": "m³"},
         {"device_name": "water_flow", "metric_name": "flow_rate", "decode_type": "direct", "unit": "m³/h"},

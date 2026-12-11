@@ -67,6 +67,18 @@ class Settings(BaseSettings):
     REMEMBER_ME_EXPIRE_DAYS: int = int(os.getenv('REMEMBER_ME_EXPIRE_DAYS', '30'))
 
     # =========================================
+    # Device API keys (อุปกรณ์ / gateway / ตัวอ่าน Modbus ที่ส่งข้อมูลเข้า API โดยไม่ login)
+    # =========================================
+    # ส่งมาทาง header  X-Device-Token: <key>  หรือ  Authorization: Bearer <key>
+    # DEVICE_TOKEN     key เดิมของ modbus-reader (ค่าเดียวกับ DEVICE_TOKEN ของ modbus_service ใน .env)
+    # DEVICE_API_KEYS  key แยกต่ออุปกรณ์ คั่นด้วย , รูปแบบ ชื่อ:key เช่น "plc-ro:abc123,gw-boiler:def456"
+    # DEVICE_AUTH_MODE enforce = ไม่มี key / login ถูกต้อง → 401 (ค่าเริ่มต้น)
+    #                  warn    = ช่วงเปลี่ยนผ่าน: ยอมให้ผ่านแต่บันทึก warning ใน log ทุกครั้ง
+    DEVICE_TOKEN: str = ""
+    DEVICE_API_KEYS: str = ""
+    DEVICE_AUTH_MODE: str = "enforce"
+
+    # =========================================
     # Admin Bootstrap Configuration
     # =========================================
     APP_ADMIN_USERNAME: str = "admin"
