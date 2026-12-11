@@ -15,7 +15,7 @@ import PointEditorModal from '@/components/points/PointEditorModal';
 import { OBJECTS, ROOMS } from '@/lib/factoryBuildings';
 import { useHistory, usePoints, usePointsLatest, usePointsSummary } from '@/hooks/usePoints';
 import { isConnected, isOn, pointLocation, pointName, sourceAddress, sourceOf } from '@/lib/points/model';
-import { energyOf, pointStatus, readingOf } from '@/lib/points/electrical';
+import { energyOf, pointStatus, readingOf, GEN_MODES } from '@/lib/points/electrical';
 import type { ElectricalType, PointConfig } from '@/types/point.types';
 import { useHasPermission } from '@/hooks/usePermission';
 
@@ -33,6 +33,13 @@ const pfTone = (pf: number | null): Tone => (pf === null ? 'idle' : pf < 0.85 ? 
 const vTone = (vLL: number | null): Tone => (vLL === null ? 'idle' : Math.abs(vLL - 400) / 400 > 0.05 ? 'warn' : 'ok');
 const hzTone = (hz: number | null): Tone => (hz === null ? 'idle' : hz < 49.5 || hz > 50.5 ? 'warn' : 'ok');
 const unbalTone = (pct: number | null): Tone => (pct === null ? 'idle' : pct > 10 ? 'error' : pct > 5 ? 'warn' : 'ok');
+
+/** ข้อความโหมดของคอนโทรลเลอร์เครื่องปั่นไฟ */
+function genModeText(t: (k: string) => string, mode: number | null): string {
+  if (mode === null) return '—';
+  const k = GEN_MODES[mode];
+  return k ? t(`electrical.gen.mode_${k}`) : String(mode);
+}
 
 export default function ElectricalPointDetail() {
   const { pointKey } = useParams();
@@ -279,6 +286,14 @@ function PointView({ p }: { p: PointConfig }) {
                   { l: t('electrical.gen.battery'), v: `${fmtNum(r.gen.batteryV, 1)} V`, tone: 'idle' as Tone },
                   { l: t('electrical.gen.coolant'), v: `${fmtNum(r.gen.coolantC, 1)} °C`, tone: (r.gen.coolantC === null ? 'idle' : r.gen.coolantC >= 105 ? 'error' : r.gen.coolantC >= 95 ? 'warn' : 'ok') as Tone },
                   { l: t('electrical.gen.oil'), v: `${fmtNum(r.gen.oilBar, 2)} bar`, tone: 'idle' as Tone },
+                  ...(isOn(p, 'rpm') ? [{ l: t('electrical.gen.rpm'), v: `${fmtNum(r.gen.rpm, 0)} rpm`, tone: 'idle' as Tone }] : []),
+                  ...(isOn(p, 'gen_load_pct') ? [{ l: t('electrical.gen.load'), v: `${fmtNum(r.gen.loadPct, 1)} %`, tone: (r.gen.loadPct === null ? 'idle' : r.gen.loadPct >= 90 ? 'error' : r.gen.loadPct >= 80 ? 'warn' : 'ok') as Tone }] : []),
+                  ...(isOn(p, 'control_mode') ? [{ l: t('electrical.gen.mode'), v: genModeText(t, r.gen.mode), tone: (r.gen.mode === 1 ? 'ok' : r.gen.mode === null ? 'idle' : 'warn') as Tone }] : []),
+                  ...(isOn(p, 'gen_trip') ? [{ l: t('electrical.gen.trip'), v: r.gen.trip === null ? '—' : r.gen.trip ? t('electrical.gen.active') : t('electrical.status_normal'), tone: (r.gen.trip ? 'error' : r.gen.trip === null ? 'idle' : 'ok') as Tone }] : []),
+                  ...(isOn(p, 'gen_warning') ? [{ l: t('electrical.gen.warning'), v: r.gen.warning === null ? '—' : r.gen.warning ? t('electrical.gen.active') : t('electrical.status_normal'), tone: (r.gen.warning ? 'warn' : r.gen.warning === null ? 'idle' : 'ok') as Tone }] : []),
+                  ...(isOn(p, 'starts') ? [{ l: t('electrical.gen.starts'), v: fmtNum(r.gen.starts, 0), tone: 'idle' as Tone }] : []),
+                  ...(isOn(p, 'mains_v') ? [{ l: t('electrical.gen.mains'), v: `${r.gen.mainsOk === null ? '—' : r.gen.mainsOk ? t('electrical.gen.mains_ok') : t('electrical.gen.mains_fail')} · ${fmtNum(r.gen.mainsV, 1)} V${r.gen.mainsHz !== null ? ` · ${fmtNum(r.gen.mainsHz, 2)} Hz` : ''}`, tone: (r.gen.mainsOk === null ? 'idle' : r.gen.mainsOk ? 'ok' : 'error') as Tone }] : []),
+                  ...(r.gen.supply ? [{ l: t('electrical.gen.supply'), v: t(`electrical.gen.supply_${r.gen.supply}`), tone: (r.gen.supply === 'gen' ? 'warn' : 'ok') as Tone }] : []),
                 ].map((row) => (
                   <div key={row.l} className="flex items-center justify-between py-2.5">
                     <dt className="text-gray-500 dark:text-gray-400">{row.l}</dt>

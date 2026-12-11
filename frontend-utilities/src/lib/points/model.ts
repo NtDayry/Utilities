@@ -60,11 +60,23 @@ export const EL_FIELDS: [string, string, number, FieldKind][] = [
   ['coolant_c', '°C', 1, 'value'],
   ['oil_bar', 'bar', 2, 'value'],
   ['gen_fault', '', 0, 'onoff'],
+  // เครื่องปั่นไฟ — ค่าจากคอนโทรลเลอร์ (เช่น Deep Sea DSE7320 MKII)
+  ['gen_warning', '', 0, 'onoff'],
+  ['gen_trip', '', 0, 'onoff'],
+  ['rpm', 'rpm', 0, 'value'],
+  ['gen_load_pct', '%', 1, 'value'],
+  ['control_mode', '', 0, 'value'],
+  ['starts', '', 0, 'counter'],
+  ['mains_v', 'V', 1, 'value'],
+  ['mains_hz', 'Hz', 2, 'value'],
 ];
 export const EL_DEFAULT_ON = ['kw', 'pf', 'hz', 'v_l1', 'v_l2', 'v_l3', 'a_l1', 'a_l2', 'a_l3', 'kwh'];
 /** ค่าที่เปิดเพิ่มเมื่อเป็นเครื่องปั่นไฟ */
 export const EL_GENERATOR_ON = ['running', 'fuel_pct', 'run_hours', 'battery_v', 'coolant_c', 'gen_fault'];
-export const EL_GENERATOR_KEYS = ['running', 'fuel_pct', 'fuel_l', 'run_hours', 'battery_v', 'coolant_c', 'oil_bar', 'gen_fault'];
+export const EL_GENERATOR_KEYS = [
+  'running', 'fuel_pct', 'fuel_l', 'run_hours', 'battery_v', 'coolant_c', 'oil_bar', 'gen_fault',
+  'gen_warning', 'gen_trip', 'rpm', 'gen_load_pct', 'control_mode', 'starts', 'mains_v', 'mains_hz',
+];
 
 export const elField = (key: string, enabled = false, path = key): PointField => {
   const [, unit, dp, kind] = EL_FIELDS.find((f) => f[0] === key)!;

@@ -90,6 +90,15 @@ EL_FIELDS: list[tuple[str, str, int, str]] = [
     ("coolant_c", "°C", 1, "value"),
     ("oil_bar", "bar", 2, "value"),
     ("gen_fault", "", 0, "onoff"),
+    # เครื่องปั่นไฟ — ค่าจากคอนโทรลเลอร์ (เช่น Deep Sea DSE7320 MKII)
+    ("gen_warning", "", 0, "onoff"),
+    ("gen_trip", "", 0, "onoff"),
+    ("rpm", "rpm", 0, "value"),
+    ("gen_load_pct", "%", 1, "value"),
+    ("control_mode", "", 0, "value"),
+    ("starts", "", 0, "counter"),
+    ("mains_v", "V", 1, "value"),
+    ("mains_hz", "Hz", 2, "value"),
 ]
 EL_FIELD_MAP = {k: (u, dp, kind) for k, u, dp, kind in EL_FIELDS}
 # ค่าที่เปิดให้ตอนสร้างจุดใหม่ (path ตั้งต้น = ชื่อ key)

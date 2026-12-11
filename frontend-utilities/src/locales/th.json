@@ -1943,7 +1943,28 @@
       "run_hours": "ชั่วโมงทำงาน",
       "battery": "แบตเตอรี่",
       "coolant": "น้ำหล่อเย็น",
-      "oil": "แรงดันน้ำมันเครื่อง"
+      "oil": "แรงดันน้ำมันเครื่อง",
+      "rpm": "รอบเครื่องยนต์",
+      "load": "โหลดเทียบพิกัด",
+      "mode": "โหมดคอนโทรลเลอร์",
+      "trip": "Electrical trip",
+      "warning": "สัญญาณเตือน (Warning)",
+      "active": "เกิดเหตุ",
+      "starts": "จำนวนครั้งที่สตาร์ท",
+      "mains": "ไฟหลัก (การไฟฟ้า)",
+      "mains_ok": "ไฟหลักปกติ",
+      "mains_fail": "ไฟหลักดับ",
+      "supply": "แหล่งจ่ายโหลด",
+      "supply_gen": "ปั่นไฟจ่ายโหลด",
+      "supply_mains": "ไฟหลักจ่ายโหลด",
+      "mode_stop": "Stop",
+      "mode_auto": "Auto",
+      "mode_manual": "Manual",
+      "mode_test_on_load": "Test on load",
+      "mode_auto_manual_restore": "Auto (คืนไฟหลักด้วยมือ)",
+      "mode_user": "User config",
+      "mode_test_off_load": "Test off load",
+      "mode_off": "Off"
     }
   },
   "wastewater": {
@@ -3238,7 +3259,15 @@
       "battery_v": "แรงดันแบตเตอรี่",
       "coolant_c": "อุณหภูมิน้ำหล่อเย็น",
       "oil_bar": "แรงดันน้ำมันเครื่อง",
-      "gen_fault": "สัญญาณขัดข้อง"
+      "gen_fault": "สัญญาณขัดข้อง",
+      "gen_warning": "สัญญาณเตือน (Warning)",
+      "gen_trip": "Electrical trip",
+      "rpm": "รอบเครื่องยนต์",
+      "gen_load_pct": "โหลดเทียบพิกัด (%)",
+      "control_mode": "โหมดคอนโทรลเลอร์",
+      "starts": "จำนวนครั้งที่สตาร์ท",
+      "mains_v": "แรงดันไฟหลัก L1-N",
+      "mains_hz": "ความถี่ไฟหลัก"
     },
     "col": {
       "on": "ใช้",

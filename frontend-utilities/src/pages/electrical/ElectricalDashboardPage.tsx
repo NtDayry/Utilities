@@ -265,6 +265,14 @@ function PointCard({ p, r, kwhToday, tone, statusText, isEn }: { p: PointConfig;
                   {r.gen.running ? t('electrical.gen.running') : t('electrical.gen.standby')}
                 </span>
               )}
+              {r.gen.mainsOk !== null && (
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${r.gen.mainsOk ? 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' : 'bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400'}`}>
+                  {r.gen.mainsOk ? t('electrical.gen.mains_ok') : t('electrical.gen.mains_fail')}
+                </span>
+              )}
+              {r.gen.supply === 'gen' && (
+                <span className="rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-bold text-warning-700 dark:bg-warning-500/15 dark:text-warning-400">{t('electrical.gen.supply_gen')}</span>
+              )}
               <b className="tabular-nums text-gray-800 dark:text-gray-100">{fmtNum(r.gen.fuelPct, 1)}%</b>
             </span>
           </div>

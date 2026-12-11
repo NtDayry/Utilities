@@ -1943,7 +1943,28 @@
       "run_hours": "Run hours",
       "battery": "Battery",
       "coolant": "Coolant",
-      "oil": "Oil pressure"
+      "oil": "Oil pressure",
+      "rpm": "Engine speed",
+      "load": "Load vs rating",
+      "mode": "Controller mode",
+      "trip": "Electrical trip",
+      "warning": "Warning alarm",
+      "active": "Active",
+      "starts": "Number of starts",
+      "mains": "Mains (utility)",
+      "mains_ok": "Mains OK",
+      "mains_fail": "Mains failed",
+      "supply": "Load supplied by",
+      "supply_gen": "Generator on load",
+      "supply_mains": "Mains on load",
+      "mode_stop": "Stop",
+      "mode_auto": "Auto",
+      "mode_manual": "Manual",
+      "mode_test_on_load": "Test on load",
+      "mode_auto_manual_restore": "Auto (manual restore)",
+      "mode_user": "User config",
+      "mode_test_off_load": "Test off load",
+      "mode_off": "Off"
     }
   },
   "wastewater": {
@@ -3238,7 +3259,15 @@
       "battery_v": "Battery voltage",
       "coolant_c": "Coolant temperature",
       "oil_bar": "Oil pressure",
-      "gen_fault": "Fault signal"
+      "gen_fault": "Fault signal",
+      "gen_warning": "Warning alarm",
+      "gen_trip": "Electrical trip",
+      "rpm": "Engine speed",
+      "gen_load_pct": "Load vs rating (%)",
+      "control_mode": "Controller mode",
+      "starts": "Number of starts",
+      "mains_v": "Mains voltage L1-N",
+      "mains_hz": "Mains frequency"
     },
     "col": {
       "on": "On",

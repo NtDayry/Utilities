@@ -36,6 +36,16 @@ ENTES MPR-60S (ระบบไฟฟ้าและมิเตอร์)
     พลังงาน Import Active Energy (4078H) เป็นจำนวนเต็ม หน่วย kWh หรือ MWh ตาม "Energy Counter Unit" ที่ตั้งในมิเตอร์ (ค่าที่ใช้ = kWh)
     ไม่มีกระแสเฉลี่ย (มีแต่ Total Current = ผลรวม) → ไม่ใส่ a_avg
     MPR-60S มีแต่ RS-485 (Modbus RTU) → ต่อผ่าน gateway RS-485 → Modbus TCP ; Unit ID = Address ของมิเตอร์ (ค่าที่ใช้ตั้งต้น 1)
+
+Deep Sea Electronics DSE7320 MKII (เครื่องปั่นไฟ — ระบบไฟฟ้า จุดชนิด generator)
+    เอกสาร: DSE "GenComm" Modbus standard (ชุดเดียวกับ DSE73xx / 7xxx / 8xxx) — address = หน้า × 256 + offset (นับจาก 0) อ่านด้วย FC03
+    หน้า 3 สถานะ, หน้า 4 ค่าพื้นฐาน (เครื่องยนต์ + ไฟฟ้าฝั่งปั่นไฟ / ไฟหลัก), หน้า 6 ค่าคำนวณ (W / VA / var / PF รวม), หน้า 7 ค่าสะสม
+    ลำดับ 32 บิต = word สูงก่อน (ABCD) ; ค่าที่คอนโทรลเลอร์ไม่มี = 0xFFFF / 0xFFFFFFFF → ไม่มีข้อมูล
+    3/6 (774) บิตสถานะ: GenComm นับบิต 1/16 … 16/16 → b(n−1) : 14/16 Control unit failure, 13/16 Shutdown alarm → b12,
+        12/16 Electrical trip → b11, 11/16 Warning alarm → b10
+    3/4 (772) Control mode: 0 Stop, 1 Auto, 2 Manual, 3 Test on load, 4 Auto + manual restore, 5 User config, 6 Test off load, 7 Off
+    ต่อทางพอร์ต RS-485 (Modbus RTU) ผ่าน gateway RS-485 → Modbus TCP เหมือน PM2230 ; Slave ID ค่าที่พบบ่อย = 10
+    (ตั้ง Slave ID / baud ได้ใน DSE Configuration Suite → Communications ; 8N1)
 """
 from __future__ import annotations
 
@@ -193,6 +203,46 @@ MPR60S_REGS: dict[str, tuple] = {
 }
 
 
+# Deep Sea DSE7320 MKII (GenComm) — key → (address, ชนิด, เปิดใช้, scale)
+_P3, _P4, _P6, _P7 = 3 * 256, 4 * 256, 6 * 256, 7 * 256
+DSE7320_REGS: dict[str, tuple] = {
+    "kw": (_P6 + 0, "i32", True, 0.001),        # Generator total watts (W)
+    "kva": (_P6 + 8, "i32", True, 0.001),       # Generator total VA
+    "kvar": (_P6 + 16, "i32", True, 0.001),     # Generator total var
+    "pf": (_P6 + 21, "i16", True, 0.01),        # Generator average power factor
+    "gen_load_pct": (_P6 + 22, "i16", True, 0.1),  # Generator percentage of full power
+    "hz": (_P4 + 7, "u16", True, 0.1),          # Generator frequency
+    "v_ll": (_P4 + 14, "u32", True, 0.1),       # Generator L1-L2 voltage
+    "v_l1": (_P4 + 8, "u32", True, 0.1),        # Generator L1-N voltage
+    "v_l2": (_P4 + 10, "u32", True, 0.1),
+    "v_l3": (_P4 + 12, "u32", True, 0.1),
+    "a_l1": (_P4 + 20, "u32", True, 0.1),       # Generator L1 current
+    "a_l2": (_P4 + 22, "u32", True, 0.1),
+    "a_l3": (_P4 + 24, "u32", True, 0.1),
+    "kw_l1": (_P4 + 28, "i32", True, 0.001),    # Generator L1 watts
+    "kw_l2": (_P4 + 30, "i32", True, 0.001),
+    "kw_l3": (_P4 + 32, "i32", True, 0.001),
+    "kwh": (_P7 + 8, "u32", True, 0.1),         # Generator positive kWh (× 0.1)
+    # เครื่องยนต์
+    "running": (_P4 + 6, "u16", True, 1),       # Engine speed (rpm) ≠ 0 = เครื่องหมุน
+    "rpm": (_P4 + 6, "u16", True, 1),
+    "fuel_pct": (_P4 + 3, "u16", True, 1),      # Fuel level %
+    "run_hours": (_P7 + 6, "u32", True, 1 / 3600),  # Engine run time (วินาที → ชั่วโมง)
+    "starts": (_P7 + 16, "u32", True, 1),       # Number of starts
+    "battery_v": (_P4 + 5, "u16", True, 0.1),   # Engine battery volts
+    "coolant_c": (_P4 + 1, "i16", True, 1),     # Coolant temperature °C
+    "oil_bar": (_P4 + 0, "u16", True, 0.01),    # Oil pressure kPa → bar
+    # สถานะ / alarm (หน้า 3)
+    "control_mode": (_P3 + 4, "u16", True, 1),
+    "gen_fault": (_P3 + 6, "b12", True, 1),     # Shutdown alarm active
+    "gen_trip": (_P3 + 6, "b11", True, 1),      # Electrical trip alarm active
+    "gen_warning": (_P3 + 6, "b10", True, 1),   # Warning alarm active
+    # ไฟหลัก (ฝั่งการไฟฟ้า ที่ ATS ในตัว)
+    "mains_v": (_P4 + 36, "u32", True, 0.1),    # Mains L1-N voltage
+    "mains_hz": (_P4 + 35, "u16", True, 0.1),   # Mains frequency
+}
+
+
 def el_meter_fields(regs: dict[str, tuple], unit: int, one_based: bool = True) -> list[dict]:
     """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register
     regs[key] = (เลขในเอกสาร, ชนิด, เปิดใช้) หรือ (เลขในเอกสาร, ชนิด, เปิดใช้, scale)
@@ -239,6 +289,14 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 1, **_POLL},
         "fields": el_meter_fields(MPR60S_REGS, unit=1, one_based=False),
+    },
+    {
+        "id": "dse_7320_mkii", "name": "Deep Sea DSE7320 MKII — คอนโทรลเลอร์เครื่องปั่นไฟ (ผ่าน gateway RS-485, Slave ID 10)",
+        "nameEn": "Deep Sea DSE7320 MKII — generator controller (via RS-485 gateway, Slave ID 10)",
+        "notes": "GenComm: ไฟฟ้าฝั่งปั่นไฟ + เครื่องยนต์ + สถานะ/alarm + แรงดันไฟหลัก ; ใช้กับจุดชนิดเครื่องปั่นไฟ ; Slave ID / baud ตั้งใน DSE Config Suite (8N1)",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 10, **_POLL},
+        "fields": el_meter_fields(DSE7320_REGS, unit=10, one_based=False),
     },
 )}
 

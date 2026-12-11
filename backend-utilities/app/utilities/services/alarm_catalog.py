@@ -40,6 +40,9 @@ EL_NAMES: dict[str, tuple[str, str]] = {
     "coolant_c": ("อุณหภูมิน้ำหล่อเย็น", "Coolant temperature"),
     "oil_bar": ("แรงดันน้ำมันเครื่อง", "Oil pressure"),
     "gen_fault": ("เครื่องปั่นไฟขัดข้อง", "Generator fault"),
+    "gen_trip": ("เครื่องปั่นไฟตัดวงจร (Electrical trip)", "Generator electrical trip"),
+    "gen_warning": ("เครื่องปั่นไฟแจ้งเตือน (Warning)", "Generator warning"),
+    "mains_v": ("แรงดันไฟหลัก", "Mains voltage"),
 }
 WW_ICON = {"eq": "pond", "eqpump": "pump", "aer": "process", "anae": "process", "sand": "process", "pool": "quality", "panel": "panel",
            "boiler": "boiler", "fuel": "fuel", "solar": "solar"}
@@ -173,6 +176,12 @@ def electrical_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]
         A("oil_bar", {"enabled": False, "deadband": 0.1, "delaySec": 10})
         if "gen_fault" in have:
             sensors.append(_digital(gid, pid, "gen_fault", dev, EL_NAMES["gen_fault"], TRIP, "critical"))
+        if "gen_trip" in have:
+            sensors.append(_digital(gid, pid, "gen_trip", dev, EL_NAMES["gen_trip"], TRIP, "critical"))
+        if "gen_warning" in have:
+            sensors.append(_digital(gid, pid, "gen_warning", dev, EL_NAMES["gen_warning"], ("เกิดเหตุ", "Active"), "warning"))
+        # ไฟหลักดับ (แรงดัน L1-N ที่คอนโทรลเลอร์วัด) — ปิดไว้ก่อน เปิดในหน้าตั้งค่าแจ้งเตือน
+        A("mains_v", {"enabled": False, "ll": 180, "l": 200, "deadband": 2, "delaySec": 10})
         if is_connected(cfg):
             sensors.append(_comm(gid, pid, dev))
     order = [g[0] for g in EL_GROUPS.values()]
