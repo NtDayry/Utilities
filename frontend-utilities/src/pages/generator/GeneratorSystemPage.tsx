@@ -237,16 +237,17 @@ export default function GeneratorSystemPage() {
         />
       </div>
 
-      {/* เครื่องปั่นไฟ 3 มิติ */}
-      <GeneratorSet3D
-        title={t('generator_page.scene.title')}
-        state={sceneState}
-      />
-
-      {/* ผังเดินสาย (single line) */}
-      <Panel title={t('generator_page.diagram')} icon={<ArrowLeftRight className="h-4 w-4" />}>
-        <SingleLine t={t} src={src} a={a} r={r} mainsOk={mainsOk} mainsV={mainsV} />
-      </Panel>
+      {/* เครื่องปั่นไฟ 3 มิติ + ผังเดินสาย (single line) แบ่งครึ่ง */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <GeneratorSet3D
+          title={t('generator_page.scene.title')}
+          state={sceneState}
+          className="h-full"
+        />
+        <Panel title={t('generator_page.diagram')} icon={<ArrowLeftRight className="h-4 w-4" />} className="h-full">
+          <SingleLine t={t} src={src} a={a} r={r} mainsOk={mainsOk} mainsV={mainsV} />
+        </Panel>
+      </div>
 
       {/* อุปกรณ์ */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -356,8 +357,8 @@ function SingleLine({ t, src, a, r, mainsOk, mainsV }: { t: T; src: Source; a: A
   );
   const box = 'fill-white stroke-gray-300 dark:fill-gray-900 dark:stroke-gray-700';
   return (
-    <div className="overflow-x-auto">
-      <svg viewBox="0 0 760 330" className="mx-auto h-auto w-full max-w-4xl min-w-[560px]">
+    <div className="flex h-full min-h-[420px] items-center overflow-x-auto">
+      <svg viewBox="0 0 760 330" className="mx-auto h-auto w-full min-w-[480px]">
         {/* ไฟหลัก */}
         <rect x={60} y={10} width={200} height={70} rx={14} className={box} strokeWidth={2} />
         <text x={160} y={38} textAnchor="middle" className="fill-gray-800 text-[14px] font-bold dark:fill-gray-100">{t('generator_page.mains_ln1')}</text>

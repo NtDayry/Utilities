@@ -11,7 +11,7 @@ const LEGEND = [
 ] as const;
 
 /** เครื่องปั่นไฟ 3 มิติ (ตู้ครอบสีขาวครีม) + ตู้ ATS + เส้นจ่ายไฟ — ฉาก three.js โหลดแยก (lazy) */
-export default function GeneratorSet3D({ state, title }: { state: GenSceneState; title: string }) {
+export default function GeneratorSet3D({ state, title, className = '' }: { state: GenSceneState; title: string; className?: string }) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<GeneratorScene3D | null>(null);
@@ -43,7 +43,7 @@ export default function GeneratorSet3D({ state, title }: { state: GenSceneState;
   const btn =
     'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300';
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]">
+    <section className={`rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${className}`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h2>
         <div className="flex gap-2">
