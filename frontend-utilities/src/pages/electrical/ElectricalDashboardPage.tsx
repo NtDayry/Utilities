@@ -15,6 +15,7 @@ import { isConnected, pointLocation, pointName, sourceAddress } from '@/lib/poin
 import { EL_GROUPS, electricalDetailPath, energyOf, pointStatus, readingOf, type ElectricalReading, type ElStatusKey } from '@/lib/points/electrical';
 import type { ElectricalType, PointConfig } from '@/types/point.types';
 import { useHasPermission } from '@/hooks/usePermission';
+import { useElectricalChartPrefs } from '@/store/electricalChartPrefs';
 
 const TYPE_ICON: Record<ElectricalType, ReactNode> = {
   main: <Gauge className="h-4.5 w-4.5" />,
@@ -26,6 +27,16 @@ const TYPE_ICON: Record<ElectricalType, ReactNode> = {
 const TR_COLORS = ['#465fff', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
 const DAY_SPAN = 24 * 3_600_000;
 const ACCENT = SYSTEM_ACCENT.electrical;
+/** ค่าที่เลือกดูในกราฟโหลดหม้อแปลง — stack = รวมกันได้ (กราฟซ้อน) ; ไม่รวม = เส้นแยก แกน Y ซูมตามข้อมูล */
+const TR_METRICS: { key: string; stack: boolean }[] = [
+  { key: 'kw', stack: true },
+  { key: 'kva', stack: true },
+  { key: 'kvar', stack: true },
+  { key: 'a_avg', stack: true },
+  { key: 'v_ll', stack: false },
+  { key: 'pf', stack: false },
+  { key: 'hz', stack: false },
+];
 
 /** ภาพรวมระบบไฟฟ้า — ค่าทั้งหมดจากฐานข้อมูล (ค่าล่าสุดที่ backend รับจาก MQTT + ข้อมูลย้อนหลัง) */
 export default function ElectricalDashboard() {
@@ -66,21 +77,66 @@ export default function ElectricalDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist, isEn]);
 
+  // กราฟโหลดหม้อแปลง: เลือกค่าที่ดูได้ (จำไว้ด้วย zustand) — KPI ด้านบนยังใช้ kW จาก hist เดิม
+  const { trMetric: prefTr, setTrMetric } = useElectricalChartPrefs();
+  const trOptions = useMemo(() => {
+    const fieldOf = (key: string) => transformers.map((p) => p.fields.find((f) => f.key === key && f.enabled)).find(Boolean);
+    return TR_METRICS.flatMap((m) => {
+      const f = fieldOf(m.key);
+      return f ? [{ ...m, unit: f.unit, dp: f.dp }] : [];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points]);
+  const trm = trOptions.find((m) => m.key === prefTr) ?? trOptions[0] ?? { key: 'kw', stack: true, unit: 'kW', dp: 1 };
+  const trMetricSeries = useMemo(() => (trm.key === 'kw' ? [] : transformers.map((p) => ({ id: p.id, metric: trm.key }))), [transformers, trm.key]);
+  const { data: trMetricHistRaw } = useHistory('electrical', trMetricSeries, '15m', DAY_SPAN);
+  const trHist = trm.key === 'kw' ? hist : trMetricHistRaw?.series[0]?.metric === trm.key ? trMetricHistRaw : null;
+  const trChart = useMemo(() => {
+    if (!trHist) return { series: [], now: null as number | null, max: null as number | null, avg: null as number | null };
+    const ts = trHist.buckets.map((b) => Date.parse(b));
+    const series = trHist.series.map((s) => {
+      const p = transformers.find((x) => x.id === s.id);
+      return { name: p ? pointName(p, isEn) : s.id, data: s.avg.map((v, i) => [ts[i], v === null ? null : Number(v.toFixed(trm.dp))] as [number, number | null]) };
+    });
+    // สรุปทั้งกลุ่ม (เหมือนกราฟหน้ามิเตอร์): ค่าเฉลี่ย = เฉลี่ยค่าล่าสุดของทุกหม้อแปลง, สูงสุด = สูงสุดของทุกเส้น, เฉลี่ย = เฉลี่ยของค่าเฉลี่ยแต่ละเส้น
+    const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+    const lasts: number[] = [];
+    const avgs: number[] = [];
+    let max: number | null = null;
+    for (const s of trHist.series) {
+      const v = s.avg.filter((x): x is number => x !== null);
+      if (v.length) {
+        avgs.push(v.reduce((a, b) => a + b, 0) / v.length);
+        lasts.push(v[v.length - 1]);
+      }
+      for (const x of s.max ?? s.avg) if (x !== null && (max === null || x > max)) max = x;
+    }
+    return { series, now: mean(lasts), max, avg: mean(avgs) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trHist, isEn, trm.dp]);
+  const trVals = trChart.series.flatMap((s) => s.data.map((d) => d[1])).filter((v): v is number => v !== null);
+  const trFit = !trm.stack && trVals.length ? { min: Math.min(...trVals), max: Math.max(...trVals) } : null;
+  const trPad = trFit ? Math.max((trFit.max - trFit.min) * 0.1, Math.abs(trFit.max) * 0.002, 0.01) : 0;
+
   const statusText = (k: ElStatusKey) => t(`electrical.status_${k}`);
   const watch = points.filter((p) => ['warn', 'error'].includes(pointStatus(p, readings[p.id]).tone));
 
   const areaOptions: ApexOptions = {
-    chart: { type: 'area', stacked: true, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
+    chart: { type: 'area', stacked: trm.stack, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false } },
     colors: TR_COLORS,
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 1.5 },
-    fill: { type: 'gradient', gradient: { opacityFrom: 0.45, opacityTo: 0.05 } },
+    fill: { type: 'gradient', gradient: trm.stack ? { opacityFrom: 0.45, opacityTo: 0.05 } : { opacityFrom: 0.15, opacityTo: 0 } },
     xaxis: { type: 'datetime', labels: { datetimeUTC: false, format: 'HH:mm', style: { colors: '#9ca3af' } } },
-    yaxis: { labels: { style: { colors: '#9ca3af' }, formatter: (v) => Math.round(v).toLocaleString() } },
+    yaxis: {
+      ...(trFit ? { min: trFit.min - trPad, max: trFit.max + trPad } : {}),
+      labels: { style: { colors: '#9ca3af' }, formatter: (v) => (trm.dp >= 2 || trFit ? fmtNum(v, Math.max(trm.dp, trFit && trFit.max - trFit.min < 10 ? 1 : 0)) : Math.round(v).toLocaleString()) },
+    },
     legend: { position: 'top', horizontalAlign: 'left', labels: { colors: '#9ca3af' } },
     grid: { borderColor: 'rgba(148,163,184,0.2)' },
     noData: { text: t('points.no_history') },
-    tooltip: { x: { format: 'dd/MM HH:mm' }, y: { formatter: (v) => `${fmtNum(v, 1)} kW` } },
+    tooltip: { x: { format: 'dd/MM HH:mm' }, y: { formatter: (v) => `${fmtNum(v, trm.dp)} ${trm.unit}`.trim() } },
+    annotations: trChart.avg === null ? {} : { yaxis: [{ y: trChart.avg, borderColor: '#3B82F6', strokeDashArray: 5, label: { text: `AVG ${fmtNum(trChart.avg, trm.dp)}`, position: 'right', style: { color: '#3B82F6', background: 'transparent', fontSize: '10px', fontWeight: 600 } } }] },
   };
 
   const energyRank = points
@@ -175,8 +231,34 @@ export default function ElectricalDashboard() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <Panel className="xl:col-span-2" title={t('electrical.tr_profile')} icon={<Activity className="h-4 w-4" />} iconCls={ACCENT.text}>
-          <Chart options={areaOptions} series={profile.series} type="area" height={300} />
+        <Panel
+          className="xl:col-span-2"
+          title={t(trm.stack ? 'electrical.tr_profile_metric' : 'electrical.tr_profile_metric_lines', { metric: t(`points.el_field.${trm.key}`) })}
+          icon={<Activity className="h-4 w-4" />}
+          iconCls={ACCENT.text}
+          action={
+            trOptions.length > 1 && (
+              <select
+                value={trm.key}
+                onChange={(e) => setTrMetric(e.target.value)}
+                aria-label={t('electrical.load_metric')}
+                className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-semibold text-gray-700 focus:border-brand-400 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+              >
+                {trOptions.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {t(`points.el_field.${m.key}`)}
+                  </option>
+                ))}
+              </select>
+            )
+          }
+        >
+          <div className="mb-1 flex flex-wrap gap-3 text-xs font-semibold sm:text-sm">
+            <span className="text-gray-600 dark:text-gray-300">{t('electrical.load_group_now')}: {fmtNum(trChart.now, trm.dp)} {trm.unit}</span>
+            <span className="text-error-500">{t('page.reports.charts.max')}: {fmtNum(trChart.max, trm.dp)} {trm.unit}</span>
+            <span className="text-blue-500">{t('page.reports.charts.avg')}: {fmtNum(trChart.avg, trm.dp)} {trm.unit}</span>
+          </div>
+          <Chart key={`${trm.key}-${trm.stack}`} options={areaOptions} series={trChart.series} type="area" height={300} />
         </Panel>
         <Panel title={t('electrical.energy_by_point')} icon={<BarChart3 className="h-4 w-4" />} iconCls={ACCENT.text}>
           <Chart options={barOptions} series={[{ name: 'kWh', data: energyRank.map((x) => Math.round(x.kwh ?? 0)) }]} type="bar" height={300} />

@@ -4,6 +4,7 @@ import { initReactI18next } from 'react-i18next'
 
 import th from './locales/th.json'
 import en from './locales/en.json'
+import { installApexLocale } from './lib/apexLocale'
 
 i18n.use(initReactI18next).init({
     resources: {
@@ -24,5 +25,8 @@ i18n.use(initReactI18next).init({
         escapeValue: false,
     },
 })
+
+// ชื่อเดือน/วันในกราฟ ApexCharts ตามภาษาที่เลือก
+installApexLocale(i18n)
 
 export default i18n
