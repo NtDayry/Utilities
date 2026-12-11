@@ -105,6 +105,9 @@ function PointView({ p }: { p: PointConfig }) {
     };
   }, [hist, live, histTail]);
   const isLive = !!liveAt && Date.now() - liveAt < LIVE_FRESH_MS;
+  // จุดค่าล่าสุด (ปลายกราฟ) + ป้ายตัวเลข — ช่วง 24 ชม. กว้างมาก ค่าใหม่ทุกวินาทีขยับเส้นแค่เศษพิกเซล จึงต้องมีจุดให้เห็นว่ากราฟสดอยู่
+  const lastIdx = load.kw.length - 1;
+  const lastPoint = isLive && lastIdx >= 0 && load.kw[lastIdx] !== null ? { x: Date.parse(load.cats[lastIdx]), y: load.kw[lastIdx] as number } : null;
 
   // พลังงานรายวัน 14 วันล่าสุด: ผลต่างเลขมิเตอร์ kWh (หรืออินทิเกรต kW ถ้าไม่มีมิเตอร์)
   const useKwh = isOn(p, 'kwh');
@@ -254,6 +257,16 @@ function PointView({ p }: { p: PointConfig }) {
                 colors: ['#f59e0b'],
                 // ข้อมูลเข้ามาทุก ~1 วินาที — ปิดแอนิเมชันไม่ให้กราฟกระตุก
                 chart: { animations: { enabled: false } },
+                annotations: {
+                  points: lastPoint
+                    ? [{
+                        x: lastPoint.x,
+                        y: lastPoint.y,
+                        marker: { size: 5, fillColor: '#f59e0b', strokeColor: '#fff', strokeWidth: 2 },
+                        label: { text: `${lastPoint.y.toFixed(1)} kW`, borderColor: '#f59e0b', textAnchor: 'end', offsetX: -8, offsetY: 0, style: { background: '#f59e0b', color: '#fff', fontSize: '11px', fontWeight: 700 } },
+                      }]
+                    : [],
+                },
                 xaxis: { type: 'datetime', min: Date.now() - DAY_MS, max: Date.now(), labels: { datetimeUTC: false, format: 'HH:mm' } },
                 tooltip: { x: { format: 'dd/MM HH:mm' } },
                 noData: { text: t('points.no_history') },
