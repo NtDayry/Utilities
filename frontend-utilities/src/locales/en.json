@@ -1936,6 +1936,8 @@
     "kpi_watch": "Points to Watch",
     "all_normal": "All points normal",
     "tr_profile": "Transformer Load – Last 24 h (stacked)",
+    "tr_profile_metric": "Transformers – {{metric}}, last 24 h (stacked)",
+    "tr_profile_metric_lines": "Transformers – {{metric}}, last 24 h",
     "energy_by_point": "Energy Today by Point",
     "current_short": "Current",
     "today_short": "Today",

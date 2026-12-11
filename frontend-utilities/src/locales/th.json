@@ -1936,6 +1936,8 @@
     "kpi_watch": "จุดที่ต้องเฝ้าระวัง",
     "all_normal": "ทุกจุดทำงานปกติ",
     "tr_profile": "โหลดหม้อแปลง 24 ชั่วโมงล่าสุด (ซ้อนกัน)",
+    "tr_profile_metric": "หม้อแปลง – {{metric}} 24 ชม. ล่าสุด (ซ้อนกัน)",
+    "tr_profile_metric_lines": "หม้อแปลง – {{metric}} 24 ชม. ล่าสุด",
     "energy_by_point": "พลังงานวันนี้แยกตามจุด",
     "current_short": "กระแส",
     "today_short": "วันนี้",
