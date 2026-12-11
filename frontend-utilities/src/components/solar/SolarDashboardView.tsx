@@ -39,7 +39,6 @@ import type { AggregateResponse, PointConfig, PointLatest } from '@/types/point.
 import type { UtilityAlarmEvent } from '@/lib/utilityAlarms/types';
 import { useHasPermission } from '@/hooks/usePermission';
 import { useSolarChartPrefs, type ChartPeriod } from '@/store/solarChartPrefs';
-import type { HistoryAggregate } from '@/types/point.types';
 
 /**
  * ภาพรวมระบบโซลาร์เซลล์ (/solar/dashboard) — ข้อมูลชุดเดียวกับหน้า List View ของ Huawei FusionSolar (รูปแบบเป็นของระบบนี้เอง)
@@ -363,50 +362,77 @@ function PeriodPicker({ value, onChange }: { value: ChartPeriod; onChange: (p: C
   );
 }
 
-/** กำลังผลิตของทุกโรง (ซ้อนกัน = กำลังผลิตรวม) ตามช่วงปฏิทิน — วันนี้ (เฉลี่ย 5 นาที) / สัปดาห์นี้ · เดือนนี้ (รายชั่วโมง) / ปีนี้ (รายวัน) */
-const POWER_RANGE: Record<ChartPeriod, { agg: HistoryAggregate; fmt: string; tip: string; span: (d: Date) => [Date, Date] }> = {
-  day: { agg: '5m', fmt: 'HH:mm', tip: 'HH:mm', span: (d) => [d, addDays(d, 1)] },
-  week: { agg: '1h', fmt: 'ddd dd MMM', tip: 'ddd dd MMM HH:mm', span: (d) => [weekStart(d), addDays(weekStart(d), 7)] },
-  month: { agg: '1h', fmt: 'dd MMM', tip: 'dd MMM HH:mm', span: (d) => [new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth() + 1, 1)] },
-  year: { agg: '1d', fmt: 'MMM', tip: 'dd MMM yyyy', span: (d) => [new Date(d.getFullYear(), 0, 1), new Date(d.getFullYear() + 1, 0, 1)] },
-};
+/** ช่องของกราฟ (วันเริ่มของแต่ละช่อง) — ใช้ร่วมกันทั้งกราฟกำลังผลิตและพลังงานผลิต: 30 วัน / 12 สัปดาห์ / 12 เดือน / 5 ปี */
+function periodSlots(period: ChartPeriod, day: Date): Date[] {
+  if (period === 'week') {
+    const w0 = addDays(weekStart(day), -7 * 11);
+    return Array.from({ length: 12 }, (_, i) => addDays(w0, 7 * i));
+  }
+  if (period === 'month') return Array.from({ length: 12 }, (_, i) => new Date(day.getFullYear(), day.getMonth() - 11 + i, 1));
+  if (period === 'year') return Array.from({ length: 5 }, (_, i) => new Date(day.getFullYear() - 4 + i, 0, 1));
+  return Array.from({ length: 30 }, (_, i) => addDays(day, i - 29));
+}
+/** วันเริ่มของช่องที่วันที่ d อยู่ */
+function slotKey(period: ChartPeriod, d: Date): number {
+  if (period === 'week') return weekStart(d).getTime();
+  if (period === 'month') return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  if (period === 'year') return new Date(d.getFullYear(), 0, 1).getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+function slotLabel(period: ChartPeriod, d: Date, isEn: boolean): string {
+  const loc = isEn ? 'en-GB' : 'th-TH';
+  if (period === 'year') return String(isEn ? d.getFullYear() : d.getFullYear() + 543);
+  if (period === 'month') return d.toLocaleDateString(loc, { month: 'short', year: '2-digit' });
+  return d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+}
+
+/** กำลังผลิตสูงสุดของแต่ละโรงต่อช่อง (แกนเดียวกับกราฟพลังงานผลิต) — จากค่าสูงสุดรายวันของ kW */
 function PowerToday({ units, className = '' }: { units: PointConfig[]; className?: string }) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const base = useChartBase();
   const day = useToday();
-  const { powerPeriod, setPowerPeriod } = useSolarChartPrefs();
-  const rg = POWER_RANGE[powerPeriod];
-  const [start, end] = useMemo(() => rg.span(day), [day, rg]);
-  // ดึงถึงพรุ่งนี้ (อนาคตไม่มีข้อมูล) แต่แกน X แสดงเต็มช่วง
-  const fetchEnd = useMemo(() => new Date(Math.min(end.getTime(), day.getTime() + DAY_MS)), [end, day]);
+  const { powerPeriod: period, setPowerPeriod } = useSolarChartPrefs();
+  const slots = useMemo(() => periodSlots(period, day), [period, day]);
+  const start = slots[0];
+  const end = useMemo(() => new Date(day.getTime() + DAY_MS), [day]);
   const ids = units.filter((u) => u.fields.some((f) => f.key === 'kw' && f.enabled)).map((u) => u.id);
   const series = useMemo(() => ids.map((id) => ({ id, metric: 'kw' })), [ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { data: raw } = useRangeHistory(series, rg.agg, start, fetchEnd);
-  const data = raw?.aggregate === rg.agg && raw.buckets.length && Date.parse(raw.buckets[0]) < start.getTime() + DAY_MS ? raw : null;
+  const { data: raw } = useRangeHistory(series, '1d', start, end);
+  const data = raw && raw.buckets.length && Date.parse(raw.buckets[0]) <= start.getTime() + DAY_MS ? raw : null;
   const chartSeries = useMemo(() => {
-    const ts = (data?.buckets ?? []).map((b) => Date.parse(b));
+    const pos = new Map(slots.map((d, i) => [d.getTime(), i]));
     return ids.map((id) => {
       const u = units.find((x) => x.id === id);
-      const avg = valuesOf(data, id, 'kw', 'avg');
-      return { name: u ? pointName(u, isEn) : id, data: ts.map((x, i) => ({ x, y: avg[i] === null || avg[i] === undefined ? null : Number(avg[i]!.toFixed(2)) })) };
+      const mx = valuesOf(data, id, 'kw', 'max');
+      const out: (number | null)[] = slots.map(() => null);
+      (data?.buckets ?? []).forEach((b, i) => {
+        const v = mx[i];
+        const k = pos.get(slotKey(period, new Date(b)));
+        if (v === null || v === undefined || k === undefined) return;
+        out[k] = Math.max(out[k] ?? 0, v);
+      });
+      return { name: u ? pointName(u, isEn) : id, data: out.map((v) => (v === null ? null : Number(v.toFixed(2)))) };
     });
-  }, [data, units, isEn, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, units, isEn, slots, period, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const options = base({
-    chart: { type: 'area', stacked: true, id: 'solar-dash-power' },
+    chart: { type: 'bar', stacked: false, id: 'solar-dash-power' },
     colors: FREE_SYSTEMS.solar.chart,
-    stroke: { curve: 'smooth', width: 1.5 },
-    fill: { type: 'gradient', gradient: { opacityFrom: 0.45, opacityTo: 0.05 } },
-    xaxis: { type: 'datetime', min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: rg.fmt }, tooltip: { enabled: false } },
+    plotOptions: { bar: { columnWidth: period === 'day' ? '70%' : '55%', borderRadius: 2 } },
+    xaxis: {
+      categories: slots.map((d) => slotLabel(period, d, isEn)),
+      labels: { rotate: -45, hideOverlappingLabels: true },
+      ...(period === 'day' ? { tickAmount: 10 } : {}),
+    },
     yaxis: { min: 0, labels: { formatter: (v) => fmtNum(v, 0) }, title: { text: 'kW' } },
     legend: { position: 'top', horizontalAlign: 'left' },
-    tooltip: { shared: true, x: { format: rg.tip }, y: { formatter: (v) => (v === null || v === undefined ? '—' : `${fmtNum(v, 2)} kW`) } },
+    tooltip: { shared: true, intersect: false, y: { formatter: (v) => (v === null || v === undefined ? '—' : `${fmtNum(v, 2)} kW`) } },
     noData: { text: t('points.no_history') },
   });
   return (
-    <Card title={t(`solar_dash.power_${powerPeriod}`)} icon={<Activity className="h-4 w-4" />} className={className} action={<PeriodPicker value={powerPeriod} onChange={setPowerPeriod} />}>
+    <Card title={t(`solar_dash.power_${period}`)} icon={<Activity className="h-4 w-4" />} className={className} action={<PeriodPicker value={period} onChange={setPowerPeriod} />}>
       <div className="min-h-[300px] flex-1">
-        <Chart key={powerPeriod} options={options} series={chartSeries} type="area" height="100%" />
+        <Chart key={period} options={options} series={chartSeries} type="bar" height="100%" />
       </div>
     </Card>
   );
@@ -419,28 +445,12 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
 function DailyYield({ units }: { units: PointConfig[] }) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
-  const loc = isEn ? 'en-GB' : 'th-TH';
   const base = useChartBase();
   const day = useToday();
   const { yieldPeriod: period, setYieldPeriod } = useSolarChartPrefs();
-  // ช่องของกราฟ (วันเริ่มของแต่ละช่อง) ตามช่วงที่เลือก
-  const slots = useMemo(() => {
-    if (period === 'week') {
-      const w0 = addDays(weekStart(day), -7 * 11);
-      return Array.from({ length: 12 }, (_, i) => addDays(w0, 7 * i));
-    }
-    if (period === 'month') return Array.from({ length: 12 }, (_, i) => new Date(day.getFullYear(), day.getMonth() - 11 + i, 1));
-    if (period === 'year') return Array.from({ length: 5 }, (_, i) => new Date(day.getFullYear() - 4 + i, 0, 1));
-    return Array.from({ length: 30 }, (_, i) => addDays(day, i - 29));
-  }, [period, day]);
+  const slots = useMemo(() => periodSlots(period, day), [period, day]);
   const start = slots[0];
   const end = useMemo(() => new Date(day.getTime() + DAY_MS), [day]);
-  const slotOf = (d: Date) => {
-    if (period === 'week') return weekStart(d).getTime();
-    if (period === 'month') return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-    if (period === 'year') return new Date(d.getFullYear(), 0, 1).getTime();
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  };
   const ids = units.filter((u) => u.fields.some((f) => f.key === 'kwh_today' && f.enabled)).map((u) => u.id);
   const series = useMemo(() => ids.map((id) => ({ id, metric: 'kwh_today' })), [ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data: raw } = useRangeHistory(series, '1d', start, end);
@@ -453,19 +463,14 @@ function DailyYield({ units }: { units: PointConfig[] }) {
       const out: (number | null)[] = slots.map(() => null);
       (data?.buckets ?? []).forEach((b, i) => {
         const v = mx[i];
-        const k = pos.get(slotOf(new Date(b)));
+        const k = pos.get(slotKey(period, new Date(b)));
         if (v === null || v === undefined || k === undefined) return;
         out[k] = (out[k] ?? 0) + v;
       });
       return { name: u ? pointName(u, isEn) : id, data: out.map((v) => (v === null ? null : Number(v.toFixed(2)))) };
     });
-  }, [data, units, isEn, slots, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const label = (d: Date) =>
-    period === 'year'
-      ? String(isEn ? d.getFullYear() : d.getFullYear() + 543)
-      : period === 'month'
-        ? d.toLocaleDateString(loc, { month: 'short', year: '2-digit' })
-        : d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+  }, [data, units, isEn, slots, period, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = (d: Date) => slotLabel(period, d, isEn);
   const sum = chartSeries.reduce((s, x) => s + x.data.reduce<number>((a, v) => a + (v ?? 0), 0), 0);
   const options = base({
     chart: { type: 'bar', stacked: true, id: 'solar-dash-daily' },
