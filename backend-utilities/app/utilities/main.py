@@ -16,6 +16,7 @@ from app.utilities.config import settings
 from app.utilities.mqtt.hub import hub
 from app.utilities.points import repository as points_repo
 from app.utilities.points.builtins import BUILTINS
+from app.utilities.modbus import template_store
 from app.utilities.modbus.templates import upgrade_smartlogger_fields
 from app.utilities.points.model import normalize_point
 from app.utilities.routes import alarms, history, mqtt, points, settings as settings_routes, state_events, water_supply, water_systems, ws
@@ -71,6 +72,10 @@ async def _start_once() -> None:
         added = await points_repo.seed_builtins(domain, [normalize_point(domain, i) for i in items])
         if added:
             log.info("seeded %d %s point(s)", added, domain)
+    # ชุด register สำเร็จรูปตั้งต้น (ครั้งเดียวต่อ id — หลังจากนั้นแก้ / ลบได้จากหน้าตั้งค่า)
+    added_tpl = await template_store.seed_builtins()
+    if added_tpl:
+        log.info("seeded modbus template(s): %s", ", ".join(added_tpl))
     # จุดโซลาร์ (SmartLogger) ที่สร้างก่อนเพิ่ม register ชุดใหม่ → เติม field ที่ขาด (สตริง PV / AC ของอินเวอร์เตอร์ / ขนาดแผง)
     for cfg in await points_repo.list_points("solar"):
         up = upgrade_smartlogger_fields(cfg)

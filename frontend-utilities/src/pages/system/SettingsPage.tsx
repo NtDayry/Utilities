@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Shield, Database, Headset, BellRing } from 'lucide-react';
+import { Shield, Database, Headset, BellRing, Cpu } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import PageBreadcrumb from '@/components/common/navigation/PageBreadCrumb';
 import PageMeta from '@/components/common/page/PageMeta';
@@ -10,11 +10,12 @@ import PermissionsSettingsPanel from '@/components/system/settings/PermissionsSe
 import BackupSettingsPanel from '@/components/system/settings/BackupSettingsPanel';
 import SupportTeamSettingsPanel from '@/components/system/settings/SupportTeamSettingsPanel';
 import AlarmDisplaySettingsPanel from '@/components/system/settings/AlarmDisplaySettingsPanel';
+import ModbusTemplatesSettingsPanel from '@/components/system/settings/ModbusTemplatesSettingsPanel';
 import { useHasPermission } from '@/hooks/usePermission';
 import { PermissionConfig } from '@/config/permission.config';
 
-type SettingsTab = 'permissions' | 'backup' | 'support' | 'alarm';
-const TABS: SettingsTab[] = ['permissions', 'backup', 'support', 'alarm'];
+type SettingsTab = 'permissions' | 'backup' | 'support' | 'alarm' | 'modbus';
+const TABS: SettingsTab[] = ['permissions', 'backup', 'support', 'alarm', 'modbus'];
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -25,6 +26,8 @@ export default function SettingsPage() {
   const canSupport = useHasPermission(PermissionConfig.Modules.Settings.supportTab);
   // แท็บการแจ้งเตือน Alarm: ทุกคนที่เข้าหน้านี้ดูได้ (แก้ได้เมื่อมีสิทธิ์ alarm:display_settings — ตรวจในแผง)
   const canAlarm = true;
+  // แท็บชุด register (Modbus): ดูได้เมื่อมีสิทธิ์ตั้งค่าการรับข้อมูลของระบบใดระบบหนึ่ง (แก้ได้เฉพาะระบบที่มีสิทธิ์ — ตรวจในแผง)
+  const canModbus = useHasPermission(PermissionConfig.Modules.Settings.modbusTemplatesTab);
   // เปิดแท็บจากลิงก์ได้ (?tab=alarm จากหน้า Alarm รวม)
   const [params] = useSearchParams();
   const initialTab = params.get('tab') as SettingsTab | null;
@@ -34,6 +37,7 @@ export default function SettingsPage() {
     ...(canBackup ? (['backup'] as const) : []),
     ...(canSupport ? (['support'] as const) : []),
     ...(canAlarm ? (['alarm'] as const) : []),
+    ...(canModbus ? (['modbus'] as const) : []),
   ];
   const activeTab: SettingsTab | null = allowedTabs.includes(selectedTab) ? selectedTab : allowedTabs[0] ?? null;
 
@@ -120,6 +124,20 @@ export default function SettingsPage() {
           {t('page.settings.tabs.alarm')}
         </button>
         )}
+
+        {canModbus && (
+        <button
+          onClick={() => setActiveTab('modbus')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all ${
+            activeTab === 'modbus'
+              ? 'border-brand-500 text-brand-500 dark:border-brand-400 dark:text-brand-400 font-semibold'
+              : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+          }`}
+        >
+          <Cpu className="w-4 h-4" />
+          {t('page.settings.tabs.modbus_templates')}
+        </button>
+        )}
       </div>
 
       {/* Tab Panels */}
@@ -127,6 +145,7 @@ export default function SettingsPage() {
       {activeTab === 'backup' && canBackup && <BackupSettingsPanel />}
       {activeTab === 'support' && canSupport && <SupportTeamSettingsPanel />}
       {activeTab === 'alarm' && canAlarm && <AlarmDisplaySettingsPanel />}
+      {activeTab === 'modbus' && canModbus && <ModbusTemplatesSettingsPanel />}
       {activeTab === null && (
         <div className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
           {t('permission_guard.message')}

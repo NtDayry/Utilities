@@ -41,6 +41,12 @@ export interface ModbusTemplate {
   domains: PointDomain[];
   modbus: Omit<ModbusConfig, 'unitId'> & { unitId?: number };
   fields: PointField[];
+  /** หมายเหตุ (เช่น เอกสารอ้างอิง / ค่าที่ต้องตั้งที่มิเตอร์) */
+  notes?: string;
+  /** ชุดตั้งต้นจากโค้ด (คืนค่าเดิมได้) */
+  builtin?: boolean;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
 }
 export interface ModbusTestResult {
   ok: boolean;

@@ -26,6 +26,16 @@ Schneider Electric PowerLogic PM5350 (ระบบไฟฟ้าและมิ
     ต่างกันที่พลังงาน: PM5350 ไม่มีชุด Float32 ที่ 2700 → ใช้ Active Energy Delivered (Into Load) = 3204, INT64 หน่วย Wh (scale 0.001 → kWh)
     PM5350 มีแต่ RS-485 (Modbus RTU) → ต่อผ่าน gateway RS-485 → Modbus TCP เหมือน PM2230 ; Unit ID = Address ของมิเตอร์ (ค่าจากโรงงาน 1)
     เลข register ในเอกสารนับจาก 1 → address ที่ส่ง = เลขในเอกสาร − 1 ; Float32 / INT64 ลำดับ big-endian (ABCD)
+
+ENTES MPR-60S (ระบบไฟฟ้าและมิเตอร์)
+    เอกสาร: "MPR60S series User Manual v1.78" ของ ENTES หัวข้อ 3.11 Data Register Map (32 bit) — เลข address เป็นเลขฐาน 16 นับจาก 0
+    (ตัวอย่างในเอกสาร: อ่านแรงดันเฟส 1 = address 0000H) → ส่งตามเลขในเอกสารได้เลย
+    ชุด 32 บิต (4000H ขึ้นไป) คูณ CT / VT มาให้แล้ว (ชุด 16 บิตที่ 0000H ต้องคูณ CT / VT เอง — ไม่ใช้)
+    Long = u32, Signed Long = i32 ลำดับ Hi:Lo (ABCD) ; อ่านด้วย FC03
+    หน่วยในมิเตอร์: V × 0.01, A × 0.001, W / VAr / VA × 0.01 (→ kW คูณ 0.00001), PF × 0.001, Hz × 0.01
+    พลังงาน Import Active Energy (4078H) เป็นจำนวนเต็ม หน่วย kWh หรือ MWh ตาม "Energy Counter Unit" ที่ตั้งในมิเตอร์ (ค่าที่ใช้ = kWh)
+    ไม่มีกระแสเฉลี่ย (มีแต่ Total Current = ผลรวม) → ไม่ใส่ a_avg
+    MPR-60S มีแต่ RS-485 (Modbus RTU) → ต่อผ่าน gateway RS-485 → Modbus TCP ; Unit ID = Address ของมิเตอร์ (ค่าที่ใช้ตั้งต้น 1)
 """
 from __future__ import annotations
 
@@ -161,10 +171,32 @@ PM5350_REGS: dict[str, tuple] = {
     "kwh": (3204, "i64", True, 0.001),  # Active Energy Delivered (Into Load) — Wh, INT64
 }
 
+# ENTES MPR-60S: ชุด 32 บิต (คูณ CT / VT แล้ว) — address ฐาน 16 นับจาก 0 ตามเอกสาร
+_KW = 0.00001  # W × 0.01 → kW
+MPR60S_REGS: dict[str, tuple] = {
+    "kw": (0x4038, "i32", True, _KW),        # Total Active Power (Signed Long, W × 0.01)
+    "kva": (0x403C, "u32", True, _KW),       # Total Apparent Power (VA × 0.01)
+    "kvar": (0x403A, "i32", True, _KW),      # Total Reactive Power (VAr × 0.01)
+    "pf": (0x4092, "i32", True, 0.001),      # Total Power Factor (−1.000 … 1.000)
+    "hz": (0x4036, "u32", True, 0.01),       # Frequency
+    "v_ll": (0x4034, "u32", True, 0.01),     # Voltage LL (เฉลี่ยแรงดันสาย)
+    "v_l1": (0x4000, "u32", True, 0.01),     # Voltage LN1
+    "v_l2": (0x4002, "u32", True, 0.01),     # Voltage LN2
+    "v_l3": (0x4004, "u32", True, 0.01),     # Voltage LN3
+    "a_l1": (0x4006, "u32", True, 0.001),    # Current LN1
+    "a_l2": (0x4008, "u32", True, 0.001),    # Current LN2
+    "a_l3": (0x400A, "u32", True, 0.001),    # Current LN3
+    "kw_l1": (0x400E, "i32", True, _KW),     # Active Power L1
+    "kw_l2": (0x4010, "i32", True, _KW),     # Active Power L2
+    "kw_l3": (0x4012, "i32", True, _KW),     # Active Power L3
+    "kwh": (0x4078, "u32", True, 1),         # Import Active Energy (kWh เมื่อ Energy Counter Unit = kilo)
+}
 
-def el_meter_fields(regs: dict[str, tuple], unit: int) -> list[dict]:
+
+def el_meter_fields(regs: dict[str, tuple], unit: int, one_based: bool = True) -> list[dict]:
     """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register
-    regs[key] = (เลขในเอกสาร, ชนิด, เปิดใช้) หรือ (เลขในเอกสาร, ชนิด, เปิดใช้, scale)"""
+    regs[key] = (เลขในเอกสาร, ชนิด, เปิดใช้) หรือ (เลขในเอกสาร, ชนิด, เปิดใช้, scale)
+    one_based = เอกสารนับ register จาก 1 (Schneider) → address = เลขในเอกสาร − 1 ; False = ใช้เลขในเอกสารตรง ๆ (ENTES)"""
     out: list[dict] = []
     for key, *_ in EL_FIELDS:
         f = el_field(key)
@@ -174,7 +206,7 @@ def el_meter_fields(regs: dict[str, tuple], unit: int) -> list[dict]:
             f["enabled"] = on
             if rest:
                 f["scale"] = rest[0]
-            f["reg"] = {"unit": unit, "addr": doc_no - 1, "type": typ, "fn": 3}
+            f["reg"] = {"unit": unit, "addr": doc_no - 1 if one_based else doc_no, "type": typ, "fn": 3}
         out.append(f)
     return out
 
@@ -199,6 +231,14 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 1, **_POLL},
         "fields": el_meter_fields(PM5350_REGS, unit=1),
+    },
+    {
+        "id": "entes_mpr60s", "name": "ENTES MPR-60S — มิเตอร์ไฟฟ้า 3 เฟส (ผ่าน gateway RS-485, Unit ID 1)",
+        "nameEn": "ENTES MPR-60S — 3-phase power meter (via RS-485 gateway, Unit ID 1)",
+        "notes": "ชุด 32 บิต (4000H…) ที่คูณ CT/VT แล้ว ; พลังงานเป็น kWh เมื่อตั้ง Energy Counter Unit = kilo ที่มิเตอร์",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": el_meter_fields(MPR60S_REGS, unit=1, one_based=False),
     },
 )}
 

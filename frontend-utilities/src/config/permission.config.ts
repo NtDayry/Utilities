@@ -120,6 +120,8 @@ export const PermissionConfig = {
       supportDelete: PM.Actions.Support.Delete,
       // แท็บการแจ้งเตือน Alarm: ทุกคนที่เข้าหน้าตั้งค่าดูได้ — แก้ได้เมื่อมีสิทธิ์นี้
       alarmTab: PM.Actions.Alarm.DisplaySettings,
+      // แท็บชุด register (Modbus): สิทธิ์ตั้งค่าการรับข้อมูลของระบบใดก็ได้
+      modbusTemplatesTab: [PM.Electrical.Settings, PM.Wastewater.Settings, PM.Boiler.Settings, PM.Solar.Settings],
     },
 
     // หน้าตั้งค่าอุปกรณ์ Purified Water

@@ -9,6 +9,12 @@ GET    /points/{domain}/latest        (login)  ค่าล่าสุดขอ
 GET    /points/{domain}/summary?tz=   (login)  ยอดสะสมวันนี้ / เมื่อวาน / เดือนนี้  (domain = water ได้ด้วย)
 ทดสอบการเชื่อมต่อ / สแกนข้อความ: POST /mqtt/probe {broker, topic, system_id: "<domain>:<id>"}
 GET    /points/modbus/templates       (login)  ชุด register สำเร็จรูป (เช่น Huawei SmartLogger 3000)
+POST   /points/modbus/templates               (ตั้งค่าระบบนั้น)  เพิ่มชุด register  body: {id, name, nameEn, notes, domains: [domain], modbus, fields}
+PUT    /points/modbus/templates/{id}          (ตั้งค่าระบบนั้น)  แก้
+DELETE /points/modbus/templates/{id}          (ตั้งค่าระบบนั้น)  ลบ (ชุดตั้งต้นด้วย — คืนได้ด้วย builtins)
+POST   /points/modbus/templates/{id}/reset    (ตั้งค่าระบบนั้น)  ชุดตั้งต้น → ค่าจากโค้ด
+POST   /points/modbus/templates/builtins      (ตั้งค่าระบบใดก็ได้)  ใส่ชุดตั้งต้นที่ถูกลบกลับมา
+PUT    /points/modbus/templates/order         (ตั้งค่าระบบใดก็ได้)  เรียงลำดับ  body: [id, ...]
 POST   /points/{domain}/modbus/test   (admin)  ทดสอบอ่าน Modbus TCP  body: {modbus: {host, port, unitId, timeoutSec}, fields: [...]}
                                                → {ok, ms, error, values: {key: ค่าที่ถอดแล้ว (ยังไม่คูณ scale)}, errors: {key: ข้อผิดพลาด}}
 """
@@ -26,10 +32,10 @@ from app.utilities import db
 from app.utilities.auth import User, current_user, ensure
 from app.utilities.modbus.client import ModbusError, ModbusTcpClient, read_specs
 from app.utilities.modbus.poller import specs_of
-from app.utilities.modbus.templates import TEMPLATES
+from app.utilities.modbus import template_store
 from app.utilities.points import repository
 from app.utilities.points.builtins import BUILTINS
-from app.utilities.points.model import HOST_PATTERN, _field, _modbus, normalize_point, validate_point
+from app.utilities.points.model import DOMAINS, HOST_PATTERN, _field, _modbus, normalize_point, validate_point
 from app.utilities.routes.water_systems import _keep_password, _mask
 from app.utilities.services.ingest import ingestor
 from app.utilities.water.supply_source import SYSTEM_ID as SUPPLY_ID
@@ -50,9 +56,83 @@ def _clean(domain: str, item: object) -> dict:
     return cfg
 
 
+def _can_template(user: User, domains: list[str]) -> None:
+    """จัดการชุด register ของระบบไหน = ต้องมีสิทธิ์ตั้งค่าของระบบนั้น"""
+    for d in domains:
+        ensure(user, f"{d}:settings")
+
+
+def _template_body(body: object) -> dict:
+    cfg, errors = template_store.normalize_template(body)
+    if cfg is None:
+        raise HTTPException(422, detail={"errors": errors})
+    return cfg
+
+
 @router.get("/modbus/templates")
 async def modbus_templates(_: User = Depends(current_user)) -> list[dict]:
-    return list(TEMPLATES.values())
+    return await template_store.list_templates()
+
+
+@router.post("/modbus/templates")
+async def create_template(body: dict = Body(...), user_: User = Depends(current_user)) -> dict:
+    cfg = _template_body(body)
+    _can_template(user_, cfg["domains"])
+    out = await template_store.create(cfg, user_.username)
+    if out is None:
+        raise HTTPException(409, detail={"errors": {"id": "id_taken"}})
+    return out
+
+
+@router.put("/modbus/templates/order")
+async def reorder_templates(ids: list[str] = Body(...), user_: User = Depends(current_user)) -> list[dict]:
+    ensure(user_, *(f"{d}:settings" for d in DOMAINS))
+    await template_store.reorder([str(i) for i in ids][:500], user_.username)
+    return await template_store.list_templates()
+
+
+@router.post("/modbus/templates/builtins")
+async def restore_builtin_templates(user_: User = Depends(current_user)) -> dict:
+    """ใส่ชุดตั้งต้นที่ถูกลบไปแล้วกลับมา (ไม่แตะชุดที่มีอยู่)"""
+    ensure(user_, *(f"{d}:settings" for d in DOMAINS))
+    added = await template_store.seed_builtins(force=True, user=user_.username)
+    return {"added": added, "templates": await template_store.list_templates()}
+
+
+@router.put("/modbus/templates/{tid}")
+async def update_template(tid: str, body: dict = Body(...), user_: User = Depends(current_user)) -> dict:
+    old = await template_store.get_template(tid)
+    if old is None:
+        raise HTTPException(404, detail="template_not_found")
+    cfg = _template_body({**body, "id": tid})
+    _can_template(user_, [*old["domains"], *cfg["domains"]])
+    out = await template_store.update(tid, cfg, user_.username)
+    if out is None:
+        raise HTTPException(404, detail="template_not_found")
+    return out
+
+
+@router.post("/modbus/templates/{tid}/reset")
+async def reset_template(tid: str, user_: User = Depends(current_user)) -> dict:
+    """ชุดตั้งต้น → กลับเป็นค่าจากโค้ด"""
+    old = await template_store.get_template(tid)
+    if old is not None:
+        _can_template(user_, old["domains"])
+    out = await template_store.reset_builtin(tid, user_.username)
+    if out is None:
+        raise HTTPException(404, detail="template_not_builtin")
+    _can_template(user_, out["domains"])
+    return out
+
+
+@router.delete("/modbus/templates/{tid}")
+async def delete_template(tid: str, user_: User = Depends(current_user)) -> dict:
+    old = await template_store.get_template(tid)
+    if old is None:
+        raise HTTPException(404, detail="template_not_found")
+    _can_template(user_, old["domains"])
+    await template_store.delete(tid)
+    return {"deleted": tid}
 
 
 def test_limit(timeout_sec: float) -> float:
