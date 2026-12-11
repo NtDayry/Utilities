@@ -1894,7 +1894,7 @@
     "limit_80": "80% rating line",
     "daily_energy": "Daily Energy (last 14 days)",
     "load_metric": "Data group",
-    "load_group_now": "Now (group avg)",
+    "load_group_now": "Average",
     "load_group": {
       "power": "Power (kW / kVA / kVAR)",
       "power_phase": "Power per phase (L1 / L2 / L3)",
