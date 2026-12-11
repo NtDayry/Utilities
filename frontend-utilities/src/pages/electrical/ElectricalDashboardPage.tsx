@@ -22,6 +22,7 @@ const TYPE_ICON: Record<ElectricalType, ReactNode> = {
   chiller: <Snowflake className="h-4.5 w-4.5" />,
   utility: <Factory className="h-4.5 w-4.5" />,
   generator: <Fuel className="h-4.5 w-4.5" />,
+  ats: <Zap className="h-4.5 w-4.5" />,
 };
 const TR_COLORS = ['#465fff', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
 const DAY_SPAN = 24 * 3_600_000;

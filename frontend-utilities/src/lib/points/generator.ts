@@ -1,0 +1,93 @@
+/** ระบบเครื่องปั่นไฟ + ATS — ถอดค่าสถานะของ ABB ATS022 และส่งคำสั่งไปคอนโทรลเลอร์ Deep Sea (GenComm) */
+import { api, API_URL } from '@/api';
+import type { PointLatest } from '@/types/point.types';
+
+export type GenCommand = 'auto' | 'manual' | 'start' | 'stop' | 'reset';
+export const GEN_COMMANDS: GenCommand[] = ['auto', 'manual', 'start', 'stop', 'reset'];
+
+/** คำสั่งที่มีผลกับการจ่ายไฟ — ต้องยืนยันด้วยการพิมพ์ชื่อคำสั่ง */
+export const DANGEROUS: GenCommand[] = ['start', 'stop', 'manual'];
+
+export const sendGenCommand = (pointId: string, command: GenCommand): Promise<{ ok: boolean }> =>
+  api.post(`${API_URL.UTILITIES}/generator/${encodeURIComponent(pointId)}/command`, { command }, { timeout: 20_000 }).then((r) => r.data);
+
+export const setGenControlEnabled = (pointId: string, enabled: boolean): Promise<{ ok: boolean; enabled: boolean }> =>
+  api.put(`${API_URL.UTILITIES}/generator/${encodeURIComponent(pointId)}/control-enabled`, { enabled }).then((r) => r.data);
+
+const num = (m: Record<string, number> | undefined, k: string) => (m && typeof m[k] === 'number' && Number.isFinite(m[k]) ? m[k] : null);
+
+export interface AtsReading {
+  ln1V: number | null;
+  ln1Hz: number | null;
+  ln2V: number | null;
+  ln2Hz: number | null;
+  /** 0 ปกติ, 1 ไม่มีไฟ, 2 แรงดันต่ำ, 3 แรงดันเกิน, 4 เฟสหาย, 5 ไม่สมดุล, 6 ลำดับเฟสผิด, 7 ความถี่ผิด */
+  ln1State: number | null;
+  ln2State: number | null;
+  /** 0 ใช้ไฟหลัก, 1 กำลังสลับไปปั่นไฟ, 2 ใช้ปั่นไฟ, 3 กำลังสลับกลับ, 4 สลับไม่สำเร็จ */
+  switching: number | null;
+  /** 1 เปิด, 2 ปิด, 3 ถอดออก */
+  cb1: number | null;
+  cb2: number | null;
+  /** 1 เดิน, 2 หยุด, 3 alarm */
+  gen: number | null;
+  alarm: number | null;
+  auto: boolean | null;
+  at: number | null;
+  stale: boolean;
+}
+
+export function atsReadingOf(l: PointLatest | undefined): AtsReading {
+  const m = l?.metrics;
+  const auto = num(m, 'ats_auto');
+  return {
+    ln1V: num(m, 'ln1_v'),
+    ln1Hz: num(m, 'ln1_hz'),
+    ln2V: num(m, 'ln2_v'),
+    ln2Hz: num(m, 'ln2_hz'),
+    ln1State: num(m, 'ln1_state'),
+    ln2State: num(m, 'ln2_state'),
+    switching: num(m, 'ats_switch'),
+    cb1: num(m, 'cb1_state'),
+    cb2: num(m, 'cb2_state'),
+    gen: num(m, 'ats_gen'),
+    alarm: num(m, 'ats_alarm'),
+    auto: auto === null ? null : auto >= 0.5,
+    at: l?.at ? Date.parse(l.at) : null,
+    stale: l ? l.stale : true,
+  };
+}
+
+/** bit ของ alarm ATS022 (register 2007) → key คำแปล generator_page.ats_alarm.* */
+export const ATS_ALARM_BITS: [number, string][] = [
+  [0x0001, 'open1'],
+  [0x0002, 'open2'],
+  [0x0004, 'open3'],
+  [0x0008, 'close1'],
+  [0x0010, 'close2'],
+  [0x0020, 'close3'],
+  [0x0100, 'logic_disable'],
+  [0x0200, 'external'],
+  [0x0400, 'cb1_trip'],
+  [0x0800, 'cb2_trip'],
+  [0x1000, 'gen_alarm'],
+];
+export const atsAlarmKeys = (mask: number | null) => (mask ? ATS_ALARM_BITS.filter(([b]) => (mask & b) !== 0).map(([, k]) => k) : []);
+
+export type Source = 'mains' | 'gen' | 'switching' | 'none' | null;
+
+/**
+ * แหล่งที่จ่ายโหลดตอนนี้
+ * มี ATS: ดูจาก CB1/CB2 ก่อน (ปิด = จ่าย) แล้วสถานะการสลับ ; ไม่มี: ใช้ค่าจากคอนโทรลเลอร์เครื่องปั่นไฟ
+ */
+export function loadSource(ats: AtsReading | null, gen: { supply: 'gen' | 'mains' | null } | null): Source {
+  if (ats && !ats.stale) {
+    if (ats.cb2 === 2) return 'gen';
+    if (ats.cb1 === 2) return 'mains';
+    if (ats.switching === 1 || ats.switching === 3) return 'switching';
+    if (ats.switching === 2) return 'gen';
+    if (ats.switching === 0) return 'mains';
+    if (ats.cb1 === 1 && ats.cb2 === 1) return 'none';
+  }
+  return gen?.supply ?? null;
+}

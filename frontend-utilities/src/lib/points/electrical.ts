@@ -8,7 +8,7 @@ export const EL_GROUPS: { id: string; types: ElectricalType[] }[] = [
   { id: 'el_main', types: ['main'] },
   { id: 'el_tr', types: ['transformer'] },
   { id: 'el_load', types: ['chiller', 'utility'] },
-  { id: 'el_gen', types: ['generator'] },
+  { id: 'el_gen', types: ['generator', 'ats'] },
 ];
 
 export const electricalDetailPath = (id: string) => URL.ELECTRICAL_POINT_ROUTE.replace(':pointKey', encodeURIComponent(id));

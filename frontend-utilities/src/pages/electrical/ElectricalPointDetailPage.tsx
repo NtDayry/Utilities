@@ -25,6 +25,7 @@ const TYPE_ICON: Record<ElectricalType, ReactNode> = {
   chiller: <Snowflake className="h-5 w-5" />,
   utility: <Wind className="h-5 w-5" />,
   generator: <Fuel className="h-5 w-5" />,
+  ats: <Zap className="h-5 w-5" />,
 };
 const TR_PF = 0.8; // ตัวประกอบกำลังมาตรฐานที่ใช้แปลงพิกัด kVA → kW (เส้นเตือน 80%)
 const DAY_MS = 86_400_000;

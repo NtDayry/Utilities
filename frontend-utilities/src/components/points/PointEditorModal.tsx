@@ -38,6 +38,7 @@ import { DEFAULT_BROKER, feedKey, type Feed, type FeedSnapshot } from '@/lib/wat
 import { isValidBrokerUrl, isValidPath, isValidTopic, readPath, scanPayload, slugify, toBool, toNum, uniqueId, type ScannedPoint } from '@/lib/waterSystems/model';
 import {
   EL_GENERATOR_KEYS,
+  EL_ATS_KEYS,
   EL_GENERATOR_ON,
   FIELD_KEY,
   FIELD_KINDS,
@@ -98,6 +99,7 @@ const TYPE_ICON: Record<string, ReactNode> = {
   effluent: <ShieldCheck className="h-4 w-4" />,
   equipment: <Cpu className="h-4 w-4" />,
   generator: <Fuel className="h-4 w-4" />,
+  ats: <Zap className="h-4 w-4" />,
   boiler: <Flame className="h-4 w-4" />,
   fuel: <Fuel className="h-4 w-4" />,
   water: <Droplets className="h-4 w-4" />,
@@ -112,6 +114,7 @@ const EL_SECTIONS: { id: string; keys: string[] }[] = [
   { id: 'phase_power', keys: ['kw_l1', 'kw_l2', 'kw_l3'] },
   { id: 'energy', keys: ['kwh', 'phase_loss'] },
   { id: 'generator', keys: EL_GENERATOR_KEYS },
+  { id: 'ats', keys: EL_ATS_KEYS },
 ];
 
 const input =

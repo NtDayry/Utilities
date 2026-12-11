@@ -213,6 +213,8 @@
     "water_supply_settings": "Water Supply Control & Settings",
     "electrical_system": "Electrical & Power",
     "electrical_dashboard": "Power Meter Dashboard",
+    "generator_system": "Generator System",
+    "generator_dashboard": "Generator & ATS",
     "electrical_reports": "Energy Consumption Reports",
     "electrical_alarms": "Electrical Alarms",
     "electrical_settings": "Electrical Alarm Settings",
@@ -1931,6 +1933,7 @@
     "status_offline": "Comm lost",
     "status_not_connected": "Not connected",
     "type_generator": "Generator",
+    "type_ats": "Transfer switch (ATS)",
     "status_fault": "Fault",
     "status_low_fuel": "Low fuel",
     "gen": {
@@ -3202,7 +3205,8 @@
       "transformer": "Transformer",
       "chiller": "Chiller",
       "utility": "Utility",
-      "generator": "Generator"
+      "generator": "Generator",
+      "ats": "Transfer switch (ATS)"
     },
     "type_wastewater": {
       "process": "Treatment unit (process)",
@@ -3267,7 +3271,19 @@
       "control_mode": "Controller mode",
       "starts": "Number of starts",
       "mains_v": "Mains voltage L1-N",
-      "mains_hz": "Mains frequency"
+      "mains_hz": "Mains frequency",
+      "ln1_v": "ATS: LN1 voltage (mains)",
+      "ln1_hz": "ATS: LN1 frequency",
+      "ln2_v": "ATS: LN2 voltage (generator)",
+      "ln2_hz": "ATS: LN2 frequency",
+      "ln1_state": "ATS: LN1 line status (code)",
+      "ln2_state": "ATS: LN2 line status (code)",
+      "ats_switch": "ATS: switching status (code)",
+      "cb1_state": "ATS: CB1 status (code)",
+      "cb2_state": "ATS: CB2 status (code)",
+      "ats_gen": "ATS: generator status (code)",
+      "ats_alarm": "ATS: alarms (bitmask)",
+      "ats_auto": "ATS: Auto mode"
     },
     "col": {
       "on": "On",
@@ -3390,7 +3406,8 @@
       "current": "Current",
       "phase_power": "Power per phase",
       "energy": "Energy and signals",
-      "generator": "Generator"
+      "generator": "Generator",
+      "ats": "Transfer switch (ATS)"
     },
     "add_boiler": "Add boiler unit",
     "add_solar": "Add solar point",
@@ -4005,6 +4022,135 @@
       "key": "Key must start with a–z followed by a–z, 0–9 or _",
       "key_dup": "Duplicate key",
       "fix": "Fix the fields in red before saving"
+    }
+  },
+  "generator_page": {
+    "title": "Generator & ATS",
+    "empty": "No generator or ATS points yet — add one in Electrical data source settings (type \"Generator\" or \"Transfer switch (ATS)\", then apply the DSE7320 MKII / ABB ATS022 register set)",
+    "controller": "Controller",
+    "badge": {
+      "trip": "Generator trip",
+      "shutdown": "Generator shutdown alarm",
+      "ats_alarm": "ATS alarm"
+    },
+    "settings_gen": "Generator settings",
+    "settings_ats": "ATS settings",
+    "offline_title": "Lost communication with the generator controller",
+    "offline_desc": "Values shown were last received at {{time}} — commands are blocked until communication returns",
+    "mains_ln1": "Mains (LN1)",
+    "gen_ln2": "Generator (LN2)",
+    "mains_short": "mains",
+    "gen_short": "generator",
+    "load": "Plant load",
+    "diagram": "Power supply diagram (single line)",
+    "comm": "Communication status",
+    "comm_ok": "Online",
+    "engine": "Engine",
+    "output": "Electrical output",
+    "ats": "Transfer switch (ATS)",
+    "no_gen": "No generator point yet",
+    "no_ats": "No ATS point yet — add a point of type \"Transfer switch (ATS)\" and apply the ABB ATS022 register set",
+    "alarm_shutdown": "Shutdown alarm",
+    "ats_mode": "ATS mode",
+    "ats_switching": "Switching status",
+    "ats_gen": "Generator (seen by ATS)",
+    "ats_alarms": "ATS alarms",
+    "no_alarm": "No alarms",
+    "history": "Power, fuel and mains — last 24 h",
+    "source": {
+      "mains": "Mains on load",
+      "gen": "Generator on load",
+      "switching": "Transferring",
+      "none": "No supply (both CBs open)"
+    },
+    "switching": {
+      "0": "On mains",
+      "1": "Transferring to generator",
+      "2": "On generator",
+      "3": "Returning to mains",
+      "4": "Transfer failed"
+    },
+    "line": {
+      "0": "OK",
+      "1": "No voltage",
+      "2": "Undervoltage",
+      "3": "Overvoltage",
+      "4": "Phase missing",
+      "5": "Voltage unbalance",
+      "6": "Wrong phase sequence",
+      "7": "Invalid frequency"
+    },
+    "cb": {
+      "1": "Open",
+      "2": "Closed",
+      "3": "Withdrawn"
+    },
+    "ats_gen_state": {
+      "1": "Running",
+      "2": "Stopped",
+      "3": "Alarm"
+    },
+    "ats_alarm": {
+      "open1": "CB1 open failure",
+      "open2": "CB2 open failure",
+      "open3": "CB3 open failure",
+      "close1": "CB1 close failure",
+      "close2": "CB2 close failure",
+      "close3": "CB3 close failure",
+      "logic_disable": "Logic disable",
+      "external": "External alarm",
+      "cb1_trip": "CB1 trip",
+      "cb2_trip": "CB2 trip",
+      "gen_alarm": "Generator alarm"
+    },
+    "cmd": {
+      "auto": "Auto",
+      "manual": "Manual",
+      "start": "Start",
+      "stop": "Stop",
+      "reset": "Reset alarms"
+    },
+    "cmd_desc": {
+      "auto": "Automatic mode: the controller starts and takes the load on mains failure and returns to mains when it recovers (normal mode)",
+      "manual": "Manual mode: the set will not start on mains failure until it is back in Auto",
+      "start": "Start the engine (controller must be in Manual) — the engine cranks immediately",
+      "stop": "Stop mode: a running set stops and will not start on mains failure",
+      "reset": "Clear alarms whose cause has gone (active alarms stay)"
+    },
+    "blocked": {
+      "unknown_command": "Invalid command",
+      "not_generator": "This point is not a generator",
+      "control_disabled": "\"Allow remote control\" is off for this generator",
+      "not_modbus": "The point must read via Modbus with the gateway IP set",
+      "no_data": "No recent data from the controller (communication lost)",
+      "need_manual": "Start is only allowed when the controller is in Manual",
+      "alarm_active": "A shutdown / trip alarm is active — check on site and reset first",
+      "mains_down": "Mains has failed and the set is on load — Stop would black out the plant",
+      "too_fast": "A command was just sent — wait a moment and try again",
+      "write_failed": "Could not send the command to the controller"
+    },
+    "ctl": {
+      "title": "Generator control (Deep Sea)",
+      "remote_on": "Remote control: on",
+      "remote_off": "Remote control: off",
+      "confirm_enable": "Allow controlling this generator from the web? (users with electrical:control can Start / Stop / change mode)",
+      "confirm_disable": "Turn off web control for this generator?",
+      "enabled_msg": "Remote control enabled",
+      "disabled_msg": "Remote control disabled",
+      "toggle_failed": "Save failed",
+      "no_permission": "Requires the \"Electrical: remote generator / ATS control\" permission",
+      "safety": "Before every command, make sure nobody is working at the set or the ATS panel — Stop / Manual during a mains failure cuts power; every command is recorded in the Audit Log",
+      "ats_note": "ATS022: web control isn't available yet — it needs ABB's register map (1SDH001337R0001) and the ATS set to Remote (its display shows L = Local now)",
+      "step": "Step {{n}}/2",
+      "check_site": "I have checked on site: nobody is working at the generator or ATS panel, and I understand what this command does",
+      "type_word": "Type {{word}} to confirm",
+      "audit_note": "This command is recorded in the Audit Log with your username and time",
+      "cancel": "Cancel",
+      "next": "Next",
+      "send": "Send command",
+      "sending": "Sending…",
+      "sent": "{{cmd}} sent — watch the status for the result",
+      "send_failed": "Failed to send the command"
     }
   }
 }

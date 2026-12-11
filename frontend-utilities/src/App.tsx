@@ -38,6 +38,7 @@ const WaterTankDetail = lazy(() => import('@/pages/water-supply/WaterTankDetailP
 const WaterSupplyControl = lazy(() => import('@/pages/water-supply/WaterSupplyControlPage'));
 const ElectricalPointDetail = lazy(() => import('@/pages/electrical/ElectricalPointDetailPage'));
 const ElectricalDashboard = lazy(() => import('@/pages/electrical/ElectricalDashboardPage'));
+const GeneratorSystemPage = lazy(() => import('@/pages/generator/GeneratorSystemPage'));
 const ElectricalReports = lazy(() => import('@/pages/electrical/ElectricalReportsPage'));
 const WastewaterDashboard = lazy(() => import('@/pages/wastewater/WastewaterDashboardPage'));
 const WastewaterUnitDetail = lazy(() => import('@/pages/wastewater/WastewaterUnitDetailPage'));
@@ -221,6 +222,9 @@ export default function App() {
             <Route path={URL.ELECTRICAL_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_alarms}><UtilityAlarmReportPage system="electrical" /></PermissionGuard>} />
             <Route path={URL.ELECTRICAL_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_alarm_settings}><UtilityAlarmSettingsPage system="electrical" /></PermissionGuard>} />
             <Route path="/electricity" element={<Navigate to={URL.ELECTRICAL_DASHBOARD} replace />} />
+
+            {/* ระบบเครื่องปั่นไฟ + ATS */}
+            <Route path={URL.GENERATOR} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_view}><GeneratorSystemPage /></PermissionGuard>} />
 
             {/* Wastewater */}
             <Route path={URL.WASTEWATER_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_view}><WastewaterDashboard /></PermissionGuard>} />

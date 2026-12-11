@@ -6,7 +6,7 @@ import type { RecordingConfig } from '@/lib/recording';
 export type PointDomain = 'electrical' | 'wastewater' | 'boiler' | 'solar';
 /** domain ที่ใช้ค่าที่อ่านแบบตั้งเอง (key / ชื่อ / หน่วย / ช่วงเหมาะสม / ค่ามาตรฐาน) */
 export type FreeDomain = Exclude<PointDomain, 'electrical'>;
-export type ElectricalType = 'main' | 'transformer' | 'chiller' | 'utility' | 'generator';
+export type ElectricalType = 'main' | 'transformer' | 'chiller' | 'utility' | 'generator' | 'ats';
 export type WastewaterType = 'process' | 'effluent' | 'equipment';
 export type BoilerType = 'boiler' | 'fuel' | 'water' | 'equipment';
 export type SolarType = 'array' | 'inverter' | 'equipment';
@@ -115,6 +115,8 @@ export interface PointConfig {
   fields: PointField[];
   /** การบันทึก — จุดที่บันทึกก่อนมีค่านี้ไม่มี (ใช้ normalizeRecording) */
   recording?: RecordingConfig;
+  /** เครื่องปั่นไฟ: สั่งงานจากหน้าเว็บ (ไม่มี = ปิด) */
+  control?: { enabled: boolean };
   createdAt: string;
   updatedAt: string;
 }

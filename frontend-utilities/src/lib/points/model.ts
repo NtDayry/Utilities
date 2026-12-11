@@ -7,7 +7,7 @@ import { ID_PATTERN, isValidBrokerUrl, isValidPath, isValidTopic } from '@/lib/w
 import { defaultRecording } from '@/lib/recording';
 import { ALL_REG_TYPES } from '@/lib/modbus/types';
 
-export const EL_TYPES: ElectricalType[] = ['main', 'transformer', 'chiller', 'utility', 'generator'];
+export const EL_TYPES: ElectricalType[] = ['main', 'transformer', 'chiller', 'utility', 'generator', 'ats'];
 export const WW_TYPES: WastewaterType[] = ['process', 'effluent', 'equipment'];
 export const BO_TYPES: BoilerType[] = ['boiler', 'fuel', 'water', 'equipment'];
 export const SO_TYPES: SolarType[] = ['array', 'inverter', 'equipment'];
@@ -69,7 +69,21 @@ export const EL_FIELDS: [string, string, number, FieldKind][] = [
   ['starts', '', 0, 'counter'],
   ['mains_v', 'V', 1, 'value'],
   ['mains_hz', 'Hz', 2, 'value'],
+  // ATS (เช่น ABB ATS022) — LN1 = ไฟหลัก, LN2 = เครื่องปั่นไฟ
+  ['ln1_v', 'V', 1, 'value'],
+  ['ln1_hz', 'Hz', 2, 'value'],
+  ['ln2_v', 'V', 1, 'value'],
+  ['ln2_hz', 'Hz', 2, 'value'],
+  ['ln1_state', '', 0, 'value'],
+  ['ln2_state', '', 0, 'value'],
+  ['ats_switch', '', 0, 'value'],
+  ['cb1_state', '', 0, 'value'],
+  ['cb2_state', '', 0, 'value'],
+  ['ats_gen', '', 0, 'value'],
+  ['ats_alarm', '', 0, 'value'],
+  ['ats_auto', '', 0, 'onoff'],
 ];
+export const EL_ATS_KEYS = ['ln1_v', 'ln1_hz', 'ln2_v', 'ln2_hz', 'ln1_state', 'ln2_state', 'ats_switch', 'cb1_state', 'cb2_state', 'ats_gen', 'ats_alarm', 'ats_auto'];
 export const EL_DEFAULT_ON = ['kw', 'pf', 'hz', 'v_l1', 'v_l2', 'v_l3', 'a_l1', 'a_l2', 'a_l3', 'kwh'];
 /** ค่าที่เปิดเพิ่มเมื่อเป็นเครื่องปั่นไฟ */
 export const EL_GENERATOR_ON = ['running', 'fuel_pct', 'run_hours', 'battery_v', 'coolant_c', 'gen_fault'];

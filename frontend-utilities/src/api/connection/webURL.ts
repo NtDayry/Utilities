@@ -36,6 +36,8 @@ export const URL = {
   WATER_SUPPLY_SETTINGS: '/water-supply/settings',
   WATER_SUPPLY_MQTT: '/water-supply/mqtt',
   ELECTRICAL_DASHBOARD: '/electricity/dashboard',
+  /** ระบบเครื่องปั่นไฟ + ATS (ข้อมูลจากจุดวัดไฟฟ้าชนิด generator / ats) */
+  GENERATOR: '/generator',
   ELECTRICAL_REPORTS: '/electricity/reports',
   ELECTRICAL_MQTT: '/electricity/mqtt',
   ELECTRICAL_POINT_ROUTE: '/electricity/meters/:pointKey',

@@ -143,6 +143,30 @@ class ModbusTcpClient:
             return [(data[i // 8] >> (i % 8)) & 1 for i in range(count)]
         return list(struct.unpack(f">{count}H", body[2 : 2 + count * 2]))
 
+    async def write_registers(self, unit: int, address: int, values: list[int]) -> None:
+        """FC16 Write Multiple Registers — ใช้สั่งงาน (เช่น control key ของ Deep Sea GenComm ที่ต้องเขียน 2 register ในคำขอเดียว)
+        อุปกรณ์ตอบ exception → ModbusException ; การเชื่อมต่อเสีย / หมดเวลา → ModbusError"""
+        if not 1 <= len(values) <= 123 or not 0 <= address <= 0xFFFF or address + len(values) > 0x10000:
+            raise ValueError("register range out of bounds")
+        async with self._lock:
+            await self.connect()
+            self._tid = (self._tid % 0xFFFF) + 1
+            tid = self._tid
+            pdu = struct.pack(f">BHHB{len(values)}H", 16, address, len(values), len(values) * 2, *[v & 0xFFFF for v in values])
+            frame = struct.pack(">HHHB", tid, 0, len(pdu) + 1, unit & 0xFF) + pdu
+            try:
+                body = await asyncio.wait_for(self._exchange(frame, tid), self.timeout)
+            except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as exc:
+                await self.close()
+                raise ModbusError(f"write {self.host}:{self.port} unit {unit} @{address} failed: {exc.__class__.__name__}") from exc
+            except ModbusError:
+                await self.close()
+                raise
+        if body[0] == 16 | 0x80:
+            raise ModbusException(body[1] if len(body) > 1 else 0)
+        if body[0] != 16 or len(body) < 5 or struct.unpack(">HH", body[1:5]) != (address, len(values)):
+            raise ModbusError("unexpected response")
+
     async def _exchange(self, frame: bytes, tid: int) -> bytes:
         """ส่งคำขอแล้วอ่านจนเจอคำตอบที่ tid ตรง (ทิ้งคำตอบค้างของคำขอเก่า) — ผู้เรียกครอบด้วย timeout"""
         assert self._writer is not None and self._reader is not None

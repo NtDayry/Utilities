@@ -20,6 +20,7 @@ from app.utilities.modbus import template_store
 from app.utilities.modbus.templates import upgrade_smartlogger_fields
 from app.utilities.points.model import normalize_point
 from app.utilities.routes import alarms, history, mqtt, points, settings as settings_routes, state_events, water_supply, water_systems, ws
+from app.utilities.routes import generator
 from app.utilities.services.alarms import engine
 from app.utilities.services.ingest import ingestor
 from app.utilities.water.supply_source import source as supply_source
@@ -52,7 +53,7 @@ async def utilities_health() -> dict:
 
 def utilities_routers() -> list[tuple[APIRouter, str]]:
     p = settings.API_PREFIX
-    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
+    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (generator.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
 
 
 # ลองเริ่มใหม่อัตโนมัติเมื่อเริ่มไม่สำเร็จ (เช่น DB / TimescaleDB ยังไม่พร้อมตอน Docker เพิ่งขึ้น)

@@ -46,6 +46,13 @@ Deep Sea Electronics DSE7320 MKII (เครื่องปั่นไฟ — �
     3/4 (772) Control mode: 0 Stop, 1 Auto, 2 Manual, 3 Test on load, 4 Auto + manual restore, 5 User config, 6 Test off load, 7 Off
     ต่อทางพอร์ต RS-485 (Modbus RTU) ผ่าน gateway RS-485 → Modbus TCP เหมือน PM2230 ; Slave ID ค่าที่พบบ่อย = 10
     (ตั้ง Slave ID / baud ได้ใน DSE Configuration Suite → Communications ; 8N1)
+
+ABB ATS022 (สวิตช์สลับแหล่งจ่ายอัตโนมัติ — ระบบไฟฟ้า จุดชนิด ats)
+    Modbus RTU ทาง RS-485 (ค่าจากโรงงาน: Address 1, 9600 bps, ไม่มี parity, 1 stop bit) → ต่อผ่าน gateway RS-485 → Modbus TCP
+    ตาราง register ฉบับเต็มอยู่ในเอกสาร ABB 1SDH001337R0001 (ยังไม่ได้ตรวจกับเครื่องจริง) — ชุดนี้ใช้ register สถานะ 2000–2007 (FC03)
+    จากคู่มือ ATS022 รุ่นก่อน: 2000 สถานะสาย Normal (LN1), 2001 สถานะสาย Emergency (LN2), 2002 สถานะการสลับ, 2003/2004 สถานะ CB1/CB2,
+    2006 สถานะเครื่องปั่นไฟ, 2007 alarm (bitmask) — แรงดัน/ความถี่ LN1/LN2 และโหมด Auto ยังไม่มีเลข register (เติมได้ในหน้าตั้งค่าชุด register)
+    ถ้าอ่านได้ค่าเลื่อนไป 1 ตำแหน่ง ให้ลองลบ 1 จากทุก address (บางเอกสารนับจาก 1)
 """
 from __future__ import annotations
 
@@ -243,6 +250,18 @@ DSE7320_REGS: dict[str, tuple] = {
 }
 
 
+# ABB ATS022 — key → (address, ชนิด, เปิดใช้, scale) ; ยังไม่ได้ตรวจกับเครื่องจริง (ดูหมายเหตุบนสุด)
+ATS022_REGS: dict[str, tuple] = {
+    "ln1_state": (2000, "u16", True, 1),
+    "ln2_state": (2001, "u16", True, 1),
+    "ats_switch": (2002, "u16", True, 1),
+    "cb1_state": (2003, "u16", True, 1),
+    "cb2_state": (2004, "u16", True, 1),
+    "ats_gen": (2006, "u16", True, 1),
+    "ats_alarm": (2007, "u16", True, 1),
+}
+
+
 def el_meter_fields(regs: dict[str, tuple], unit: int, one_based: bool = True) -> list[dict]:
     """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register
     regs[key] = (เลขในเอกสาร, ชนิด, เปิดใช้) หรือ (เลขในเอกสาร, ชนิด, เปิดใช้, scale)
@@ -297,6 +316,14 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 10, **_POLL},
         "fields": el_meter_fields(DSE7320_REGS, unit=10, one_based=False),
+    },
+    {
+        "id": "abb_ats022", "name": "ABB ATS022 — สวิตช์สลับแหล่งจ่ายอัตโนมัติ (ผ่าน gateway RS-485, Address 1)",
+        "nameEn": "ABB ATS022 — automatic transfer switch (via RS-485 gateway, Address 1)",
+        "notes": "สถานะสาย LN1/LN2, การสลับ, CB1/CB2, alarm (2000–2007) — ยังไม่ได้ตรวจกับเครื่องจริง ; แรงดัน/ความถี่ต้องเติม register จากเอกสาร ABB 1SDH001337R0001 ; ค่าจากโรงงาน 9600 8N1",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": el_meter_fields(ATS022_REGS, unit=1, one_based=False),
     },
 )}
 

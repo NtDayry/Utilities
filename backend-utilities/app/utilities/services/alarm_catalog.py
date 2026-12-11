@@ -24,6 +24,7 @@ EL_GROUPS = {
     "chiller": ("el_chiller", "chiller", "Chiller", "Chillers", "โหลดเครื่องทำน้ำเย็น", "Chiller loads"),
     "utility": ("el_utility", "air", "ระบบสาธารณูปโภค", "Utilities", "โหลดงานระบบอื่นๆ", "Other utility loads"),
     "generator": ("el_gen", "generator", "เครื่องปั่นไฟ", "Generators", "ไฟสำรอง น้ำมัน และสถานะเครื่อง", "Standby power, fuel and engine status"),
+    "ats": ("el_gen", "generator", "เครื่องปั่นไฟ", "Generators", "ไฟสำรอง น้ำมัน และสถานะเครื่อง", "Standby power, fuel and engine status"),
 }
 EL_NAMES: dict[str, tuple[str, str]] = {
     "kw": ("กำลังไฟฟ้า", "Demand"),
@@ -43,6 +44,9 @@ EL_NAMES: dict[str, tuple[str, str]] = {
     "gen_trip": ("เครื่องปั่นไฟตัดวงจร (Electrical trip)", "Generator electrical trip"),
     "gen_warning": ("เครื่องปั่นไฟแจ้งเตือน (Warning)", "Generator warning"),
     "mains_v": ("แรงดันไฟหลัก", "Mains voltage"),
+    "ln1_state": ("ATS: สถานะไฟหลัก (LN1) ผิดปกติ", "ATS: mains line (LN1) abnormal"),
+    "ats_switch": ("ATS: สลับแหล่งจ่ายไม่สำเร็จ", "ATS: transfer failed"),
+    "ats_alarm": ("ATS: มี alarm", "ATS: alarm active"),
 }
 WW_ICON = {"eq": "pond", "eqpump": "pump", "aer": "process", "anae": "process", "sand": "process", "pool": "quality", "panel": "panel",
            "boiler": "boiler", "fuel": "fuel", "solar": "solar"}
@@ -182,6 +186,10 @@ def electrical_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]
             sensors.append(_digital(gid, pid, "gen_warning", dev, EL_NAMES["gen_warning"], ("เกิดเหตุ", "Active"), "warning"))
         # ไฟหลักดับ (แรงดัน L1-N ที่คอนโทรลเลอร์วัด) — ปิดไว้ก่อน เปิดในหน้าตั้งค่าแจ้งเตือน
         A("mains_v", {"enabled": False, "ll": 180, "l": 200, "deadband": 2, "delaySec": 10})
+        # ATS — รหัสสถานะ: ไฟหลักผิดปกติ (≠ 0), สลับไม่สำเร็จ (= 4), alarm (bitmask ≠ 0)
+        A("ln1_state", {"h": 0.5, "deadband": 0, "delaySec": 5})
+        A("ats_switch", {"hh": 3.5, "deadband": 0, "delaySec": 3})
+        A("ats_alarm", {"hh": 0.5, "deadband": 0, "delaySec": 3})
         if is_connected(cfg):
             sensors.append(_comm(gid, pid, dev))
     order = [g[0] for g in EL_GROUPS.values()]
