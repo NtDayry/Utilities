@@ -7,6 +7,7 @@
     32 บิต (2 register)   u32 i32 f32 bcd32 ifrac bcdfrac pf4q  ลำดับ: (ABCD) | _cdab (สลับ word) | _badc (สลับ byte) | _dcba (สลับทั้งคู่)
     64 บิต (4 register)   u64 i64 f64                        ลำดับเหมือน 32 บิต (_cdab = กลับลำดับ word ทั้ง 4)
     บิตของ register        b0 … b15                            ค่า 0/1 ของบิตที่ n (b0 = บิตต่ำสุด) ใน 1 register
+    ช่วงบิตของ register    b<s>_<e>  (0 ≤ s < e ≤ 15)          ค่าจำนวนเต็มของบิต s…e  เช่น b3_5 = (reg >> 3) & 0b111 (รหัสสถานะ ABB ATS022)
     coil / discrete input  bit                                ค่า 0/1 — ใช้กับ FC01 / FC02 เท่านั้น
     ดิบ                    r2                                 register 2 ตัว [hi, lo] ไม่ถอด (Purified Water: bcd_hex / float32_cdab / int_frac)
 
@@ -23,6 +24,7 @@ Function code
 from __future__ import annotations
 
 import math
+import re
 import struct
 from typing import Any
 
@@ -33,6 +35,7 @@ BASE_SIZE: dict[str, int] = {
     "u32": 2, "i32": 2, "f32": 2, "bcd32": 2, "ifrac": 2, "bcdfrac": 2, "pf4q": 2,
     "u64": 4, "i64": 4, "f64": 4,
 }
+_BITS_RE = re.compile(r"b(\d{1,2})(?:_(\d{1,2}))?")
 BIT_FNS = (1, 2)
 REG_FNS = (3, 4)
 FUNCTIONS = BIT_FNS + REG_FNS
@@ -43,6 +46,7 @@ def _all_types() -> tuple[str, ...]:
     for base, size in BASE_SIZE.items():
         out += [base + o for o in (ORDERS_16 if size == 1 else ORDERS_32)]
     out += [f"b{i}" for i in range(16)]
+    out += [f"b{s}_{e}" for s in range(16) for e in range(s + 1, 16)]
     out += ["bit", "r2"]
     return tuple(out)
 
@@ -71,6 +75,17 @@ def split_type(t: str) -> tuple[str, str]:
         if t.endswith(o) and t[: -len(o)] in BASE_SIZE:
             return t[: -len(o)], o
     return t, ""
+
+
+def bit_range(t: str) -> tuple[int, int] | None:
+    """"b3" → (3, 3) ; "b3_5" → (3, 5) ; ชนิดอื่น = None"""
+    m = _BITS_RE.fullmatch(t) if isinstance(t, str) else None
+    return (int(m.group(1)), int(m.group(2) or m.group(1))) if m else None
+
+
+def is_plain_type(t: str) -> bool:
+    """ค่า 0/1 / ช่วงบิต / register ดิบ — ไม่หาร gain"""
+    return t in ("bit", "r2") or bit_range(t) is not None
 
 
 def is_bit_type(t: str) -> bool:
@@ -129,8 +144,9 @@ def decode(regs: list[int], t: str) -> Any:
         return float(1 if regs[0] else 0)
     if t == "r2":
         return [int(r) & 0xFFFF for r in regs]
-    if t[0] == "b" and t[1:].isdigit():
-        return float((int(regs[0]) >> int(t[1:])) & 1)
+    br = bit_range(t)
+    if br is not None:
+        return float((int(regs[0]) >> br[0]) & ((1 << (br[1] - br[0] + 1)) - 1))
     base, order = split_type(t)
     raw = _ordered_bytes(regs, order)
     if base in ("f32", "f64"):

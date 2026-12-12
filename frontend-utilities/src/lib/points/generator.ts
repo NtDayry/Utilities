@@ -24,12 +24,12 @@ export interface AtsReading {
   /** 0 ปกติ, 1 ไม่มีไฟ, 2 แรงดันต่ำ, 3 แรงดันเกิน, 4 เฟสหาย, 5 ไม่สมดุล, 6 ลำดับเฟสผิด, 7 ความถี่ผิด */
   ln1State: number | null;
   ln2State: number | null;
-  /** 0 ใช้ไฟหลัก, 1 กำลังสลับไปปั่นไฟ, 2 ใช้ปั่นไฟ, 3 กำลังสลับกลับ, 4 สลับไม่สำเร็จ */
+  /** 0 ไม่ต้องสลับ (ไฟหลัก), 1 กำลังสลับไปปั่นไฟ, 2 สลับแล้ว (ปั่นไฟ), 3 กำลังสลับกลับ, 4 สลับไม่สำเร็จ */
   switching: number | null;
-  /** 1 เปิด, 2 ปิด, 3 ถอดออก */
+  /** 1 เปิด, 2 ปิด, 3 ถอดออก (แปลงจาก bitfield register 58/59 ของ ATS022: b0 ปิดอยู่, b1 ถูกถอด) */
   cb1: number | null;
   cb2: number | null;
-  /** 1 เดิน, 2 หยุด, 3 alarm */
+  /** 1 เดิน, 2 หยุด, 3 alarm (ATS022: register 40 b9 = ติด ; alarm เครื่องปั่นไฟ = register 54 b12) */
   gen: number | null;
   alarm: number | null;
   auto: boolean | null;
@@ -37,9 +37,14 @@ export interface AtsReading {
   stale: boolean;
 }
 
+/** bitfield สถานะ CB ของ ATS022 → 1 เปิด, 2 ปิด, 3 ถอดออก */
+const cbCode = (raw: number | null) => (raw === null ? null : raw & 2 ? 3 : raw & 1 ? 2 : 1);
+
 export function atsReadingOf(l: PointLatest | undefined): AtsReading {
   const m = l?.metrics;
   const auto = num(m, 'ats_auto');
+  const genOn = num(m, 'ats_gen');
+  const alarm = num(m, 'ats_alarm');
   return {
     ln1V: num(m, 'ln1_v'),
     ln1Hz: num(m, 'ln1_hz'),
@@ -48,17 +53,17 @@ export function atsReadingOf(l: PointLatest | undefined): AtsReading {
     ln1State: num(m, 'ln1_state'),
     ln2State: num(m, 'ln2_state'),
     switching: num(m, 'ats_switch'),
-    cb1: num(m, 'cb1_state'),
-    cb2: num(m, 'cb2_state'),
-    gen: num(m, 'ats_gen'),
-    alarm: num(m, 'ats_alarm'),
+    cb1: cbCode(num(m, 'cb1_state')),
+    cb2: cbCode(num(m, 'cb2_state')),
+    gen: genOn === null ? null : alarm !== null && alarm & 0x1000 ? 3 : genOn >= 0.5 ? 1 : 2,
+    alarm,
     auto: auto === null ? null : auto >= 0.5,
     at: l?.at ? Date.parse(l.at) : null,
     stale: l ? l.stale : true,
   };
 }
 
-/** bit ของ alarm ATS022 (register 2007) → key คำแปล generator_page.ats_alarm.* */
+/** bit ของ alarm ATS022 (register 54) → key คำแปล generator_page.ats_alarm.* */
 export const ATS_ALARM_BITS: [number, string][] = [
   [0x0001, 'open1'],
   [0x0002, 'open2'],
@@ -66,6 +71,8 @@ export const ATS_ALARM_BITS: [number, string][] = [
   [0x0008, 'close1'],
   [0x0010, 'close2'],
   [0x0020, 'close3'],
+  [0x0040, 'cb1_out'],
+  [0x0080, 'cb2_out'],
   [0x0100, 'logic_disable'],
   [0x0200, 'external'],
   [0x0400, 'cb1_trip'],

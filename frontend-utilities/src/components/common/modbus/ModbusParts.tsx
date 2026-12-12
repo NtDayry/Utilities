@@ -92,7 +92,7 @@ const KIND_GROUPS: { key: string; kinds: RegKind[] }[] = [
   { key: 'g16', kinds: ['u16', 'i16', 'bcd16'] },
   { key: 'g32', kinds: ['u32', 'i32', 'f32', 'bcd32', 'ifrac', 'bcdfrac', 'pf4q'] },
   { key: 'g64', kinds: ['u64', 'i64', 'f64'] },
-  { key: 'gbit', kinds: ['bN', 'bit'] },
+  { key: 'gbit', kinds: ['bN', 'bR', 'bit'] },
   { key: 'graw', kinds: ['r2'] },
 ];
 
@@ -151,7 +151,7 @@ export function RegFields({
           </optgroup>
         ))}
       </select>
-      <select className={`custom-scrollbar ${sel}`} value={opt} disabled={disabled || opts.length === 0} title={t(kind === 'bN' ? 'points.modbus.bit_no' : 'points.modbus.order_hint')} aria-label={t('points.modbus.order')} onChange={(e) => patch({ type: joinRegType(kind, e.target.value) })}>
+      <select className={`custom-scrollbar ${sel}`} value={opt} disabled={disabled || opts.length === 0} title={t(kind === 'bN' || kind === 'bR' ? 'points.modbus.bit_no' : 'points.modbus.order_hint')} aria-label={t('points.modbus.order')} onChange={(e) => patch({ type: joinRegType(kind, e.target.value) })}>
         {opts.length === 0 ? <option value="">—</option> : opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
       <select className={`custom-scrollbar ${sel}`} value={r.fn} disabled={disabled} title={t(`points.modbus.fn_desc.${r.fn}`)} aria-label={t('points.modbus.fn')} onChange={(e) => patch({ fn: Number(e.target.value) as ModbusFn })}>

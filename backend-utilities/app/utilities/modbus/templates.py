@@ -49,10 +49,16 @@ Deep Sea Electronics DSE7320 MKII (เครื่องปั่นไฟ — �
 
 ABB ATS022 (สวิตช์สลับแหล่งจ่ายอัตโนมัติ — ระบบไฟฟ้า จุดชนิด ats)
     Modbus RTU ทาง RS-485 (ค่าจากโรงงาน: Address 1, 9600 bps, ไม่มี parity, 1 stop bit) → ต่อผ่าน gateway RS-485 → Modbus TCP
-    ตาราง register ฉบับเต็มอยู่ในเอกสาร ABB 1SDH001337R0001 (ยังไม่ได้ตรวจกับเครื่องจริง) — ชุดนี้ใช้ register สถานะ 2000–2007 (FC03)
-    จากคู่มือ ATS022 รุ่นก่อน: 2000 สถานะสาย Normal (LN1), 2001 สถานะสาย Emergency (LN2), 2002 สถานะการสลับ, 2003/2004 สถานะ CB1/CB2,
-    2006 สถานะเครื่องปั่นไฟ, 2007 alarm (bitmask) — แรงดัน/ความถี่ LN1/LN2 และโหมด Auto ยังไม่มีเลข register (เติมได้ในหน้าตั้งค่าชุด register)
-    ถ้าอ่านได้ค่าเลื่อนไป 1 ตำแหน่ง ให้ลองลบ 1 จากทุก address (บางเอกสารนับจาก 1)
+    ตาม ABB 1SDH001337R0001 rev F (ไฟล์ Modbus map ของ ATS022) — address นับจาก 0, FC03/FC04 ; ตรวจกับเครื่องจริงแล้ว 2026-12-12
+    (register 500 = 49 ค่าคงที่ตามเอกสาร ; register 2000–2007 ของคู่มือรุ่นเก่าใช้กับเฟิร์มแวร์นี้ไม่ได้)
+    40  Global (bitfield): b0–2 สถานะ LN1, b3–5 สถานะ LN2 (0 ปกติ, 1 ไม่มีไฟ, 2 ต่ำ, 3 เกิน, 4 เฟสหาย, 5 ไม่สมดุล, 6 ลำดับเฟสผิด, 7 ความถี่ผิด)
+        b6–8 การสลับ (0 ไม่ต้องสลับ, 1 กำลังสลับ, 2 สลับแล้ว, 3 กำลังสลับกลับ, 4 ไม่สำเร็จ), b9 เครื่องปั่นไฟติด
+    54  Alarm (bitfield): b0–2 เปิด CB1/2/3 ไม่สำเร็จ, b3–5 ปิด CB1/2/3 ไม่สำเร็จ, b6/b7 CB1/CB2 ถูกถอด, b8 logic locked,
+        b9 external fault, b10/b11 CB1/CB2 trip, b12 generator alarm
+    58/59  สถานะ CB1/CB2 (bitfield): b0 ปิดอยู่, b1 ถูกถอด, b2 trip
+    150/152/154 แรงดัน LN1 L1-N/L2-N/L3-N, 158/160/162 LN1 L-L ; 164/166/168 LN2 L-N, 172/174/176 LN2 L-L (V ×10)
+    250 / 252 ความถี่ LN1 / LN2 (Hz ×10) ; 600 Operating mode (ความหมาย 0/1 ยังไม่ได้ยืนยันกับหน้าจอ — ยังไม่ใช้)
+    0 = register คำสั่ง (FC06): 1 reset, 7/8 เปิด/ปิด CB1, 14/15 เปิด/ปิด CB2, 30/31 สั่งติด/ดับเครื่องปั่นไฟ — ต้องอยู่โหมด Remote
 """
 from __future__ import annotations
 
@@ -250,15 +256,20 @@ DSE7320_REGS: dict[str, tuple] = {
 }
 
 
-# ABB ATS022 — key → (address, ชนิด, เปิดใช้, scale) ; ยังไม่ได้ตรวจกับเครื่องจริง (ดูหมายเหตุบนสุด)
+# ABB ATS022 — key → (address, ชนิด, เปิดใช้, scale) ตาม 1SDH001337R0001 (ดูหมายเหตุบนสุด)
+# cb1_state / cb2_state = bitfield ดิบ (b0 ปิด, b1 ถอด, b2 trip) ; ats_gen = b9 ของ register 40 (1 = เครื่องติด)
 ATS022_REGS: dict[str, tuple] = {
-    "ln1_state": (2000, "u16", True, 1),
-    "ln2_state": (2001, "u16", True, 1),
-    "ats_switch": (2002, "u16", True, 1),
-    "cb1_state": (2003, "u16", True, 1),
-    "cb2_state": (2004, "u16", True, 1),
-    "ats_gen": (2006, "u16", True, 1),
-    "ats_alarm": (2007, "u16", True, 1),
+    "ln1_v": (150, "u16", True, 0.1),
+    "ln1_hz": (250, "u16", True, 0.1),
+    "ln2_v": (164, "u16", True, 0.1),
+    "ln2_hz": (252, "u16", True, 0.1),
+    "ln1_state": (40, "b0_2", True, 1),
+    "ln2_state": (40, "b3_5", True, 1),
+    "ats_switch": (40, "b6_8", True, 1),
+    "cb1_state": (58, "u16", True, 1),
+    "cb2_state": (59, "u16", True, 1),
+    "ats_gen": (40, "b9", True, 1),
+    "ats_alarm": (54, "u16", True, 1),
 }
 
 
@@ -320,7 +331,7 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
     {
         "id": "abb_ats022", "name": "ABB ATS022 — สวิตช์สลับแหล่งจ่ายอัตโนมัติ (ผ่าน gateway RS-485, Address 1)",
         "nameEn": "ABB ATS022 — automatic transfer switch (via RS-485 gateway, Address 1)",
-        "notes": "สถานะสาย LN1/LN2, การสลับ, CB1/CB2, alarm (2000–2007) — ยังไม่ได้ตรวจกับเครื่องจริง ; แรงดัน/ความถี่ต้องเติม register จากเอกสาร ABB 1SDH001337R0001 ; ค่าจากโรงงาน 9600 8N1",
+        "notes": "ตาม ABB 1SDH001337R0001 rev F (ตรวจกับเครื่องจริงแล้ว): แรงดัน/ความถี่ LN1-LN2 (150/164, 250/252), สถานะสาย + การสลับ + เครื่องปั่นไฟ (40), alarm (54), CB1/CB2 (58/59) ; ค่าจากโรงงาน 9600 8N1",
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 1, **_POLL},
         "fields": el_meter_fields(ATS022_REGS, unit=1, one_based=False),

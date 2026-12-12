@@ -29,7 +29,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from app.utilities.modbus.client import ModbusError, ModbusTcpClient, RegSpec, read_specs
-from app.utilities.modbus.datatypes import default_fn, fns_of, is_type
+from app.utilities.modbus.datatypes import default_fn, fns_of, is_plain_type, is_type
 
 log = logging.getLogger("utilities.modbus.gateway")
 
@@ -64,7 +64,7 @@ def parse_spec(spec: str) -> Reg | None:
     fn = int(m.group(4)) if m.group(4) else default_fn(typ)
     if fn not in fns_of(typ):
         return None
-    if gain > 1 and (typ in ("bit", "r2") or (typ[0] == "b" and typ[1:].isdigit())):
+    if gain > 1 and is_plain_type(typ):
         return None  # ค่า 0/1 / register ดิบ ไม่หาร gain
     return Reg(unit, addr, typ, fn, gain)
 
