@@ -221,33 +221,55 @@ export default function GeneratorSystemPage() {
       {/* สรุป: แหล่งจ่ายโหลด / ไฟหลัก / เครื่องปั่นไฟ / น้ำมัน */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
-          dot={src === 'gen' ? 'bg-amber-500' : src === 'mains' ? 'bg-emerald-500' : 'bg-gray-400'}
+          tone={src === 'gen' || src === 'switching' ? 'warn' : src === 'mains' ? 'ok' : src === 'none' ? 'error' : 'idle'}
+          icon={<ArrowLeftRight className="h-5 w-5" />}
           title={t('electrical.gen.supply')}
           value={sourceText(t, src)}
-          sub={a?.switching !== null && a?.switching !== undefined ? t(`generator_page.switching.${a.switching}`, { defaultValue: String(a.switching) }) : ' '}
           badge={a?.auto === null || a?.auto === undefined ? undefined : a.auto ? 'ATS AUTO' : 'ATS MANUAL'}
+          note={a?.switching !== null && a?.switching !== undefined ? t(`generator_page.switching.${a.switching}`, { defaultValue: String(a.switching) }) : undefined}
+          stats={[
+            { l: 'CB1', v: a?.cb1 == null ? '—' : t(`generator_page.cb.${a.cb1}`, { defaultValue: String(a.cb1) }), on: a?.cb1 === 2 },
+            { l: 'CB2', v: a?.cb2 == null ? '—' : t(`generator_page.cb.${a.cb2}`, { defaultValue: String(a.cb2) }), on: a?.cb2 === 2 },
+          ]}
         />
         <SummaryCard
-          dot={mainsOk === false ? 'bg-error-500' : mainsOk ? 'bg-emerald-500' : 'bg-gray-400'}
+          tone={mainsOk === false ? 'error' : mainsOk ? 'ok' : 'idle'}
+          icon={<Zap className="h-5 w-5" />}
           title={t('generator_page.mains_ln1')}
-          value={mainsV === null ? '—' : `${fmtNum(mainsV, 1)} V`}
-          sub={`${mainsHz === null ? '—' : `${fmtNum(mainsHz, 1)} Hz`} · ${lineText(t, a?.ln1State ?? null, mainsOk)}`}
-          bad={mainsOk === false}
+          value={mainsV === null ? '—' : fmtNum(mainsV, 1)}
+          unit={mainsV === null ? undefined : 'V'}
+          note={lineText(t, a?.ln1State ?? null, mainsOk)}
+          stats={[
+            { l: t('generator_page.card.freq'), v: mainsHz === null ? '—' : `${fmtNum(mainsHz, 1)} Hz` },
+            { l: t('generator_page.card.at_dse'), v: r.gen.mainsV === null ? '—' : `${fmtNum(r.gen.mainsV, 1)} V` },
+          ]}
         />
         <SummaryCard
-          dot={genAlarm ? 'bg-error-500' : r.gen.running ? 'bg-amber-500' : 'bg-gray-400'}
+          tone={genAlarm ? 'error' : r.gen.running ? 'warn' : 'idle'}
+          icon={<Power className="h-5 w-5" />}
           title={t('generator_page.gen_ln2')}
-          value={r.kw === null ? '—' : `${fmtNum(r.kw, 1)} kW`}
-          sub={`${r.gen.running === null ? '—' : r.gen.running ? t('electrical.gen.running') : t('electrical.gen.standby')} · ${modeText(t, r.gen.mode)}${r.gen.loadPct !== null ? ` · ${fmtNum(r.gen.loadPct, 0)}%` : ''}`}
-          bad={genAlarm}
+          value={r.kw === null ? '—' : fmtNum(r.kw, 1)}
+          unit={r.kw === null ? undefined : 'kW'}
+          badge={modeText(t, r.gen.mode)}
+          note={r.gen.running === null ? undefined : r.gen.running ? t('electrical.gen.running') : t('electrical.gen.standby')}
+          pulse={!!r.gen.running}
+          stats={[
+            { l: t('generator_page.card.rpm'), v: r.gen.rpm === null ? '—' : `${fmtNum(r.gen.rpm, 0)}` },
+            { l: t('electrical.gen.load'), v: r.gen.loadPct === null ? '—' : `${fmtNum(r.gen.loadPct, 0)} %` },
+          ]}
         />
         <SummaryCard
-          dot={(r.gen.fuelPct ?? 100) < 15 ? 'bg-error-500' : (r.gen.fuelPct ?? 100) < 30 ? 'bg-amber-500' : 'bg-emerald-500'}
+          tone={r.gen.fuelPct === null ? 'idle' : r.gen.fuelPct < 15 ? 'error' : r.gen.fuelPct < 30 ? 'warn' : 'ok'}
+          icon={<Fuel className="h-5 w-5" />}
           title={t('electrical.gen.fuel')}
-          value={r.gen.fuelPct === null ? '—' : `${fmtNum(r.gen.fuelPct, 0)} %`}
-          sub={`${t('electrical.gen.battery')} ${fmtNum(r.gen.batteryV, 1)} V`}
+          value={r.gen.fuelPct === null ? '—' : fmtNum(r.gen.fuelPct, 0)}
+          unit={r.gen.fuelPct === null ? undefined : '%'}
+          note={r.gen.fuelPct === null ? t('generator_page.card.no_fuel_sensor') : undefined}
           bar={r.gen.fuelPct}
-          bad={(r.gen.fuelPct ?? 100) < 15}
+          stats={[
+            { l: t('electrical.gen.battery'), v: r.gen.batteryV === null ? '—' : `${fmtNum(r.gen.batteryV, 1)} V` },
+            { l: t('generator_page.card.coolant'), v: r.gen.coolantC === null ? '—' : `${fmtNum(r.gen.coolantC, 0)} °C` },
+          ]}
         />
       </div>
 
@@ -333,26 +355,78 @@ function lineText(t: T, code: number | null, ok: boolean | null) {
   return ok === null ? '—' : ok ? t('electrical.gen.mains_ok') : t('electrical.gen.mains_fail');
 }
 
-function SummaryCard({ dot, title, value, sub, badge, bar, bad }: { dot: string; title: string; value: string; sub: string; badge?: string; bar?: number | null; bad?: boolean }) {
+type CardTone = 'ok' | 'warn' | 'error' | 'idle';
+const CARD_TONE: Record<CardTone, { tile: string; glow: string; stripe: string; value: string; dot: string }> = {
+  ok: { tile: 'from-emerald-500 to-teal-400 shadow-emerald-500/30', glow: 'bg-emerald-400/15', stripe: 'from-emerald-500 to-teal-400', value: 'text-gray-900 dark:text-white', dot: 'bg-emerald-500' },
+  warn: { tile: 'from-amber-500 to-orange-400 shadow-amber-500/30', glow: 'bg-amber-400/15', stripe: 'from-amber-500 to-orange-400', value: 'text-gray-900 dark:text-white', dot: 'bg-amber-500' },
+  error: { tile: 'from-error-500 to-rose-400 shadow-error-500/30', glow: 'bg-error-400/15', stripe: 'from-error-500 to-rose-400', value: 'text-error-600 dark:text-error-400', dot: 'bg-error-500' },
+  idle: { tile: 'from-slate-400 to-slate-500 shadow-slate-500/20', glow: 'bg-slate-400/10', stripe: 'from-slate-300 to-slate-400 dark:from-slate-600 dark:to-slate-700', value: 'text-gray-900 dark:text-white', dot: 'bg-gray-400' },
+};
+
+/** การ์ดสรุปด้านบน: ไอคอนไล่สีตามสถานะ + ค่าใหญ่ + หน่วย + ค่าย่อย 2 ช่อง (+ แถบระดับ) */
+function SummaryCard({
+  tone,
+  icon,
+  title,
+  value,
+  unit,
+  note,
+  badge,
+  bar,
+  pulse,
+  stats,
+}: {
+  tone: CardTone;
+  icon: ReactNode;
+  title: string;
+  value: string;
+  unit?: string;
+  note?: string;
+  badge?: string;
+  bar?: number | null;
+  pulse?: boolean;
+  stats: { l: string; v: string; on?: boolean }[];
+}) {
+  const c = CARD_TONE[tone];
   return (
-    <div className={`${card} ${bad ? 'ring-2 ring-error-400/40' : ''}`}>
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
-          <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
-          {title}
-        </span>
-        {badge && <span className="rounded-md bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">{badge}</span>}
+    <div className={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-gray-800 dark:bg-white/[0.03] ${tone === 'error' ? 'ring-2 ring-error-400/40' : ''}`}>
+      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${c.stripe}`} />
+      <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl ${c.glow}`} />
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg ${c.tile}`}>
+            {icon}
+            {pulse && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-400" />}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-gray-600 dark:text-gray-300">{title}</div>
+            {note && (
+              <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-gray-500 dark:text-gray-400">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.dot}`} />
+                {note}
+              </div>
+            )}
+          </div>
+        </div>
+        {badge && <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-600 dark:bg-gray-800 dark:text-gray-300">{badge}</span>}
       </div>
-      <div className={`mt-3 text-2xl font-black tabular-nums ${bad ? 'text-error-600 dark:text-error-400' : 'text-gray-900 dark:text-white'}`}>{value}</div>
-      <div className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">{sub}</div>
+      <div className="relative mt-4 flex items-baseline gap-1.5">
+        <span className={`truncate text-3xl font-black tabular-nums tracking-tight ${c.value}`}>{value}</span>
+        {unit && <span className="text-sm font-semibold text-gray-400">{unit}</span>}
+      </div>
       {bar !== undefined && (
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-          <div
-            className={`h-full rounded-full transition-all duration-700 ${(bar ?? 100) < 15 ? 'bg-error-500' : (bar ?? 100) < 30 ? 'bg-warning-500' : 'bg-emerald-500'}`}
-            style={{ width: `${Math.min(100, Math.max(0, bar ?? 0))}%` }}
-          />
+        <div className="relative mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
+          <div className={`h-full rounded-full bg-gradient-to-r transition-all duration-700 ${c.stripe}`} style={{ width: `${Math.min(100, Math.max(0, bar ?? 0))}%` }} />
         </div>
       )}
+      <div className="relative mt-4 grid grid-cols-2 gap-2">
+        {stats.map((x) => (
+          <div key={x.l} className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/[0.04]">
+            <div className="truncate text-[11px] text-gray-500 dark:text-gray-400">{x.l}</div>
+            <div className={`truncate text-sm font-bold tabular-nums ${x.on ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-800 dark:text-gray-100'}`}>{x.v}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
