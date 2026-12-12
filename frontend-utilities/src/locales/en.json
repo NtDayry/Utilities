@@ -4129,8 +4129,8 @@
       "7": "Invalid frequency"
     },
     "cb": {
-      "1": "Open",
-      "2": "Closed",
+      "1": "OFF",
+      "2": "ON",
       "3": "Withdrawn"
     },
     "ats_gen_state": {
@@ -4177,7 +4177,11 @@
       "alarm_active": "A shutdown / trip alarm is active — check on site and reset first",
       "mains_down": "Mains has failed and the set is on load — Stop would black out the plant",
       "too_fast": "A command was just sent — wait a moment and try again",
-      "write_failed": "Could not send the command to the controller"
+      "write_failed": "Could not send the command to the controller",
+      "not_ats": "This point is not an ATS",
+      "other_cb_closed": "The other CB is still ON; turn it OFF first (never feed from both sources)",
+      "line_not_ok": "That side's supply is not healthy (no voltage / voltage or frequency out of range)",
+      "gen_feeding": "CB2 is ON and the generator is feeding the load; stopping it now would cause a blackout"
     },
     "ctl": {
       "title": "Generator control (Deep Sea)",
@@ -4190,7 +4194,6 @@
       "toggle_failed": "Save failed",
       "no_permission": "Requires the \"Electrical: remote generator / ATS control\" permission",
       "safety": "Before every command, make sure nobody is working at the set or the ATS panel — Stop / Manual during a mains failure cuts power; every command is recorded in the Audit Log",
-      "ats_note": "ATS022: web control isn't available yet — it needs ABB's register map (1SDH001337R0001) and the ATS set to Remote (its display shows L = Local now)",
       "step": "Step {{n}}/2",
       "check_site": "I have checked on site: nobody is working at the generator or ATS panel, and I understand what this command does",
       "type_word": "Type {{word}} to confirm",
@@ -4201,6 +4204,30 @@
       "sending": "Sending…",
       "sent": "{{cmd}} sent — watch the status for the result",
       "send_failed": "Failed to send the command"
+    },
+    "ats_cmd": {
+      "cb1_close": "CB1 ON",
+      "cb1_open": "CB1 OFF",
+      "cb2_close": "CB2 ON",
+      "cb2_open": "CB2 OFF",
+      "gen_start": "Start gen",
+      "gen_stop": "Stop gen",
+      "reset": "Reset"
+    },
+    "ats_cmd_desc": {
+      "cb1_close": "Turn CB1 (mains) ON so the mains feeds the load; allowed only when CB2 is OFF and the mains is healthy",
+      "cb1_open": "Turn CB1 (mains) OFF; if CB2 is not ON the whole load loses power",
+      "cb2_close": "Turn CB2 (generator) ON so the generator feeds the load; allowed only when CB1 is OFF and the generator supply is healthy",
+      "cb2_open": "Turn CB2 (generator) OFF; if CB1 is not ON the whole load loses power",
+      "gen_start": "The ATS signals the generator to start; it runs at once (no load until CB2 ON)",
+      "gen_stop": "The ATS signals the generator to stop; not allowed while CB2 is ON (generator feeding the load)",
+      "reset": "Clear ATS alarms that are no longer active"
+    },
+    "ats_ctl": {
+      "title": "ATS control (ABB ATS022)",
+      "confirm_enable": "Allow controlling this ATS from the web? (users with electrical:control can switch CBs ON/OFF and start/stop the generator via the ATS; the ATS must be in Remote mode)",
+      "confirm_disable": "Disable web control of this ATS?",
+      "safety": "The ATS must be in Remote mode on its front panel (L = Local ignores commands). Check on site before every command: CB OFF cuts that side's supply. Every command is recorded in the Audit Log"
     }
   }
 }

@@ -14,6 +14,32 @@ export const sendGenCommand = (pointId: string, command: GenCommand): Promise<{ 
 export const setGenControlEnabled = (pointId: string, enabled: boolean): Promise<{ ok: boolean; enabled: boolean }> =>
   api.put(`${API_URL.UTILITIES}/generator/${encodeURIComponent(pointId)}/control-enabled`, { enabled }).then((r) => r.data);
 
+/** คำสั่ง ABB ATS022 (register 0 ตาม 1SDH001337R0001) — ATS ต้องอยู่โหมด Remote ที่หน้าเครื่อง */
+export type AtsCommand = 'reset' | 'cb1_open' | 'cb1_close' | 'cb2_open' | 'cb2_close' | 'gen_start' | 'gen_stop';
+export const ATS_COMMANDS: AtsCommand[] = ['cb1_close', 'cb1_open', 'cb2_close', 'cb2_open', 'gen_start', 'gen_stop', 'reset'];
+/** ทุกคำสั่งยกเว้น reset มีผลกับการจ่ายไฟ → ต้องพิมพ์คำยืนยัน */
+export const ATS_DANGEROUS: AtsCommand[] = ['cb1_open', 'cb1_close', 'cb2_open', 'cb2_close', 'gen_start', 'gen_stop'];
+
+export const sendAtsCommand = (pointId: string, command: AtsCommand): Promise<{ ok: boolean }> =>
+  api.post(`${API_URL.UTILITIES}/generator/ats/${encodeURIComponent(pointId)}/command`, { command }, { timeout: 20_000 }).then((r) => r.data);
+
+/** เหตุผลที่สั่ง ATS ไม่ได้ (ตรงกับ backend routes/generator.py check_ats_command) ; a.cb1/cb2: 2 = ปิดอยู่ */
+export function atsBlockedReason(p: { control?: { enabled?: boolean } | null; source?: string; modbus?: { host?: string } | null }, a: AtsReading, cmd: AtsCommand): string | null {
+  if (!p.control?.enabled) return 'control_disabled';
+  if (p.source !== 'modbus' || !p.modbus?.host) return 'not_modbus';
+  if (a.at === null || a.stale) return 'no_data';
+  if (cmd === 'cb1_close') {
+    if (a.cb2 === 2) return 'other_cb_closed';
+    if (a.ln1State !== 0) return 'line_not_ok';
+  }
+  if (cmd === 'cb2_close') {
+    if (a.cb1 === 2) return 'other_cb_closed';
+    if (a.ln2State !== 0) return 'line_not_ok';
+  }
+  if (cmd === 'gen_stop' && a.cb2 === 2) return 'gen_feeding';
+  return null;
+}
+
 const num = (m: Record<string, number> | undefined, k: string) => (m && typeof m[k] === 'number' && Number.isFinite(m[k]) ? m[k] : null);
 
 export interface AtsReading {

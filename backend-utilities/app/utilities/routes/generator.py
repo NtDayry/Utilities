@@ -1,7 +1,8 @@
 """/api/utilities/generator — สั่งงานเครื่องปั่นไฟจากหน้าเว็บ (หน้า "ระบบเครื่องปั่นไฟและ ATS")
 
 POST /generator/{point_id}/command          body: {command}   สั่งคอนโทรลเลอร์ Deep Sea (GenComm) ของจุดชนิด generator
-PUT  /generator/{point_id}/control-enabled  body: {enabled}   เปิด/ปิดการสั่งงานระยะไกลของจุดนั้น (ค่าตั้งต้น = ปิด)
+POST /generator/ats/{point_id}/command      body: {command}   สั่ง ABB ATS022 ของจุดชนิด ats (register 0 ตาม 1SDH001337R0001)
+PUT  /generator/{point_id}/control-enabled  body: {enabled}   เปิด/ปิดการสั่งงานระยะไกลของจุดนั้น (generator / ats ; ค่าตั้งต้น = ปิด)
 
 ความปลอดภัย
 - ต้องมีสิทธิ์ electrical:control (ไม่ได้ให้ role ใดตั้งแต่ต้น — super admin ให้สิทธิ์ในหน้าตั้งค่าสิทธิ์)
@@ -10,6 +11,10 @@ PUT  /generator/{point_id}/control-enabled  body: {enabled}   เปิด/ป�
 - start: คอนโทรลเลอร์ต้องอยู่ในโหมด Manual และไม่มี Shutdown / Electrical trip ค้าง
 - stop: ห้ามเมื่อไฟหลักดับและเครื่องกำลังจ่ายโหลด (จะทำให้ไฟดับทั้งโรงงาน)
 - ทุกคำสั่ง (สำเร็จ / ถูกปฏิเสธ / ส่งไม่ได้) บันทึกใน Audit Log: ใคร สั่งอะไร จุดไหน เมื่อไร ผลเป็นอย่างไร
+
+ATS022 (ต้องตั้งเครื่องเป็นโหมด Remote ที่หน้าเครื่อง)
+- ปิด CB ได้เมื่อ CB อีกตัวเปิดอยู่ และสายฝั่งนั้นปกติ (กันจ่ายไฟสองแหล่งพร้อมกัน / ปิดเข้าสายที่ไม่มีไฟ)
+- ห้ามสั่งดับเครื่องปั่นไฟเมื่อ CB2 ปิดอยู่ (เครื่องกำลังจ่ายโหลด)
 
 GenComm: เขียน system control key ที่ page 16 offset 8 (4104) พร้อม ones' complement ที่ 4105 ด้วย FC16 ในคำขอเดียว
 """
@@ -41,6 +46,17 @@ DSE_KEYS: dict[str, int] = {
     "reset": 35734,
 }
 DSE_KEY_ADDR = 16 * 256 + 8  # 4104 (+ 4105 = ones' complement)
+# ATS022: register 0 = Command (FC06/FC16)
+ATS_CMDS: dict[str, int] = {
+    "reset": 1,
+    "cb1_open": 7,
+    "cb1_close": 8,
+    "cb2_open": 14,
+    "cb2_close": 15,
+    "gen_start": 30,
+    "gen_stop": 31,
+}
+ATS_CMD_ADDR = 0
 MODE_MANUAL = 2
 MIN_INTERVAL_SEC = 5.0
 _last_cmd: dict[str, float] = {}
@@ -84,9 +100,44 @@ def check_command(cfg: dict, latest: dict, command: str) -> str | None:
     return None
 
 
-async def _audit(db: AsyncSession, request: Request, raw_user, pid: str, data: dict) -> None:
+def _closed(m: dict, key: str) -> bool:
+    """bitfield สถานะ CB ของ ATS022: b0 = ปิดอยู่"""
+    v = m.get(key)
+    return v is not None and int(v) & 1 == 1
+
+
+def check_ats_command(cfg: dict, latest: dict, command: str) -> str | None:
+    """เหตุผลที่สั่ง ATS ไม่ได้ (key ของคำแปล generator_page.blocked.*) หรือ None = สั่งได้"""
+    if command not in ATS_CMDS:
+        return "unknown_command"
+    if cfg.get("type") != "ats":
+        return "not_ats"
+    if not (cfg.get("control") or {}).get("enabled"):
+        return "control_disabled"
+    dev = cfg.get("modbus") or {}
+    if cfg.get("source") != "modbus" or not dev.get("host"):
+        return "not_modbus"
+    if not latest.get("at") or latest.get("stale"):
+        return "no_data"
+    m = latest.get("metrics") or {}
+    if command == "cb1_close":
+        if _closed(m, "cb2_state"):
+            return "other_cb_closed"
+        if m.get("ln1_state") is None or int(m["ln1_state"]) != 0:
+            return "line_not_ok"
+    if command == "cb2_close":
+        if _closed(m, "cb1_state"):
+            return "other_cb_closed"
+        if m.get("ln2_state") is None or int(m["ln2_state"]) != 0:
+            return "line_not_ok"
+    if command == "gen_stop" and _closed(m, "cb2_state"):
+        return "gen_feeding"
+    return None
+
+
+async def _audit(db: AsyncSession, request: Request, raw_user, pid: str, data: dict, entity: str = "generator") -> None:
     try:
-        await create_audit_log(db, request, raw_user, action="generator_command", entity="generator", entity_id=pid, new_data=data)
+        await create_audit_log(db, request, raw_user, action="generator_command", entity=entity, entity_id=pid, new_data=data)
         await db.commit()
     except Exception:  # บันทึก log ไม่ได้ ไม่ควรทำให้ผลคำสั่งหาย
         await db.rollback()
@@ -134,6 +185,47 @@ async def send_command(
     return {"ok": True, "command": command}
 
 
+@router.post("/ats/{point_id}/command")
+async def send_ats_command(
+    point_id: str,
+    request: Request,
+    body: dict = Body(...),
+    user: User = Depends(current_user),
+    raw_user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    ensure(user, CONTROL_PERM)
+    command = str(body.get("command") or "")
+    cfg = await repository.get_point("electrical", point_id)
+    if cfg is None:
+        raise HTTPException(404, "point not found")
+    latest = ingestor.latest_view("electrical", point_id, datetime.now(timezone.utc).timestamp())
+    m = latest.get("metrics") or {}
+    record = {
+        "command": f"ats_{command}",
+        "point": point_id,
+        "pointName": cfg.get("name"),
+        "before": {k: m.get(k) for k in ("ln1_state", "ln2_state", "ats_switch", "cb1_state", "cb2_state", "ats_gen", "ats_alarm")},
+    }
+    reason = check_ats_command(cfg, latest, command)
+    now = time.monotonic()
+    if reason is None and now - _last_cmd.get(point_id, 0) < MIN_INTERVAL_SEC:
+        reason = "too_fast"
+    if reason is not None:
+        await _audit(db, request, raw_user, point_id, {**record, "result": "blocked", "reason": reason}, "ats")
+        raise HTTPException(409, detail={"reason": reason})
+    dev = cfg["modbus"]
+    client = poller.client(dev["host"], int(dev.get("port") or 502), float(dev.get("timeoutSec") or 3))
+    _last_cmd[point_id] = now
+    try:
+        await client.write_registers(int(dev.get("unitId") or 0), ATS_CMD_ADDR, [ATS_CMDS[command]])
+    except (ModbusError, ModbusException) as exc:
+        await _audit(db, request, raw_user, point_id, {**record, "result": "failed", "error": str(exc)}, "ats")
+        raise HTTPException(502, detail={"reason": "write_failed", "error": str(exc)})
+    await _audit(db, request, raw_user, point_id, {**record, "result": "sent"}, "ats")
+    return {"ok": True, "command": command}
+
+
 @router.put("/{point_id}/control-enabled")
 async def set_control_enabled(
     point_id: str,
@@ -149,7 +241,7 @@ async def set_control_enabled(
     cfg = await repository.get_point("electrical", point_id)
     if cfg is None:
         raise HTTPException(404, "point not found")
-    if cfg.get("type") != "generator":
+    if cfg.get("type") not in ("generator", "ats"):
         raise HTTPException(422, detail={"reason": "not_generator"})
     old = bool((cfg.get("control") or {}).get("enabled"))
     saved = await repository.upsert("electrical", {**cfg, "control": {"enabled": enabled}}, user.username)

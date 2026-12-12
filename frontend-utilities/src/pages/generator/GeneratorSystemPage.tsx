@@ -8,6 +8,8 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BatteryCharging,
+  CircleDot,
+  CircleOff,
   Cpu,
   Droplet,
   Fuel,
@@ -43,13 +45,18 @@ import { usePointsStore } from '@/store/points';
 import { isConnected, isOn, pointLocation, pointName, sourceAddress } from '@/lib/points/model';
 import { GEN_MODES, readingOf, type ElectricalReading } from '@/lib/points/electrical';
 import {
+  ATS_COMMANDS,
+  ATS_DANGEROUS,
   DANGEROUS,
   GEN_COMMANDS,
   atsAlarmKeys,
+  atsBlockedReason,
   atsReadingOf,
   loadSource,
+  sendAtsCommand,
   sendGenCommand,
   setGenControlEnabled,
+  type AtsCommand,
   type AtsReading,
   type GenCommand,
   type Source,
@@ -265,6 +272,7 @@ export default function GeneratorSystemPage() {
 
       {/* สั่งงาน */}
       {gen && (canControl || canSettings) && <ControlPanel gen={gen} r={r} canControl={canControl} canSettings={canSettings} mainsOk={mainsOk} />}
+      {ats && a && (canControl || canSettings) && <AtsControlPanel ats={ats} a={a} canControl={canControl} canSettings={canSettings} />}
 
       {/* สถานะการสื่อสาร */}
       <Panel title={t('generator_page.comm')} icon={<Network className="h-4 w-4" />}>
@@ -684,56 +692,58 @@ function blockedReason(gen: PointConfig, r: ElectricalReading, cmd: GenCommand):
   return null;
 }
 
-function ControlPanel({ gen, r, canControl, canSettings, mainsOk }: { gen: PointConfig; r: ElectricalReading; canControl: boolean; canSettings: boolean; mainsOk: boolean | null }) {
+/** ปุ่มเปิด/ปิด "อนุญาตสั่งงานระยะไกล" ของจุด (generator / ats) — ยืนยันด้วย SweetAlert ; ปิด = ป้ายสีแดง */
+function RemoteToggle({ point, canToggle, kind }: { point: PointConfig; canToggle: boolean; kind: 'ctl' | 'ats_ctl' }) {
   const { t } = useTranslation();
   const reload = usePointsStore((s) => s.load);
-  const [pending, setPending] = useState<GenCommand | null>(null);
   const [toggling, setToggling] = useState(false);
-  const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
-  const enabled = !!gen.control?.enabled;
-  const canToggle = canControl && canSettings;
+  const enabled = !!point.control?.enabled;
   const swal = useSwalAlert();
+  const offCls = 'bg-error-50 text-error-700 ring-1 ring-error-300 dark:bg-error-500/10 dark:text-error-400 dark:ring-error-800';
 
   const toggle = async () => {
     const ok = await swal.confirm({
-      title: t('generator_page.ctl.title'),
-      message: enabled ? t('generator_page.ctl.confirm_disable') : t('generator_page.ctl.confirm_enable'),
+      title: t(`generator_page.${kind}.title`),
+      message: enabled ? t(`generator_page.${kind}.confirm_disable`) : t(`generator_page.${kind}.confirm_enable`),
       icon: enabled ? 'question' : 'warning',
     });
     if (!ok.isConfirmed) return;
     setToggling(true);
     try {
-      await setGenControlEnabled(gen.id, !enabled);
+      await setGenControlEnabled(point.id, !enabled);
       await reload('electrical', true);
       // เปิด = ไอคอนเขียว ; ปิด = ไอคอนสีแดง
-      swal.success({ title: t('generator_page.ctl.title'), message: !enabled ? t('generator_page.ctl.enabled_msg') : t('generator_page.ctl.disabled_msg'), iconColor: !enabled ? '#10b981' : '#ef4444' });
+      swal.success({ title: t(`generator_page.${kind}.title`), message: !enabled ? t('generator_page.ctl.enabled_msg') : t('generator_page.ctl.disabled_msg'), iconColor: !enabled ? '#10b981' : '#ef4444' });
     } catch {
-      swal.error({ title: t('generator_page.ctl.title'), message: t('generator_page.ctl.toggle_failed') });
+      swal.error({ title: t(`generator_page.${kind}.title`), message: t('generator_page.ctl.toggle_failed') });
     } finally {
       setToggling(false);
     }
   };
 
-  return (
-    <Panel
-      title={t('generator_page.ctl.title')}
-      icon={<Power className="h-4 w-4" />}
-      action={
-        canToggle ? (
-          <button
-            type="button"
-            disabled={toggling}
-            onClick={toggle}
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold transition ${enabled ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-error-50 text-error-700 ring-1 ring-error-300 dark:bg-error-500/10 dark:text-error-400 dark:ring-error-800'}`}
-          >
-            <span className={`h-2 w-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-error-500'}`} />
-            {enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}
-          </button>
-        ) : (
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ${enabled ? toneBadgeCls.ok : 'bg-error-50 text-error-700 ring-1 ring-error-300 dark:bg-error-500/10 dark:text-error-400 dark:ring-error-800'}`}>{enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}</span>
-        )
-      }
+  return canToggle ? (
+    <button
+      type="button"
+      disabled={toggling}
+      onClick={toggle}
+      className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold transition ${enabled ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400' : offCls}`}
     >
+      <span className={`h-2 w-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-error-500'}`} />
+      {enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}
+    </button>
+  ) : (
+    <span className={`rounded-full px-3 py-1 text-xs font-bold ${enabled ? toneBadgeCls.ok : offCls}`}>{enabled ? t('generator_page.ctl.remote_on') : t('generator_page.ctl.remote_off')}</span>
+  );
+}
+
+function ControlPanel({ gen, r, canControl, canSettings, mainsOk }: { gen: PointConfig; r: ElectricalReading; canControl: boolean; canSettings: boolean; mainsOk: boolean | null }) {
+  const { t } = useTranslation();
+  const [pending, setPending] = useState<GenCommand | null>(null);
+  const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
+  const enabled = !!gen.control?.enabled;
+
+  return (
+    <Panel title={t('generator_page.ctl.title')} icon={<Power className="h-4 w-4" />} action={<RemoteToggle point={gen} canToggle={canControl && canSettings} kind="ctl" />}>
       {!canControl ? (
         <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
           <Lock className="h-4 w-4" />
@@ -776,14 +786,112 @@ function ControlPanel({ gen, r, canControl, canSettings, mainsOk }: { gen: Point
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             {t('generator_page.ctl.safety')}
           </p>
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{t('generator_page.ctl.ats_note')}</p>
         </>
       )}
       {msg && <p className={`mt-3 inline-block rounded-lg px-3 py-1.5 text-xs font-semibold ${toneBadgeCls[msg.tone]}`}>{msg.text}</p>}
       {pending && (
         <ConfirmCommand
-          gen={gen}
-          command={pending}
+          point={gen}
+          label={t(`generator_page.cmd.${pending}`)}
+          desc={t(`generator_page.cmd_desc.${pending}`)}
+          icon={CMD_ICON[pending]}
+          cls={CMD_CLS[pending]}
+          word={pending.toUpperCase()}
+          needWord={DANGEROUS.includes(pending)}
+          send={() => sendGenCommand(gen.id, pending)}
+          onClose={() => setPending(null)}
+          onDone={(ok, text) => {
+            setPending(null);
+            setMsg({ tone: ok ? 'ok' : 'error', text });
+          }}
+        />
+      )}
+    </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------ สั่งงาน ATS022 */
+const ATS_ICON: Record<AtsCommand, ReactNode> = {
+  cb1_close: <CircleDot className="h-4 w-4" />,
+  cb1_open: <CircleOff className="h-4 w-4" />,
+  cb2_close: <CircleDot className="h-4 w-4" />,
+  cb2_open: <CircleOff className="h-4 w-4" />,
+  gen_start: <Power className="h-4 w-4" />,
+  gen_stop: <Square className="h-4 w-4" />,
+  reset: <RotateCcw className="h-4 w-4" />,
+};
+const ATS_CLS: Record<AtsCommand, string> = {
+  cb1_close: 'bg-emerald-600 hover:bg-emerald-700',
+  cb1_open: 'bg-error-600 hover:bg-error-700',
+  cb2_close: 'bg-emerald-600 hover:bg-emerald-700',
+  cb2_open: 'bg-error-600 hover:bg-error-700',
+  gen_start: 'bg-brand-500 hover:bg-brand-600',
+  gen_stop: 'bg-error-600 hover:bg-error-700',
+  reset: 'bg-amber-500 hover:bg-amber-600',
+};
+/** คำยืนยันที่ต้องพิมพ์ เช่น CB1 OFF, GEN START */
+const atsWord = (c: AtsCommand) => c.replace('_', ' ').replace('close', 'on').replace('open', 'off').toUpperCase();
+
+function AtsControlPanel({ ats, a, canControl, canSettings }: { ats: PointConfig; a: AtsReading; canControl: boolean; canSettings: boolean }) {
+  const { t } = useTranslation();
+  const [pending, setPending] = useState<AtsCommand | null>(null);
+  const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
+  const enabled = !!ats.control?.enabled;
+
+  return (
+    <Panel title={t('generator_page.ats_ctl.title')} icon={<ArrowLeftRight className="h-4 w-4" />} action={<RemoteToggle point={ats} canToggle={canControl && canSettings} kind="ats_ctl" />}>
+      {!canControl ? (
+        <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+          <Lock className="h-4 w-4" />
+          {t('generator_page.ctl.no_permission')}
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            <span>
+              CB1: <b className="text-gray-800 dark:text-gray-100">{a.cb1 === null ? '—' : t(`generator_page.cb.${a.cb1}`, { defaultValue: String(a.cb1) })}</b>
+            </span>
+            <span>·</span>
+            <span>
+              CB2: <b className="text-gray-800 dark:text-gray-100">{a.cb2 === null ? '—' : t(`generator_page.cb.${a.cb2}`, { defaultValue: String(a.cb2) })}</b>
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+            {ATS_COMMANDS.map((c) => {
+              const why = atsBlockedReason(ats, a, c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  disabled={!!why}
+                  title={why ? t(`generator_page.blocked.${why}`) : t(`generator_page.ats_cmd_desc.${c}`)}
+                  onClick={() => setPending(c)}
+                  className={`flex flex-col items-center gap-1 rounded-xl px-3 py-3 text-sm font-bold text-white shadow-sm transition disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500 dark:disabled:bg-gray-700 ${ATS_CLS[c]}`}
+                >
+                  {ATS_ICON[c]}
+                  {t(`generator_page.ats_cmd.${c}`)}
+                </button>
+              );
+            })}
+          </div>
+          {!enabled && <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t('generator_page.blocked.control_disabled')}</p>}
+          <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            {t('generator_page.ats_ctl.safety')}
+          </p>
+        </>
+      )}
+      {msg && <p className={`mt-3 inline-block rounded-lg px-3 py-1.5 text-xs font-semibold ${toneBadgeCls[msg.tone]}`}>{msg.text}</p>}
+      {pending && (
+        <ConfirmCommand
+          point={ats}
+          label={t(`generator_page.ats_cmd.${pending}`)}
+          desc={t(`generator_page.ats_cmd_desc.${pending}`)}
+          icon={ATS_ICON[pending]}
+          cls={ATS_CLS[pending]}
+          word={atsWord(pending)}
+          needWord={ATS_DANGEROUS.includes(pending)}
+          send={() => sendAtsCommand(ats.id, pending)}
           onClose={() => setPending(null)}
           onDone={(ok, text) => {
             setPending(null);
@@ -796,15 +904,35 @@ function ControlPanel({ gen, r, canControl, canSettings, mainsOk }: { gen: Point
 }
 
 /** ยืนยัน 2 ชั้น: (1) อ่านผลของคำสั่ง + ยืนยันว่าตรวจหน้างานแล้ว (2) พิมพ์ชื่อคำสั่ง (คำสั่งที่มีผลกับการจ่ายไฟ) แล้วกดส่ง */
-function ConfirmCommand({ gen, command, onClose, onDone }: { gen: PointConfig; command: GenCommand; onClose: () => void; onDone: (ok: boolean, text: string) => void }) {
+function ConfirmCommand({
+  point,
+  label,
+  desc,
+  icon,
+  cls,
+  word,
+  needWord,
+  send: doSend,
+  onClose,
+  onDone,
+}: {
+  point: PointConfig;
+  label: string;
+  desc: string;
+  icon: ReactNode;
+  cls: string;
+  word: string;
+  needWord: boolean;
+  send: () => Promise<unknown>;
+  onClose: () => void;
+  onDone: (ok: boolean, text: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const [step, setStep] = useState<1 | 2>(1);
   const [checked, setChecked] = useState(false);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(3);
-  const word = command.toUpperCase();
-  const needWord = DANGEROUS.includes(command);
   useEffect(() => {
     if (step !== 2) return;
     setWait(3);
@@ -815,8 +943,8 @@ function ConfirmCommand({ gen, command, onClose, onDone }: { gen: PointConfig; c
   const send = async () => {
     setBusy(true);
     try {
-      await sendGenCommand(gen.id, command);
-      onDone(true, t('generator_page.ctl.sent', { cmd: t(`generator_page.cmd.${command}`) }));
+      await doSend();
+      onDone(true, t('generator_page.ctl.sent', { cmd: label }));
     } catch (e) {
       const reason = (e as { response?: { data?: { detail?: { reason?: string } } } })?.response?.data?.detail?.reason;
       onDone(false, reason ? t(`generator_page.blocked.${reason}`, { defaultValue: reason }) : t('generator_page.ctl.send_failed'));
@@ -829,13 +957,13 @@ function ConfirmCommand({ gen, command, onClose, onDone }: { gen: PointConfig; c
     <Modal isOpen onClose={busy ? () => undefined : onClose} size="lg">
       <div className="p-6">
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-          {t('generator_page.ctl.step', { n: step })} · {pointName(gen, i18n.language?.startsWith('en'))}
+          {t('generator_page.ctl.step', { n: step })} · {pointName(point, i18n.language?.startsWith('en'))}
         </div>
         <h3 className="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-white">
-          {CMD_ICON[command]}
-          {t(`generator_page.cmd.${command}`)}
+          {icon}
+          {label}
         </h3>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{t(`generator_page.cmd_desc.${command}`)}</p>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{desc}</p>
         {step === 1 ? (
           <>
             <label className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
@@ -871,9 +999,9 @@ function ConfirmCommand({ gen, command, onClose, onDone }: { gen: PointConfig; c
               </button>
               <button
                 type="button"
-                disabled={busy || wait > 0 || (needWord && typed.trim().toUpperCase() !== word)}
+                disabled={busy || wait > 0 || (needWord && typed.trim().toUpperCase().replace(/\s+/g, ' ') !== word)}
                 onClick={send}
-                className={`rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${CMD_CLS[command]}`}
+                className={`rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${cls}`}
               >
                 {busy ? t('generator_page.ctl.sending') : wait > 0 ? `${t('generator_page.ctl.send')} (${wait})` : t('generator_page.ctl.send')}
               </button>
