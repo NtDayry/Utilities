@@ -8,6 +8,8 @@
  *   usage    ยอดใช้ = เลขมิเตอร์แถวนี้ − แถวก่อนหน้า (แถวแรก = สูงสุด − ต่ำสุดในช่วง)
  *   integral อัตรา × เวลา (kW → kWh, m³/h → m³)
  *   hours    ชั่วโมงที่ค่า = 1 (เปิด/ทำงาน) = สัดส่วนเวลาเปิด × ความยาวช่วง
+ *   avgOn    ค่าเฉลี่ยเฉพาะเวลาที่ source.on = 1 (เช่น แรงดันเครื่องปั่นไฟเฉพาะตอนเครื่องเดิน) = เฉลี่ย ÷ สัดส่วนเวลาเปิด
+ *            ใช้กับค่าที่เป็น 0 ตอนปิด ; ช่วงที่ไม่ได้เปิดเลย = null
  * ช่วงที่ไม่มีข้อมูล = null (ตารางแสดง "-")
  */
 import dayjs from 'dayjs';
@@ -24,13 +26,14 @@ export interface ReportRequest {
   page_size?: number;
 }
 
-export type ReportStat = 'avg' | 'last' | 'usage' | 'integral' | 'hours';
+export type ReportStat = 'avg' | 'last' | 'usage' | 'integral' | 'hours' | 'avgOn';
 export interface ReportSensorSpec {
   key: string;
   name: string;
   unit: string;
   dp: number;
-  source: { id: string; metric: string; stat: ReportStat };
+  /** on = สัญญาณเปิด/ปิด (0/1) ที่ใช้กับ stat avgOn */
+  source: { id: string; metric: string; stat: ReportStat; on?: { id: string; metric: string } };
   alert?: { min?: number | null; max?: number | null };
   columnGroup?: string;
   columnLabel?: string;
@@ -55,11 +58,20 @@ const STEP: Record<AGGREGATE, (d: dayjs.Dayjs) => dayjs.Dayjs> = {
   '1y': (d) => d.add(1, 'year'),
 };
 
-function values(s: AggregateSeries | undefined, stat: ReportStat, hours: number[]): (number | null)[] {
+/** สัดส่วนเวลาเปิดต่ำกว่านี้ถือว่าไม่ได้เปิด (กันหารด้วยค่าเล็กมากแล้วได้ค่าเพี้ยน) */
+const MIN_ON_FRACTION = 0.005;
+
+function values(s: AggregateSeries | undefined, stat: ReportStat, hours: number[], on?: AggregateSeries): (number | null)[] {
   if (!s) return hours.map(() => null);
   switch (stat) {
     case 'avg':
       return s.avg;
+    case 'avgOn':
+      if (!on) return s.avg;
+      return s.avg.map((v, i) => {
+        const f = on.avg[i];
+        return v === null || f === null || f < MIN_ON_FRACTION ? null : v / Math.min(1, f);
+      });
     case 'last':
       return s.max;
     case 'integral':
@@ -83,7 +95,11 @@ function values(s: AggregateSeries | undefined, stat: ReportStat, hours: number[
 /** ดึงข้อมูลแล้วประกอบรายงาน (ใหม่ → เก่า เหมือน backend PW) + สถิติทั้งช่วง + แบ่งหน้า */
 export async function fetchDbReport(domain: PointDomain | 'water', groups: ReportGroupSpec[], req: ReportRequest, result: string): Promise<SensorReportResponse> {
   const want = new Map<string, { id: string; metric: string }>();
-  for (const g of groups) for (const s of g.sensors) want.set(`${s.source.id}\n${s.source.metric}`, { id: s.source.id, metric: s.source.metric });
+  for (const g of groups)
+    for (const s of g.sensors) {
+      want.set(`${s.source.id}\n${s.source.metric}`, { id: s.source.id, metric: s.source.metric });
+      if (s.source.on) want.set(`${s.source.on.id}\n${s.source.on.metric}`, { ...s.source.on });
+    }
   const all = [...want.values()];
   const chunks: { id: string; metric: string }[][] = [];
   for (let i = 0; i < all.length; i += MAX_SERIES) chunks.push(all.slice(i, i + MAX_SERIES));
@@ -118,7 +134,8 @@ export async function fetchDbReport(domain: PointDomain | 'water', groups: Repor
     sub_group_name: g.sub ?? null,
     children: [],
     sensors: g.sensors.map((s): ReportSensor => {
-      const vals = values(byKey.get(`${s.source.id}\n${s.source.metric}`), s.source.stat, hours).map((v) => round(v, s.dp));
+      const on = s.source.on ? byKey.get(`${s.source.on.id}\n${s.source.on.metric}`) : undefined;
+      const vals = values(byKey.get(`${s.source.id}\n${s.source.metric}`), s.source.stat, hours, on).map((v) => round(v, s.dp));
       const valid = vals.filter((v): v is number => v !== null);
       return {
         id: id++,

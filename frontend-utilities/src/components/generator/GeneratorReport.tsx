@@ -37,6 +37,7 @@ function GeneratorLiveFeeder({ genId, atsId }: { genId: string | null; atsId: st
 /**
  * ตารางรายงานระบบเครื่องปั่นไฟและ ATS (ท้ายหน้า /generator) — ข้อมูลจากฐานข้อมูล (electrical.el_readings)
  *   ชั่วโมงเดินเครื่อง / ชั่วโมงมีสัญญาณเตือน = เวลารวมที่สถานะเป็น 1 · พลังงานผลิต = ผลต่างเลข kWh
+ *   ไฟฟ้าฝั่งเครื่องปั่นไฟ / รอบ / แรงดันน้ำมันเครื่อง / LN2 ของ ATS = เฉลี่ยเฉพาะเวลาที่เครื่องเดิน (ไม่เดินเลย = "-")
  *   ค่าอื่น = เฉลี่ยในช่วง · kW สูงสุด = ค่าสูงสุดในช่วง · แสดงเฉพาะค่าที่เปิดใช้ในการตั้งค่าจุด
  */
 function GeneratorReport({ gen, ats }: { gen: PointConfig | null; ats: PointConfig | null }) {
@@ -53,6 +54,10 @@ function GeneratorReport({ gen, ats }: { gen: PointConfig | null; ats: PointConf
             : null;
       const keep = (xs: (ReportSensorSpec | null)[]) => xs.filter((x): x is ReportSensorSpec => x !== null);
       const groups: ReportGroupSpec[] = [];
+      // ค่าที่เป็น 0 ตอนเครื่องหยุด → เฉลี่ยเฉพาะตอนเครื่องเดิน (สัญญาณ running ของเครื่องปั่นไฟ)
+      const runOn = gen && isOn(gen, 'running') ? { id: gen.id, metric: 'running' } : null;
+      const run = (spec: ReportSensorSpec | null): ReportSensorSpec | null =>
+        spec && runOn ? { ...spec, source: { ...spec.source, stat: 'avgOn', on: runOn } } : spec;
 
       if (gen) {
         const S = mk(gen);
@@ -68,18 +73,18 @@ function GeneratorReport({ gen, ats }: { gen: PointConfig | null; ats: PointConf
           S('gr_run_h', G.run, L('ชั่วโมงเดินเครื่อง', 'Run hours'), 'h', 2, 'running', 'hours'),
           S('gr_starts', G.run, L('จำนวนครั้งสตาร์ท', 'Starts'), '', 0, 'starts', 'usage'),
           S('gr_hourmeter', G.run, L('ชั่วโมงสะสม', 'Hour meter'), 'h', 1, 'run_hours', 'last', { summary: false }),
-          S('gr_kw', G.power, L('กำลังไฟเฉลี่ย', 'Avg power'), 'kW', 1, 'kw', 'avg'),
+          run(S('gr_kw', G.power, L('กำลังไฟเฉลี่ย', 'Avg power'), 'kW', 1, 'kw', 'avg')),
           S('gr_kw_max', G.power, L('กำลังไฟสูงสุด', 'Peak power'), 'kW', 1, 'kw', 'last'),
-          S('gr_load', G.power, L('โหลดเฉลี่ย', 'Avg load'), '%', 1, 'gen_load_pct', 'avg'),
+          run(S('gr_load', G.power, L('โหลดเฉลี่ย', 'Avg load'), '%', 1, 'gen_load_pct', 'avg')),
           S('gr_kwh', G.power, L('พลังงานผลิต', 'Energy'), 'kWh', 1, 'kwh', 'usage'),
-          S('gr_pf', G.power, 'PF', '', 2, 'pf', 'avg'),
-          S('gr_hz', G.power, L('ความถี่เฉลี่ย', 'Avg frequency'), 'Hz', 2, 'hz', 'avg'),
-          S('gr_v_ll', G.power, L('แรงดันเฉลี่ย (L-L)', 'Avg voltage (L-L)'), 'V', 1, 'v_ll', 'avg'),
+          run(S('gr_pf', G.power, 'PF', '', 2, 'pf', 'avg')),
+          run(S('gr_hz', G.power, L('ความถี่เฉลี่ย', 'Avg frequency'), 'Hz', 2, 'hz', 'avg')),
+          run(S('gr_v_ll', G.power, L('แรงดันเฉลี่ย (L-L)', 'Avg voltage (L-L)'), 'V', 1, 'v_ll', 'avg')),
           S('gr_fuel_pct', G.fuel, L('ระดับน้ำมันเฉลี่ย', 'Avg level'), '%', 1, 'fuel_pct', 'avg'),
           S('gr_fuel_l', G.fuel, L('ปริมาณน้ำมันเฉลี่ย', 'Avg volume'), 'L', 0, 'fuel_l', 'avg'),
-          S('gr_rpm', G.engine, L('รอบเฉลี่ย', 'Avg speed'), 'rpm', 0, 'rpm', 'avg'),
+          run(S('gr_rpm', G.engine, L('รอบเฉลี่ย', 'Avg speed'), 'rpm', 0, 'rpm', 'avg')),
           S('gr_coolant', G.engine, L('น้ำหล่อเย็นเฉลี่ย', 'Avg coolant'), '°C', 1, 'coolant_c', 'avg'),
-          S('gr_oil', G.engine, L('แรงดันน้ำมันเครื่องเฉลี่ย', 'Avg oil pressure'), 'bar', 2, 'oil_bar', 'avg'),
+          run(S('gr_oil', G.engine, L('แรงดันน้ำมันเครื่องเฉลี่ย', 'Avg oil pressure'), 'bar', 2, 'oil_bar', 'avg')),
           S('gr_batt', G.engine, L('แบตเตอรี่เฉลี่ย', 'Avg battery'), 'V', 1, 'battery_v', 'avg'),
           S('gr_mains_v', G.mains, L('แรงดันไฟหลักเฉลี่ย', 'Avg mains voltage'), 'V', 1, 'mains_v', 'avg'),
           S('gr_mains_hz', G.mains, L('ความถี่ไฟหลักเฉลี่ย', 'Avg mains frequency'), 'Hz', 2, 'mains_hz', 'avg'),
@@ -96,8 +101,8 @@ function GeneratorReport({ gen, ats }: { gen: PointConfig | null; ats: PointConf
         const sensors = keep([
           S('gr_ln1_v', G.ln1, L('แรงดันเฉลี่ย', 'Avg voltage'), 'V', 1, 'ln1_v', 'avg'),
           S('gr_ln1_hz', G.ln1, L('ความถี่เฉลี่ย', 'Avg frequency'), 'Hz', 2, 'ln1_hz', 'avg'),
-          S('gr_ln2_v', G.ln2, L('แรงดันเฉลี่ย', 'Avg voltage'), 'V', 1, 'ln2_v', 'avg'),
-          S('gr_ln2_hz', G.ln2, L('ความถี่เฉลี่ย', 'Avg frequency'), 'Hz', 2, 'ln2_hz', 'avg'),
+          run(S('gr_ln2_v', G.ln2, L('แรงดันเฉลี่ย', 'Avg voltage'), 'V', 1, 'ln2_v', 'avg')),
+          run(S('gr_ln2_hz', G.ln2, L('ความถี่เฉลี่ย', 'Avg frequency'), 'Hz', 2, 'ln2_hz', 'avg')),
         ]);
         if (sensors.length) groups.push({ key: 'ats', name: 'ATS', sub: ats.name || ats.id, sensors });
       }
