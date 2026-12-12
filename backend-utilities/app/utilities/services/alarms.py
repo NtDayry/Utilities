@@ -83,6 +83,8 @@ class AlarmEngine:
         self._queue: asyncio.Queue = asyncio.Queue()
         self._worker: asyncio.Task | None = None
         self._started = time.time()
+        # (system, ref, metric สัญญาณเดินเครื่อง) → เวลาที่เริ่มเป็น 1 ; None = ไม่ได้เดิน — ใช้กับ sensor ที่มี whenOn
+        self._gate_since: dict[tuple[str, str, str], float | None] = {}
 
     async def start(self) -> None:
         rows = await pool().fetch("SELECT id, system, sensor_key, level FROM alarm_events WHERE ended_at IS NULL")
@@ -141,8 +143,21 @@ class AlarmEngine:
             return
         rules = self.rules.get(system, {})
         for s in sensors:
+            gate = s.get("whenOn")
+            if gate and (g := metrics.get(gate)) is not None:
+                gk = (system, ref, gate)
+                if g >= 0.5:
+                    if self._gate_since.get(gk) is None:
+                        self._gate_since[gk] = at
+                else:
+                    self._gate_since[gk] = None
+        for s in sensors:
             r = rules.get(s["key"])
             if r is None:
+                continue
+            if s.get("whenOn") and not self._gate_open(system, ref, s, at):
+                # ตรวจเฉพาะตอนเครื่องเดิน (พ้นช่วงเร่งเครื่องแล้ว) — เครื่องหยุดอยู่ = ถือว่าปกติ ปิด alarm ที่ค้าง
+                self._idle(system, s, at, metrics.get(s["metricName"]))
                 continue
             if s.get("comm"):
                 self._digital(system, s, r, 0.0, at)  # มีข้อความเข้า = สื่อสารได้
@@ -168,6 +183,18 @@ class AlarmEngine:
                 last = last_msg.get(ref, self._started)
                 if now - last > timeout:
                     self._digital(system, s, r, 1.0, now, value=round(now - last), limit=timeout, started=last)
+
+    def _gate_open(self, system: str, ref: str, s: dict, at: float) -> bool:
+        since = self._gate_since.get((system, ref, s["whenOn"]))
+        return since is not None and at - since >= float(s.get("settleSec") or 0)
+
+    def _idle(self, system: str, s: dict, at: float, v: float | None) -> None:
+        levels = [lv for lv, _f, _s in HI_LEVELS + LO_LEVELS] if s["kind"] == "analog" else ["STATE"]
+        for level in levels:
+            key = (system, s["key"], level)
+            self.pending.pop(key, None)
+            self._suppressed.discard(key)
+            self._clear(key, at, v)
 
     def _ok(self, r: dict) -> bool:
         return bool(r["enabled"]) and bool(r["saveAlarm"])

@@ -128,6 +128,12 @@ def water_catalog(systems: dict[str, dict], supply_topic: str) -> tuple[list[dic
 
 
 # ---------------------------------------------------------------- ไฟฟ้า
+# ค่าของเครื่องปั่นไฟที่ตรวจเฉพาะตอนเครื่องเดิน (running = 1 มาแล้ว GEN_SETTLE_SEC วินาที) — ตอนหยุดเป็น 0 / ไม่มีความหมาย
+# ค่าที่ตรวจตลอด: น้ำมัน, น้ำหล่อเย็น, แบตเตอรี่, Shutdown / Trip / Warning, ไฟหลัก, ขาดการสื่อสาร
+GEN_RUNNING_ONLY = {"v_ll", "hz", "pf", "unbalance_pct", "kw", "load_pct", "oil_bar"}
+GEN_SETTLE_SEC = 30
+
+
 def _el_available(cfg: dict) -> set[str]:
     on = {f["key"] for f in cfg["fields"] if f["enabled"]}
     have = set(on)
@@ -157,10 +163,17 @@ def electrical_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]
         dev = (cfg["name"], cfg.get("nameEn") or cfg["name"])
         have = _el_available(cfg)
 
+        # เครื่องปั่นไฟ: ค่าที่เป็น 0 / ผิดปกติเองตอนเครื่องหยุด → ตรวจเฉพาะตอนเครื่องเดิน และเดินนิ่งแล้ว (พ้นช่วงเร่งเครื่อง)
+        gated = cfg["type"] == "generator" and "running" in have
+
         def A(metric: str, defaults: dict) -> None:
             if metric in have:
                 unit, dp = ("%", 1) if metric in ("load_pct", "unbalance_pct") else EL_FIELD_MAP[metric][:2]
-                sensors.append(_analog(gid, pid, metric, dev, EL_NAMES[metric], unit, dp, defaults))
+                s = _analog(gid, pid, metric, dev, EL_NAMES[metric], unit, dp, defaults)
+                if gated and metric in GEN_RUNNING_ONLY:
+                    s["whenOn"] = "running"
+                    s["settleSec"] = GEN_SETTLE_SEC
+                sensors.append(s)
 
         A("v_ll", {"ll": 360, "l": 380, "h": 420, "hh": 440, "deadband": 2, "delaySec": 10})
         if cfg["type"] == "transformer" and "load_pct" in have:
@@ -169,6 +182,8 @@ def electrical_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]
             A("kw", {"enabled": False, "deadband": 1, "delaySec": 900})
         A("unbalance_pct", {"h": 10, "hh": 20, "deadband": 1, "delaySec": 300})
         A("pf", {"ll": 0.8, "l": 0.85, "deadband": 0.01, "delaySec": 900})
+        if cfg["type"] == "generator":
+            A("hz", {"ll": 48, "l": 49, "h": 51.5, "hh": 52, "deadband": 0.1, "delaySec": 10})
         if cfg["type"] == "main":
             A("hz", {"ll": 49, "l": 49.5, "h": 50.5, "hh": 51, "deadband": 0.05, "delaySec": 5})
         if "phase_loss" in have:
@@ -177,7 +192,7 @@ def electrical_catalog(points: dict[str, dict]) -> tuple[list[dict], list[dict]]
         A("fuel_pct", {"ll": 15, "l": 30, "deadband": 1, "delaySec": 60})
         A("coolant_c", {"h": 95, "hh": 105, "deadband": 1, "delaySec": 30})
         A("battery_v", {"enabled": False, "deadband": 0.2, "delaySec": 60})
-        A("oil_bar", {"enabled": False, "deadband": 0.1, "delaySec": 10})
+        A("oil_bar", {"ll": 1.0, "l": 1.5, "deadband": 0.1, "delaySec": 10})
         if "gen_fault" in have:
             sensors.append(_digital(gid, pid, "gen_fault", dev, EL_NAMES["gen_fault"], TRIP, "critical"))
         if "gen_trip" in have:
