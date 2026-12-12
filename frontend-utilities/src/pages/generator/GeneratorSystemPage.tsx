@@ -356,14 +356,14 @@ function lineText(t: T, code: number | null, ok: boolean | null) {
 }
 
 type CardTone = 'ok' | 'warn' | 'error' | 'idle';
-const CARD_TONE: Record<CardTone, { tile: string; glow: string; stripe: string; value: string; dot: string }> = {
-  ok: { tile: 'from-emerald-500 to-teal-400 shadow-emerald-500/30', glow: 'bg-emerald-400/15', stripe: 'from-emerald-500 to-teal-400', value: 'text-gray-900 dark:text-white', dot: 'bg-emerald-500' },
-  warn: { tile: 'from-amber-500 to-orange-400 shadow-amber-500/30', glow: 'bg-amber-400/15', stripe: 'from-amber-500 to-orange-400', value: 'text-gray-900 dark:text-white', dot: 'bg-amber-500' },
-  error: { tile: 'from-error-500 to-rose-400 shadow-error-500/30', glow: 'bg-error-400/15', stripe: 'from-error-500 to-rose-400', value: 'text-error-600 dark:text-error-400', dot: 'bg-error-500' },
-  idle: { tile: 'from-slate-400 to-slate-500 shadow-slate-500/20', glow: 'bg-slate-400/10', stripe: 'from-slate-300 to-slate-400 dark:from-slate-600 dark:to-slate-700', value: 'text-gray-900 dark:text-white', dot: 'bg-gray-400' },
+const CARD_TONE: Record<CardTone, { tile: string; stripe: string; value: string; dot: string }> = {
+  ok: { tile: 'bg-emerald-500', stripe: 'bg-emerald-500', value: 'text-gray-900 dark:text-white', dot: 'bg-emerald-500' },
+  warn: { tile: 'bg-amber-500', stripe: 'bg-amber-500', value: 'text-gray-900 dark:text-white', dot: 'bg-amber-500' },
+  error: { tile: 'bg-error-500', stripe: 'bg-error-500', value: 'text-error-600 dark:text-error-400', dot: 'bg-error-500' },
+  idle: { tile: 'bg-slate-400 dark:bg-slate-600', stripe: 'bg-slate-300 dark:bg-slate-600', value: 'text-gray-900 dark:text-white', dot: 'bg-gray-400' },
 };
 
-/** การ์ดสรุปด้านบน: ไอคอนไล่สีตามสถานะ + ค่าใหญ่ + หน่วย + ค่าย่อย 2 ช่อง (+ แถบระดับ) */
+/** การ์ดสรุปด้านบน: ไอคอนสีตามสถานะ + ค่าใหญ่ + หน่วย + ค่าย่อย 2 ช่อง (+ แถบระดับ) */
 function SummaryCard({
   tone,
   icon,
@@ -389,12 +389,11 @@ function SummaryCard({
 }) {
   const c = CARD_TONE[tone];
   return (
-    <div className={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-gray-800 dark:bg-white/[0.03] ${tone === 'error' ? 'ring-2 ring-error-400/40' : ''}`}>
-      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${c.stripe}`} />
-      <div className={`pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl ${c.glow}`} />
+    <div className={`relative flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${tone === 'error' ? 'ring-2 ring-error-400/40' : ''}`}>
+      <div className={`absolute inset-x-0 top-0 h-1 ${c.stripe}`} />
       <div className="relative flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg ${c.tile}`}>
+          <div className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white ${c.tile}`}>
             {icon}
             {pulse && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-400" />}
           </div>
@@ -416,10 +415,11 @@ function SummaryCard({
       </div>
       {bar !== undefined && (
         <div className="relative mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-          <div className={`h-full rounded-full bg-gradient-to-r transition-all duration-700 ${c.stripe}`} style={{ width: `${Math.min(100, Math.max(0, bar ?? 0))}%` }} />
+          <div className={`h-full rounded-full transition-all duration-700 ${c.stripe}`} style={{ width: `${Math.min(100, Math.max(0, bar ?? 0))}%` }} />
         </div>
       )}
-      <div className="relative mt-4 grid grid-cols-2 gap-2">
+      {/* ช่องค่าย่อยชิดล่างเสมอ — ทุกการ์ดอยู่ระดับเดียวกัน */}
+      <div className="relative mt-auto grid grid-cols-2 gap-2 pt-4">
         {stats.map((x) => (
           <div key={x.l} className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/[0.04]">
             <div className="truncate text-[11px] text-gray-500 dark:text-gray-400">{x.l}</div>
