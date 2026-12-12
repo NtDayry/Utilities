@@ -51,9 +51,12 @@ ALL_TYPES: tuple[str, ...] = _all_types()
 _TYPESET = frozenset(ALL_TYPES)
 
 # ค่าที่อุปกรณ์ใช้แทน "ไม่มีข้อมูล" (Huawei: 0x7FFF / 0xFFFF / 0x7FFFFFFF / 0xFFFFFFFF ...) → None — เฉพาะชนิดจำนวนเต็ม
+# Deep Sea GenComm ใช้ 8 ค่าบนสุดเป็น sentinel (ไม่มี/เกินช่วง/ต่ำกว่าช่วง/เซนเซอร์เสีย/ข้อมูลเสีย ...)
+# เช่น อุณหภูมิน้ำหล่อเย็น / PF ตอนไม่มีโหลด = 0x7FFD (32765) — ชนิดมีเครื่องหมายและ 32 บิตไม่มีค่าจริงช่วงนี้ จึงตัดทั้ง 8 ค่า
+# (u16 ตัดเฉพาะ 0xFFFF เพราะมิเตอร์บางรุ่นนับค่า u16 ได้ถึง 65535)
 _NA: dict[str, set[int]] = {
-    "u16": {0xFFFF}, "i16": {0x7FFF},
-    "u32": {0xFFFFFFFF}, "i32": {0x7FFFFFFF},
+    "u16": {0xFFFF}, "i16": set(range(0x7FF8, 0x8000)),
+    "u32": set(range(0xFFFFFFF8, 0x100000000)), "i32": set(range(0x7FFFFFF8, 0x80000000)),
     "u64": {0xFFFFFFFFFFFFFFFF}, "i64": {0x7FFFFFFFFFFFFFFF},
 }
 
