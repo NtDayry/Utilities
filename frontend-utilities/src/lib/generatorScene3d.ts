@@ -208,8 +208,10 @@ export class GeneratorScene3D {
     this.box(4, 3.2, 4, this.mat(0xc9d2dc, { roughness: 0.8 }), -9, 1.6, -7);
     this.box(4.2, 0.2, 4.2, this.mat(0x9aa6b2), -9, 3.3, -7);
 
-    // ---- โคมไฟส่องลาน (ติดเมื่อธีม dark): แถวเดียวด้านหลังตู้ ATS และหม้อแปลง ระยะห่างเท่ากัน แขนโคมหันมาทางเครื่อง
-    for (const x of [0, 4.5, 9]) this.buildLamp(x, -10.5, -Math.PI / 2);
+    // ---- โคมไฟส่องลาน (ติดเมื่อธีม dark): แถวเดียวด้านหลังอาคารโหลด / ตู้ ATS / หม้อแปลง
+    // ยาวสุดแนว (ขอบซ้ายอาคารโหลด x≈-11 ถึงหม้อแปลง x≈10) ระยะห่างเท่ากัน แขนโคมหันมาทางเครื่อง
+    const LAMP_X0 = -11, LAMP_X1 = 10, LAMP_N = 4;
+    for (let i = 0; i < LAMP_N; i++) this.buildLamp(LAMP_X0 + ((LAMP_X1 - LAMP_X0) * i) / (LAMP_N - 1), -11, -Math.PI / 2);
 
     // ---- สายไฟ (สีเปลี่ยนตามการจ่าย)
     this.mainsCable = this.mat(GREY, { emissive: 0x000000 });
@@ -387,6 +389,7 @@ export class GeneratorScene3D {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
+    g.scale.setScalar(1.45); // เสาใหญ่ขึ้น (สูง ~9 ม.)
     this.scene.add(g);
     const pole = this.mat(0x6b7280, { metalness: 0.6, roughness: 0.4 });
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.4, 16), this.mat(0xc7ccd3, { roughness: 0.9 }));
@@ -403,7 +406,7 @@ export class GeneratorScene3D {
     this.box(0.8, 0.14, 0.36, this.mat(0x4b5563, { metalness: 0.5, roughness: 0.4 }), 1.55, 6.25, 0, g);
     const head = this.mat(0xf8fafc, { emissive: 0xfff4d6, emissiveIntensity: 0 });
     this.box(0.7, 0.04, 0.3, head, 1.55, 6.16, 0, g);
-    const light = new THREE.SpotLight(0xfff1d0, 0, 22, Math.PI / 3.2, 0.6, 1.4);
+    const light = new THREE.SpotLight(0xfff1d0, 0, 32, Math.PI / 3.2, 0.6, 1.4);
     light.position.set(1.55, 6.1, 0);
     light.target.position.set(2.6, 0, 0);
     g.add(light, light.target);
@@ -420,7 +423,7 @@ export class GeneratorScene3D {
     this.hemi.groundColor.set(isDark ? 0x1e293b : 0x8a8f99);
     this.sun.intensity = isDark ? 0.25 : 1.6;
     for (const l of this.lamps) {
-      l.light.intensity = isDark ? 60 : 0;
+      l.light.intensity = isDark ? 110 : 0;
       l.head.emissiveIntensity = isDark ? 1.4 : 0;
     }
   }
