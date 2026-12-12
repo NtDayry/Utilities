@@ -59,8 +59,6 @@ import {
 import { BROKER_PASSWORD_MASK, getModbusTemplates, probeMqtt, testModbus } from '@/api/utilities/utilitiesApi';
 import { usePointsStore } from '@/store/points';
 import useSwalAlert from '@/hooks/useSwalAlert';
-import PairedAtsSection from '@/components/generator/PairedAtsSection';
-import { GEN_TPL, atsConnValid, buildConnPoint, connOf, pairedAts } from '@/lib/points/generatorConn';
 import type { BrokerConfig } from '@/types/waterSystem.types';
 import type { ModbusConfig, ModbusReg, ModbusTemplate, ModbusTestResult, PointConfig, PointDomain, PointField, PointSource } from '@/types/point.types';
 
@@ -178,9 +176,6 @@ export default function PointEditorModal({ domain, point, onClose, onSaved, init
   const isModbus = source === 'modbus';
   const swal = useSwalAlert();
   // เครื่องปั่นไฟ: ตั้งการเชื่อมต่อ ATS ที่จับคู่ (คนละจุด คนละ IP) ได้ในหน้านี้ด้วย — บันทึกพร้อมกัน
-  const isGen = domain === 'electrical' && draft.type === 'generator';
-  const atsPoint = useMemo(() => (domain === 'electrical' && point ? pairedAts(all, point.id) : null), [domain, point, all]);
-  const [atsConn, setAtsConn] = useState(() => connOf(atsPoint, 1));
   useEffect(() => {
     if (!isModbus || templates.length) return;
     getModbusTemplates()
@@ -332,7 +327,7 @@ export default function PointEditorModal({ domain, point, onClose, onSaved, init
   };
   const errors = validatePoint(final(), { requireTopic: creating });
   const needsConnect = creating && (!target || !connected);
-  const canSave = Object.keys(errors).length === 0 && brokerOk && !needsConnect && (!isGen || atsConnValid(atsConn) || (!!atsPoint && !atsConn.host.trim()));
+  const canSave = Object.keys(errors).length === 0 && brokerOk && !needsConnect;
 
   const onSave = async () => {
     setTried(true);
@@ -341,11 +336,6 @@ export default function PointEditorModal({ domain, point, onClose, onSaved, init
     setSaveError('');
     try {
       const saved = await save(domain, final());
-      // ATS เดิมที่ไม่ได้ใส่ IP = ไม่แตะจุด ATS
-      if (isGen && atsConn.enabled && atsConn.host.trim()) {
-        const tpl = (await getModbusTemplates().catch(() => [])).find((x) => x.id === GEN_TPL.ats);
-        await save('electrical', buildConnPoint('ats', atsPoint, atsConn, tpl, saved, all.map((x) => x.id)));
-      }
       onSaved?.(saved);
       onClose();
     } catch (e) {
@@ -700,7 +690,6 @@ export default function PointEditorModal({ domain, point, onClose, onSaved, init
               </div>
             )}
 
-            {isGen && <PairedAtsSection ats={atsPoint} value={atsConn} onChange={setAtsConn} tried={tried} />}
           </Step>
 
           {/* 3) ค่าที่อ่าน */}
