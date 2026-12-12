@@ -4228,6 +4228,15 @@
       "confirm_enable": "Allow controlling this ATS from the web? (users with electrical:control can switch CBs ON/OFF and start/stop the generator via the ATS; the ATS must be in Remote mode)",
       "confirm_disable": "Disable web control of this ATS?",
       "safety": "The ATS must be in Remote mode on its front panel (L = Local ignores commands). Check on site before every command: CB OFF cuts that side's supply. Every command is recorded in the Audit Log"
+    },
+    "dash_badge": {
+      "title": "ATS status — open the generator & ATS page",
+      "mains": "Mains",
+      "gen": "Generator",
+      "switching": "Transferring",
+      "none": "No supply",
+      "no_data": "No data",
+      "alarm": "alarm"
     }
   }
 }

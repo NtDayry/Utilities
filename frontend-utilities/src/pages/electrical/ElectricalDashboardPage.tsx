@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import Chart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
-import { Activity, BarChart3, Factory, Gauge, LayoutDashboard, PlugZap, Plus, RadioTower, Siren, Snowflake, Zap, Fuel } from 'lucide-react';
+import { Activity, ArrowLeftRight, BarChart3, Factory, Gauge, LayoutDashboard, PlugZap, Plus, RadioTower, Siren, Snowflake, Zap, Fuel } from 'lucide-react';
 import { SYSTEM_ACCENT } from '@/lib/systemAccent';
 import PageMeta from '@/components/common/page/PageMeta';
 import PageHero, { HeroButton, HeroLink } from '@/components/common/page/PageHero';
@@ -13,7 +14,8 @@ import { useHistory, usePoints, usePointsLatest, usePointsSummary } from '@/hook
 import { URL } from '@/api';
 import { isConnected, pointLocation, pointName, sourceAddress } from '@/lib/points/model';
 import { EL_GROUPS, electricalDetailPath, energyOf, pointStatus, readingOf, type ElectricalReading, type ElStatusKey } from '@/lib/points/electrical';
-import type { ElectricalType, PointConfig } from '@/types/point.types';
+import { atsAlarmKeys, atsReadingOf, loadSource } from '@/lib/points/generator';
+import type { ElectricalType, PointConfig, PointLatest } from '@/types/point.types';
 import { useHasPermission } from '@/hooks/usePermission';
 
 const TYPE_ICON: Record<ElectricalType, ReactNode> = {
@@ -85,6 +87,7 @@ export default function ElectricalDashboard() {
   };
 
   const energyRank = points
+    .filter((p) => p.type !== 'ats')
     .map((p) => ({ p, kwh: energyOf(p, summary, 'today') }))
     .filter((x) => x.kwh !== null)
     .sort((a, b) => (b.kwh ?? 0) - (a.kwh ?? 0));
@@ -185,12 +188,17 @@ export default function ElectricalDashboard() {
       </div>
 
       {EL_GROUPS.map((g) => {
-        const pts = points.filter((p) => g.types.includes(p.type as ElectricalType));
-        if (pts.length === 0) return null;
+        // ATS ไม่แสดงเป็นการ์ด — ดูรายละเอียดที่หน้าเครื่องปั่นไฟและ ATS ; ที่นี่แสดงเป็นป้ายแหล่งจ่ายในหัวกลุ่มเครื่องปั่นไฟ
+        const pts = points.filter((p) => g.types.includes(p.type as ElectricalType) && p.type !== 'ats');
+        const atsPt = g.id === 'el_gen' ? points.find((p) => p.type === 'ats') ?? null : null;
+        if (pts.length === 0 && !atsPt) return null;
         return (
           <section key={g.id} className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <h2 className="text-base font-bold text-gray-900 dark:text-white">{t(`points.el_group.${g.id}`)}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-gray-900 dark:text-white">{t(`points.el_group.${g.id}`)}</h2>
+                {atsPt && <AtsSourceBadge ats={atsPt} gen={pts.find((p) => p.type === 'generator') ?? null} latest={latest} readings={readings} />}
+              </div>
               <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-400">
                 {pts.length} {t('water_supply.overview.sites_unit')}
               </span>
@@ -207,6 +215,36 @@ export default function ElectricalDashboard() {
 
       {adding && <PointEditorModal domain="electrical" point={null} onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+/** ป้ายแหล่งจ่ายจาก ATS (ไฟหลัก / ปั่นไฟ / กำลังสลับ / ไม่มี) — แดงเมื่อ ATS มี alarm หรือสลับไม่สำเร็จ ; กดไปหน้าเครื่องปั่นไฟและ ATS */
+function AtsSourceBadge({ ats, gen, latest, readings }: { ats: PointConfig; gen: PointConfig | null; latest: Record<string, PointLatest>; readings: Record<string, ElectricalReading> }) {
+  const { t } = useTranslation();
+  const a = atsReadingOf(latest[ats.id]);
+  const src = a.stale ? null : loadSource(a, gen ? { supply: readings[gen.id]?.gen.supply ?? null } : null);
+  const alarm = !a.stale && (atsAlarmKeys(a.alarm).length > 0 || a.switching === 4);
+  const cls = alarm
+    ? 'bg-error-50 text-error-700 ring-error-300 dark:bg-error-500/15 dark:text-error-400 dark:ring-error-800'
+    : src === 'mains'
+      ? 'bg-emerald-50 text-emerald-700 ring-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-400 dark:ring-emerald-800'
+      : src === 'gen' || src === 'switching'
+        ? 'bg-warning-50 text-warning-700 ring-warning-300 dark:bg-warning-500/15 dark:text-warning-400 dark:ring-warning-800'
+        : src === 'none'
+          ? 'bg-error-50 text-error-700 ring-error-300 dark:bg-error-500/15 dark:text-error-400 dark:ring-error-800'
+          : 'bg-gray-100 text-gray-600 ring-gray-300 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700';
+  const dot = alarm || src === 'none' ? 'bg-error-500' : src === 'mains' ? 'bg-emerald-500' : src === 'gen' || src === 'switching' ? 'bg-warning-500' : 'bg-gray-400';
+  return (
+    <Link
+      to={`${URL.GENERATOR}?id=${encodeURIComponent(gen?.id ?? ats.id)}`}
+      title={t('generator_page.dash_badge.title')}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 transition hover:opacity-80 ${cls}`}
+    >
+      <ArrowLeftRight className="h-3 w-3" />
+      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      ATS: {t(`generator_page.dash_badge.${src ?? 'no_data'}`)}
+      {alarm && <span>· {t('generator_page.dash_badge.alarm')}</span>}
+    </Link>
   );
 }
 
