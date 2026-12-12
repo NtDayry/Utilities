@@ -208,8 +208,8 @@ export class GeneratorScene3D {
     this.box(4, 3.2, 4, this.mat(0xc9d2dc, { roughness: 0.8 }), -9, 1.6, -7);
     this.box(4.2, 0.2, 4.2, this.mat(0x9aa6b2), -9, 3.3, -7);
 
-    // ---- โคมไฟส่องลาน (ติดเมื่อธีม dark): แถวเดียวฝั่งหม้อแปลง ระยะห่างเท่ากัน แขนโคมหันเข้าหาเครื่อง
-    for (const z of [4, -2, -8]) this.buildLamp(6, z, Math.PI);
+    // ---- โคมไฟส่องลาน (ติดเมื่อธีม dark): แถวเดียวด้านหลังตู้ ATS และหม้อแปลง ระยะห่างเท่ากัน แขนโคมหันมาทางเครื่อง
+    for (const x of [0, 4.5, 9]) this.buildLamp(x, -10.5, -Math.PI / 2);
 
     // ---- สายไฟ (สีเปลี่ยนตามการจ่าย)
     this.mainsCable = this.mat(GREY, { emissive: 0x000000 });
