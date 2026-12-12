@@ -32,6 +32,7 @@ from app.utilities.auth import User, current_user, ensure
 from app.utilities.modbus.client import ModbusError, ModbusException
 from app.utilities.modbus.poller import poller
 from app.utilities.points import repository
+from app.utilities.services.gen_events import list_events
 from app.utilities.services.ingest import ingestor
 
 router = APIRouter(prefix="/generator", tags=["generator"])
@@ -224,6 +225,18 @@ async def send_ats_command(
         raise HTTPException(502, detail={"reason": "write_failed", "error": str(exc)})
     await _audit(db, request, raw_user, point_id, {**record, "result": "sent"}, "ats")
     return {"ok": True, "command": command}
+
+
+@router.get("/{point_id}/events")
+async def generator_events(
+    point_id: str,
+    start: datetime | None = None,
+    stop: datetime | None = None,
+    limit: int = 1000,
+    _: User = Depends(current_user),
+) -> list[dict]:
+    """บันทึกเหตุการณ์ของเครื่องปั่นไฟ (ใหม่ → เก่า) — แยกจากค่าที่วัดได้ ดู services/gen_events.py"""
+    return await list_events(point_id, start, stop, max(1, min(5000, limit)))
 
 
 @router.put("/{point_id}/control-enabled")

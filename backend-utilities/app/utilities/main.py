@@ -22,6 +22,7 @@ from app.utilities.points.model import normalize_point
 from app.utilities.routes import alarms, history, mqtt, points, settings as settings_routes, state_events, water_supply, water_systems, ws
 from app.utilities.routes import generator
 from app.utilities.services.alarms import engine
+from app.utilities.services.gen_events import gen_events
 from app.utilities.services.ingest import ingestor
 from app.utilities.water.supply_source import source as supply_source
 
@@ -86,13 +87,14 @@ async def _start_once() -> None:
             log.info("solar point %s: added %d SmartLogger field(s)", cfg.get("id"), len(norm["fields"]) - len(cfg.get("fields") or []))
     if settings.ALARM_ENGINE_ENABLED:
         await engine.start()
+    await gen_events.start()
     await ingestor.start()
 
 
 async def _cleanup_failed_start() -> None:
     # ปิดเฉพาะส่วนของ Utilities ให้กลับเป็นสถานะ "ยังไม่เริ่ม" (API ตอบ 503 ชัดเจน แทนการทำงานครึ่งๆ กลางๆ)
     # ไม่ปิด MQTT hub: Purified Water ใช้ hub ร่วมกัน และ ingestor.resync() เทียบ subscription เดิมให้เองตอนลองใหม่
-    for step in (ingestor.stop, engine.stop, db.close_db):
+    for step in (ingestor.stop, gen_events.stop, engine.stop, db.close_db):
         try:
             await step()
         except Exception:
@@ -142,6 +144,7 @@ async def stop_utilities() -> None:
         _retry_task = None
     if _started:
         await ingestor.stop()
+        await gen_events.stop()
         await engine.stop()
     await hub.close()
     await db.close_db()

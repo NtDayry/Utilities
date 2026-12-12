@@ -4244,6 +4244,43 @@
       "coolant": "Coolant",
       "no_fuel_sensor": "No fuel level sensor",
       "at_dse": "At gen controller"
+    },
+    "events": {
+      "title": "Generator event log",
+      "hint": "Stored separately from measured values (not in charts or reports). Periods without a connection, e.g. a blackout that takes the server down, are summarised from the controller's counters (starts, run hours, kWh) when the connection returns",
+      "range": "Range",
+      "range_24h": "Last 24 h",
+      "range_7d": "Last 7 days",
+      "range_30d": "Last 30 days",
+      "range_custom": "Custom",
+      "refresh": "Refresh",
+      "col_time": "Date-time",
+      "col_event": "Event",
+      "col_detail": "Details",
+      "empty": "No events in this range",
+      "load_failed": "Could not load the event log",
+      "mode": "Mode",
+      "approx": "happened while offline (approximate time)",
+      "lost_running": "generator was running",
+      "offline_for": "offline for {{dur}}",
+      "summary": "While offline (since {{from}}): {{starts}} start(s) · ran {{hours}} h · produced {{kwh}} kWh",
+      "dur_hm": "{{h}} h {{m}} min",
+      "dur_m": "{{m}} min",
+      "kind": {
+        "start": "Started",
+        "stop": "Stopped",
+        "alarm_on": "Alarm on",
+        "alarm_off": "Alarm cleared",
+        "mode": "Mode change",
+        "comm_lost": "Connection lost",
+        "comm_restored": "Connection restored",
+        "offline_summary": "Offline summary"
+      },
+      "alarm": {
+        "gen_fault": "Shutdown alarm",
+        "gen_trip": "Electrical trip",
+        "gen_warning": "Warning"
+      }
     }
   }
 }

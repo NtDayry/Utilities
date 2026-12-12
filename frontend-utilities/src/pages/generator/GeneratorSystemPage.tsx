@@ -37,6 +37,7 @@ import GeneratorSettingsModal from '@/components/generator/GeneratorSettingsModa
 
 // ตารางรายงานท้ายหน้า (ApexCharts + ตัวเลือกวันที่) โหลดแยกหลังส่วนบนของหน้าแสดงแล้ว
 const GeneratorReport = lazy(() => import('@/components/generator/GeneratorReport'));
+const GeneratorEventLog = lazy(() => import('@/components/generator/GeneratorEventLog'));
 import { URL } from '@/api';
 import { fmtNum } from '@/utils/format';
 import { useHistory, usePoints, usePointsLatest } from '@/hooks/usePoints';
@@ -318,6 +319,13 @@ export default function GeneratorSystemPage() {
       </Panel>
 
       {gen && <HistoryPanel gen={gen} />}
+
+      {/* บันทึกเหตุการณ์ (เก็บแยกจากค่าที่วัดได้) */}
+      {gen && (
+        <Suspense fallback={null}>
+          <GeneratorEventLog genId={gen.id} />
+        </Suspense>
+      )}
 
       {/* ตารางรายงานของระบบ (รูปแบบเดียวกับรายงานบ่อน้ำประปาและปั๊มน้ำ) */}
       <Suspense fallback={null}>

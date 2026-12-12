@@ -40,6 +40,16 @@ export function atsBlockedReason(p: { control?: { enabled?: boolean } | null; so
   return null;
 }
 
+/** เหตุการณ์ของเครื่องปั่นไฟ (electrical.gen_events) — แยกจากค่าที่วัดได้ */
+export interface GenEvent {
+  id: number;
+  time: string;
+  kind: 'start' | 'stop' | 'alarm_on' | 'alarm_off' | 'mode' | 'comm_lost' | 'comm_restored' | 'offline_summary' | string;
+  data: Record<string, unknown>;
+}
+export const getGenEvents = (pointId: string, start?: string, stop?: string): Promise<GenEvent[]> =>
+  api.get(`${API_URL.UTILITIES}/generator/${encodeURIComponent(pointId)}/events`, { params: { start, stop, limit: 2000 } }).then((r) => r.data);
+
 const num = (m: Record<string, number> | undefined, k: string) => (m && typeof m[k] === 'number' && Number.isFinite(m[k]) ? m[k] : null);
 
 export interface AtsReading {
