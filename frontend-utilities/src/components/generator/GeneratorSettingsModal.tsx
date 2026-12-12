@@ -7,41 +7,13 @@ import { Toggle } from '@/components/common/utility-alarms/shared';
 import { getModbusTemplates, testModbus } from '@/api/utilities/utilitiesApi';
 import { usePointsStore } from '@/store/points';
 import useSwalAlert from '@/hooks/useSwalAlert';
-import { EL_ATS_KEYS, HOST_PATTERN, defaultModbus, newPoint, sourceOf } from '@/lib/points/model';
-import { slugify, uniqueId } from '@/lib/waterSystems/model';
-import type { ModbusConfig, ModbusTemplate, ModbusTestResult, PointConfig, PointField } from '@/types/point.types';
+import { HOST_PATTERN, sourceOf } from '@/lib/points/model';
+import { GEN_TPL, buildConnPoint, connOf, type GenConn, type GenKind } from '@/lib/points/generatorConn';
+import type { ModbusTemplate, ModbusTestResult, PointConfig } from '@/types/point.types';
 
-/** ชุด register ตั้งต้นของแต่ละอุปกรณ์ */
-const TPL = { generator: 'dse_7320_mkii', ats: 'abb_ats022' } as const;
-type Kind = keyof typeof TPL;
-
-interface Conn {
-  /** ใช้งานอุปกรณ์นี้ (ATS ที่ยังไม่มีจุด = ปิดไว้ก่อน) */
-  enabled: boolean;
-  host: string;
-  port: number;
-  unit: number;
-  /** ใช้ชุด register ตั้งต้น (แทนที่ field เดิมตอนบันทึก) */
-  useTemplate: boolean;
-}
-
-const connOf = (p: PointConfig | null, fallbackUnit: number): Conn => {
-  const fieldUnit = p?.fields.find((f) => f.enabled && f.reg)?.reg?.unit;
-  const hasRegs = !!p?.fields.some((f) => f.enabled && f.reg);
-  return {
-    enabled: !!p,
-    host: p?.modbus?.host ?? '',
-    port: p?.modbus?.port ?? 502,
-    unit: fieldUnit ?? p?.modbus?.unitId ?? fallbackUnit,
-    useTemplate: !hasRegs,
-  };
-};
-
-/** field ของจุด: ชุด register ตั้งต้น (ถ้าเลือก) + Slave ID เดียวกันทั้งอุปกรณ์ */
-const fieldsFor = (base: PointField[], tpl: ModbusTemplate | undefined, c: Conn): PointField[] => {
-  const src = c.useTemplate && tpl ? tpl.fields.map((f) => ({ ...f, path: f.path || '' })) : base;
-  return src.map((f) => (f.reg ? { ...f, reg: { ...f.reg, unit: c.unit } } : f));
-};
+const TPL = GEN_TPL;
+type Kind = GenKind;
+type Conn = GenConn;
 
 /**
  * ตั้งค่าการเชื่อมต่อของระบบเครื่องปั่นไฟ — ฟอร์มเดียว ตั้งได้ทั้งคอนโทรลเลอร์เครื่องปั่นไฟ (DSE) และ ATS
@@ -82,33 +54,7 @@ export default function GeneratorSettingsModal({
   const tplOf = (k: Kind) => templates.find((x) => x.id === TPL[k]);
   const patch = (k: Kind, p: Partial<Conn>) => setConn((c) => ({ ...c, [k]: { ...c[k], ...p } }));
   const hostOk = (k: Kind) => !conn[k].enabled || HOST_PATTERN.test(conn[k].host.trim());
-  const modbusOf = (k: Kind): ModbusConfig => {
-    const tpl = tplOf(k);
-    const c = conn[k];
-    return { ...defaultModbus(), ...(tpl?.modbus ?? {}), ...(point(k)?.modbus ?? {}), host: c.host.trim(), port: c.port, unitId: c.unit };
-  };
-
-  const build = (k: Kind): PointConfig => {
-    const c = conn[k];
-    const p = point(k);
-    const tpl = tplOf(k);
-    if (p) return { ...p, source: 'modbus', modbus: modbusOf(k), fields: fieldsFor(p.fields, tpl, c) };
-    // ATS ใหม่ — ชื่อ/ที่ตั้งตามเครื่องปั่นไฟ
-    const base = newPoint('electrical');
-    const elFields = base.fields.map((f) => ({ ...f, enabled: EL_ATS_KEYS.includes(f.key) }));
-    return {
-      ...base,
-      id: uniqueId(slugify('ats') || 'ats', all.map((x) => x.id)),
-      type: 'ats',
-      name: 'ATS',
-      nameEn: 'ATS',
-      location: gen?.location ?? '',
-      locationEn: gen?.locationEn ?? '',
-      source: 'modbus',
-      modbus: modbusOf(k),
-      fields: fieldsFor(elFields, tpl, { ...c, useTemplate: true }),
-    };
-  };
+  const build = (k: Kind): PointConfig => buildConnPoint(k, point(k), conn[k], tplOf(k), gen, all.map((x) => x.id));
 
   const runTest = async (k: Kind) => {
     if (!HOST_PATTERN.test(conn[k].host.trim())) {
