@@ -142,7 +142,7 @@ function GeneratorEventLog({ genId }: { genId: string }) {
       ) : rows && rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-gray-700">{t('generator_page.events.empty')}</p>
       ) : (
-        <div className="custom-scrollbar max-h-[420px] overflow-auto rounded-xl border border-gray-100 dark:border-gray-800">
+        <div className="custom-scrollbar max-h-[300px] overflow-auto rounded-xl border border-gray-100 dark:border-gray-800">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-gray-50 text-left text-xs text-gray-500 dark:bg-gray-900 dark:text-gray-400">
               <tr>

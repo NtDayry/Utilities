@@ -318,13 +318,14 @@ export default function GeneratorSystemPage() {
         </div>
       </Panel>
 
-      {gen && <HistoryPanel gen={gen} />}
-
-      {/* บันทึกเหตุการณ์ (เก็บแยกจากค่าที่วัดได้) */}
+      {/* กราฟ 24 ชม. + บันทึกเหตุการณ์ (เก็บแยกจากค่าที่วัดได้) แบ่งครึ่งจอ */}
       {gen && (
-        <Suspense fallback={null}>
-          <GeneratorEventLog genId={gen.id} />
-        </Suspense>
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <HistoryPanel gen={gen} />
+          <Suspense fallback={null}>
+            <GeneratorEventLog genId={gen.id} />
+          </Suspense>
+        </div>
       )}
 
       {/* ตารางรายงานของระบบ (รูปแบบเดียวกับรายงานบ่อน้ำประปาและปั๊มน้ำ) */}
