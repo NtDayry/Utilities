@@ -4025,6 +4025,29 @@
     }
   },
   "generator_page": {
+    "settings": {
+      "button": "Settings",
+      "title": "Generator & ATS connection",
+      "subtitle": "The generator controller and the ATS sit in different places — set each one's IP / Port / Slave ID (Modbus TCP via gateway)",
+      "generator": "Generator (Deep Sea DSE7320 MKII)",
+      "ats": "ATS (ABB ATS022)",
+      "no_point": "No point yet",
+      "add_ats": "Add ATS",
+      "host": "Gateway IP / host",
+      "host_required": "Enter a valid IP or host name",
+      "unit": "Slave ID",
+      "use_template": "Use the {{name}} register set",
+      "hint_generator": "DSE default Slave ID = 10 · when ticked, replaces this point's fields on save",
+      "hint_ats": "ATS022 factory default: Address 1, 9600 8N1 · the ATS must be in Remote mode",
+      "test": "Test read",
+      "test_ok": "Read {{ok}}/{{total}} values ({{ms}} ms)",
+      "test_none": "No values read",
+      "test_failed": "Test failed (server unreachable)",
+      "advanced": "Advanced settings",
+      "footer": "Names, fields and alarm limits are under each device's \"Advanced settings\"",
+      "save": "Save",
+      "saved": "Connection saved"
+    },
     "sld": {
       "utility": "Utility (Transformer LN1)",
       "normal": "Normal",

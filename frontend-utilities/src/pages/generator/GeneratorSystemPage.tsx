@@ -14,7 +14,6 @@ import {
   Gauge,
   Lock,
   Network,
-  Plus,
   Power,
   RotateCcw,
   Settings,
@@ -32,6 +31,7 @@ import { Modal } from '@/components/ui/modal';
 import PointEditorModal from '@/components/points/PointEditorModal';
 import GeneratorSet3D from '@/components/generator/GeneratorSet3D';
 import useSwalAlert from '@/hooks/useSwalAlert';
+import GeneratorSettingsModal from '@/components/generator/GeneratorSettingsModal';
 
 // ตารางรายงานท้ายหน้า (ApexCharts + ตัวเลือกวันที่) โหลดแยกหลังส่วนบนของหน้าแสดงแล้ว
 const GeneratorReport = lazy(() => import('@/components/generator/GeneratorReport'));
@@ -80,6 +80,8 @@ export default function GeneratorSystemPage() {
   const ats = atss[gIdx] ?? atss[0] ?? null;
   // แก้จุดเดิม (point) หรือเพิ่มจุดใหม่ตามชนิด (point = null)
   const [editing, setEditing] = useState<{ point: PointConfig | null; type: 'generator' | 'ats' } | null>(null);
+  // ฟอร์มตั้งค่าการเชื่อมต่อรวม (เครื่องปั่นไฟ + ATS)
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const canSettings = useHasPermission('electrical:settings');
   const canControl = useHasPermission('electrical:control');
 
@@ -182,23 +184,17 @@ export default function GeneratorSystemPage() {
                 {t('electrical.gen.supply_gen')}
               </span>
             )}
-            {/* ปุ่มตั้งค่าแยกกัน: เครื่องปั่นไฟ (DSE) และ ATS — คนละจุด คนละ IP ; ยังไม่มีจุด = เพิ่มจุดใหม่ */}
-            {canSettings &&
-              ([
-                { type: 'generator', p: gen, label: t('generator_page.settings_gen') },
-                { type: 'ats', p: ats, label: t('generator_page.settings_ats') },
-              ] as const).map(({ type, p, label }) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setEditing({ point: p, type })}
-                  title={p ? `${pointName(p, isEn)} · ${isConnected(p) ? sourceAddress(p) : t('points.status.not_connected')}` : undefined}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-                >
-                  {p ? <Settings className="h-3.5 w-3.5 text-gray-500" /> : <Plus className="h-3.5 w-3.5 text-gray-500" />}
-                  {label}
-                </button>
-              ))}
+            {/* ปุ่มตั้งค่าเดียว: ตั้งการเชื่อมต่อทั้งเครื่องปั่นไฟ (DSE) และ ATS ในฟอร์มเดียว (คนละจุด คนละ IP) */}
+            {canSettings && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-gray-50 px-3 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                <Settings className="h-3.5 w-3.5 text-gray-500" />
+                {t('generator_page.settings.button')}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -298,6 +294,17 @@ export default function GeneratorSystemPage() {
         <GeneratorReport gen={gen ?? null} ats={ats ?? null} />
       </Suspense>
 
+      {settingsOpen && (
+        <GeneratorSettingsModal
+          gen={gen}
+          ats={ats}
+          onClose={() => setSettingsOpen(false)}
+          onAdvanced={(p) => {
+            setSettingsOpen(false);
+            setEditing({ point: p, type: p.type === 'ats' ? 'ats' : 'generator' });
+          }}
+        />
+      )}
       {editing && <PointEditorModal domain="electrical" point={editing.point} initialType={editing.type} onClose={() => setEditing(null)} />}
     </div>
   );

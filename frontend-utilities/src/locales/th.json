@@ -4023,6 +4023,29 @@
     }
   },
   "generator_page": {
+    "settings": {
+      "button": "ตั้งค่า",
+      "title": "ตั้งค่าการเชื่อมต่อ เครื่องปั่นไฟและ ATS",
+      "subtitle": "คอนโทรลเลอร์เครื่องปั่นไฟและ ATS อยู่คนละจุด — ตั้ง IP / Port / Slave ID ของแต่ละตัว (Modbus TCP ผ่าน gateway)",
+      "generator": "เครื่องปั่นไฟ (Deep Sea DSE7320 MKII)",
+      "ats": "ATS (ABB ATS022)",
+      "no_point": "ยังไม่มีจุดวัด",
+      "add_ats": "เพิ่ม ATS",
+      "host": "IP / Host ของ gateway",
+      "host_required": "ใส่ IP หรือชื่อเครื่องให้ถูกต้อง",
+      "unit": "Slave ID",
+      "use_template": "ใช้ชุด register {{name}}",
+      "hint_generator": "Slave ID ตั้งต้นของ DSE = 10 · ติ๊กแล้วจะแทนที่ field เดิมของจุดนี้ตอนบันทึก",
+      "hint_ats": "ATS022 ค่าโรงงาน: Address 1, 9600 8N1 · ต้องตั้ง ATS เป็นโหมด Remote",
+      "test": "ทดสอบอ่าน",
+      "test_ok": "อ่านได้ {{ok}}/{{total}} ค่า ({{ms}} ms)",
+      "test_none": "อ่านค่าไม่ได้",
+      "test_failed": "ทดสอบไม่สำเร็จ (ติดต่อเซิร์ฟเวอร์ไม่ได้)",
+      "advanced": "ตั้งค่าละเอียด",
+      "footer": "ตั้งชื่อ ค่าที่ใช้ และเกณฑ์แจ้งเตือนได้ที่ \"ตั้งค่าละเอียด\" ของแต่ละตัว",
+      "save": "บันทึก",
+      "saved": "บันทึกการเชื่อมต่อแล้ว"
+    },
     "sld": {
       "utility": "ไฟหลัก (หม้อแปลง LN1)",
       "normal": "ปกติ",
