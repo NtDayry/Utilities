@@ -4109,7 +4109,7 @@
       "mains": "Mains on load",
       "gen": "Generator on load",
       "switching": "Transferring",
-      "none": "No supply (both CBs open)"
+      "none": "No supply (both CBs OFF)"
     },
     "switching": {
       "0": "On mains",
@@ -4139,12 +4139,12 @@
       "3": "Alarm"
     },
     "ats_alarm": {
-      "open1": "CB1 open failure",
-      "open2": "CB2 open failure",
-      "open3": "CB3 open failure",
-      "close1": "CB1 close failure",
-      "close2": "CB2 close failure",
-      "close3": "CB3 close failure",
+      "open1": "CB1 OFF failure",
+      "open2": "CB2 OFF failure",
+      "open3": "CB3 OFF failure",
+      "close1": "CB1 ON failure",
+      "close2": "CB2 ON failure",
+      "close3": "CB3 ON failure",
       "cb1_out": "CB1 withdrawn",
       "cb2_out": "CB2 withdrawn",
       "logic_disable": "Logic locked",
