@@ -1099,9 +1099,11 @@ function ConfirmCommand({
 /* ------------------------------------------------------------------ กราฟ 24 ชม. */
 function HistoryPanel({ gen }: { gen: PointConfig }) {
   const { t } = useTranslation();
+  // gen เป็นอ็อบเจ็กต์ใหม่ทุกครั้งที่โพลข้อมูล: ใช้คีย์ข้อความเพื่อไม่ให้กราฟวาดใหม่ (แอนิเมชันวนซ้ำ)
+  const metricKey = ['kw', 'fuel_pct', 'mains_v'].filter((k) => isOn(gen, k)).join(',');
   const series = useMemo(
-    () => ['kw', 'fuel_pct', 'mains_v'].filter((k) => isOn(gen, k)).map((metric) => ({ id: gen.id, metric })),
-    [gen],
+    () => (metricKey ? metricKey.split(',') : []).map((metric) => ({ id: gen.id, metric })),
+    [gen.id, metricKey],
   );
   const { data } = useHistory('electrical', series, '15m', DAY_MS);
   const chart = useMemo(() => {
@@ -1113,9 +1115,11 @@ function HistoryPanel({ gen }: { gen: PointConfig }) {
     }));
     return { cats, s };
   }, [data, series, t]);
-  if (series.length === 0) return null;
-  const options: ApexOptions = {
-    chart: { type: 'line', toolbar: { show: false }, zoom: { enabled: false }, fontFamily: 'inherit' },
+  const options = useMemo<ApexOptions>(() => ({
+    chart: {
+      type: 'line', toolbar: { show: false }, zoom: { enabled: false }, fontFamily: 'inherit',
+      animations: { enabled: true, dynamicAnimation: { enabled: false } },
+    },
     stroke: { width: 2, curve: 'smooth' },
     colors: ['#f59e0b', '#10b981', '#3b82f6'],
     xaxis: { type: 'datetime', categories: chart.cats, labels: { datetimeUTC: false } },
@@ -1123,7 +1127,8 @@ function HistoryPanel({ gen }: { gen: PointConfig }) {
     tooltip: { x: { format: 'dd MMM HH:mm' } },
     legend: { position: 'top' },
     dataLabels: { enabled: false },
-  };
+  }), [chart]);
+  if (series.length === 0) return null;
   return (
     <Panel title={t('generator_page.history')} icon={<Activity className="h-4 w-4" />}>
       <Chart options={options} series={chart.s} type="line" height={300} />
