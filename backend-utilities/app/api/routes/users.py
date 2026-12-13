@@ -1,5 +1,4 @@
 from pathlib import Path
-from uuid import uuid4
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select, func, asc, desc, or_, text
@@ -18,6 +17,7 @@ from app.api.routes.auth import (
     set_auth_cookies,
 )
 from app.core.config import settings
+from app.core.image_upload import read_image
 
 router = APIRouter(prefix="/users", tags=["users"])
 PROFILE_IMAGE_URL_PREFIX = "/static/profile"
@@ -35,7 +35,8 @@ def _profile_image_file_path(profile_image: str | None) -> Path | None:
     if clean_path.startswith(f"{PROFILE_IMAGE_URL_PREFIX}/"):
         return settings.UPLOAD_PROFILE_DIR / Path(clean_path).name
 
-    return Path(profile_image)
+    # ลบได้เฉพาะไฟล์ในโฟลเดอร์รูปโปรไฟล์เท่านั้น
+    return None
 
 
 def _user_audit_snapshot(user: User | None) -> dict | None:
@@ -392,21 +393,10 @@ async def update_my_profile(
     # Upload Image
     # =========================
     if profile_image:
-        if profile_image.content_type not in [
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/webp",
-        ]:
-            raise HTTPException(status_code=400, detail="Invalid image type")
-
-        extension = Path(profile_image.filename).suffix
-        filename = f"{uuid4().hex}{extension}"
-        file_path = settings.UPLOAD_PROFILE_DIR / filename
-
-        with open(file_path, "wb") as f:
-            content = await profile_image.read()
-            f.write(content)
+        # ชนิดไฟล์ดูจากเนื้อไฟล์จริง (magic bytes) ; ชื่อไฟล์ + นามสกุลสร้างที่ server
+        content, filename = await read_image(profile_image)
+        settings.UPLOAD_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        (settings.UPLOAD_PROFILE_DIR / filename).write_bytes(content)
 
         old_file = _profile_image_file_path(user.profile_image)
         if old_file and old_file.exists():
@@ -568,25 +558,10 @@ async def update_user(
     # Upload Image
     # =========================
     if payload.profile_image:
-        # validate content type
-        if payload.profile_image.content_type not in [
-            "image/jpeg",
-            "image/jpg",
-            "image/png",
-            "image/webp",
-        ]:
-            raise HTTPException(status_code=400, detail="Invalid image type")
-
-        # generate filename
-        extension = Path(payload.profile_image.filename).suffix
-        filename = f"{uuid4().hex}{extension}"
-        file_path = settings.UPLOAD_PROFILE_DIR / filename
-
-        # save file
-        with open(file_path, "wb") as f:
-            content = await payload.profile_image.read()
-
-            f.write(content)
+        # ชนิดไฟล์ดูจากเนื้อไฟล์จริง (magic bytes) ; ชื่อไฟล์ + นามสกุลสร้างที่ server
+        content, filename = await read_image(payload.profile_image)
+        settings.UPLOAD_PROFILE_DIR.mkdir(parents=True, exist_ok=True)
+        (settings.UPLOAD_PROFILE_DIR / filename).write_bytes(content)
 
         # delete old image
         old_file = _profile_image_file_path(user.profile_image)

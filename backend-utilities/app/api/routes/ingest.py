@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from sqlalchemy import select, and_
 from app.api.routes.auth import get_db
+from app.core.device_auth import require_device_or_perm
 from app.db.models.sensor_model import SensorReading
 from app.db.models.alert_model import AlertRule, AlertEvent
 
@@ -49,7 +50,7 @@ class IngestPayload(BaseModel):
 # Ingest endpoint — receives 1-min aggregated data
 # =========================================================
 
-@router.post("/sensor-data")
+@router.post("/sensor-data", dependencies=[Depends(require_device_or_perm("sensors:configs:edit"))])
 async def ingest_sensor_data(
     payload: IngestPayload,
     db: AsyncSession = Depends(get_db),

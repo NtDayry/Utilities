@@ -50,17 +50,6 @@ export default function AreaChart({
   // ============================================================
   // Normalize Number
   // ============================================================
-  console.log('AreaChart ', {
-    id,
-    categories,
-    series,
-    min,
-    max,
-    avg,
-    warningMin,
-    warningMax,
-  });
-
   const toNumber = (value: number | string | null | undefined): number | undefined => {
     if (value === null || value === undefined || value === '') {
       return undefined;
@@ -107,6 +96,8 @@ export default function AreaChart({
   // Y-Axis Annotations
   // ============================================================
 
+  // ไม่แสดงป้าย = ไม่ใส่ key label เลย: label: undefined ทับค่าเริ่มต้นของ ApexCharts แล้วเกิด TypeError (reading 'text')
+  // ตอนวาดเส้น → เส้นเฉลี่ย / เส้นเตือนหายจากกราฟ (เช่นหน้ามิเตอร์ที่ไม่มีค่า kVA)
   const yaxisAnnotations: NonNullable<ApexOptions['annotations']>['yaxis'] = [];
 
   // ============================================================
@@ -121,19 +112,21 @@ export default function AreaChart({
       strokeDashArray: 6,
       borderWidth: 1,
 
-      label: showLimitLabel
+      ...(showLimitLabel
         ? {
-            text: `MIN ${minValue}`,
-            position: 'right',
+            label: {
+              text: `MIN ${minValue}`,
+              position: 'right',
 
-            style: {
-              color: '#EFA544',
-              background: 'transparent',
-              fontSize: '11px',
-              fontWeight: 500,
+              style: {
+                color: '#EFA544',
+                background: 'transparent',
+                fontSize: '11px',
+                fontWeight: 500,
+              },
             },
           }
-        : undefined,
+        : {}),
     });
   }
 
@@ -149,19 +142,21 @@ export default function AreaChart({
       strokeDashArray: 6,
       borderWidth: 1,
 
-      label: showLimitLabel
+      ...(showLimitLabel
         ? {
-            text: `MAX ${maxValue}`,
-            position: 'right',
+            label: {
+              text: `MAX ${maxValue}`,
+              position: 'right',
 
-            style: {
-              color: '#EF4444',
-              background: 'transparent',
-              fontSize: '11px',
-              fontWeight: 500,
+              style: {
+                color: '#EF4444',
+                background: 'transparent',
+                fontSize: '11px',
+                fontWeight: 500,
+              },
             },
           }
-        : undefined,
+        : {}),
     });
   }
 
@@ -177,19 +172,21 @@ export default function AreaChart({
       strokeDashArray: 4,
       borderWidth: 1,
 
-      label: showLimitLabel
+      ...(showLimitLabel
         ? {
-            text: `WARNING LOW ${warningMinValue}`,
-            position: 'right',
+            label: {
+              text: `WARNING LOW ${warningMinValue}`,
+              position: 'right',
 
-            style: {
-              color: '#F59E0B',
-              background: 'transparent',
-              fontSize: '10px',
-              fontWeight: 500,
+              style: {
+                color: '#F59E0B',
+                background: 'transparent',
+                fontSize: '10px',
+                fontWeight: 500,
+              },
             },
           }
-        : undefined,
+        : {}),
     });
   }
 
@@ -205,19 +202,21 @@ export default function AreaChart({
       strokeDashArray: 4,
       borderWidth: 1,
 
-      label: showLimitLabel
+      ...(showLimitLabel
         ? {
-            text: `WARNING HIGH ${warningMaxValue}`,
-            position: 'right',
+            label: {
+              text: `WARNING HIGH ${warningMaxValue}`,
+              position: 'right',
 
-            style: {
-              color: '#EF4444',
-              background: 'transparent',
-              fontSize: '10px',
-              fontWeight: 500,
+              style: {
+                color: '#EF4444',
+                background: 'transparent',
+                fontSize: '10px',
+                fontWeight: 500,
+              },
             },
           }
-        : undefined,
+        : {}),
     });
   }
 
@@ -233,19 +232,21 @@ export default function AreaChart({
       strokeDashArray: 5,
       borderWidth: 1,
 
-      label: showLimitLabel
+      ...(showLimitLabel
         ? {
-            text: `AVG ${avgValue.toFixed(2)}`,
-            position: 'right',
+            label: {
+              text: `AVG ${avgValue.toFixed(2)}`,
+              position: 'right',
 
-            style: {
-              color: '#3B82F6',
-              background: 'transparent',
-              fontSize: '10px',
-              fontWeight: 600,
+              style: {
+                color: '#3B82F6',
+                background: 'transparent',
+                fontSize: '10px',
+                fontWeight: 600,
+              },
             },
           }
-        : undefined,
+        : {}),
     });
   }
 
@@ -397,13 +398,13 @@ export default function AreaChart({
       max: yAxisMax,
 
       labels: {
-        ...(Array.isArray(options?.yaxis) ? {} : options?.yaxis?.labels ?? {}),
+        ...(Array.isArray(options?.yaxis) ? {} : (options?.yaxis?.labels ?? {})),
 
         style: {
           fontSize: '12px',
           colors: '#7f838b',
 
-          ...(Array.isArray(options?.yaxis) ? {} : options?.yaxis?.labels?.style ?? {}),
+          ...(Array.isArray(options?.yaxis) ? {} : (options?.yaxis?.labels?.style ?? {})),
         },
 
         formatter: (value: number) => {
@@ -412,13 +413,13 @@ export default function AreaChart({
       },
 
       title: {
-        ...(Array.isArray(options?.yaxis) ? {} : options?.yaxis?.title ?? {}),
+        ...(Array.isArray(options?.yaxis) ? {} : (options?.yaxis?.title ?? {})),
 
         text: '',
         style: {
           fontSize: '0px',
 
-          ...(Array.isArray(options?.yaxis) ? {} : options?.yaxis?.title?.style ?? {}),
+          ...(Array.isArray(options?.yaxis) ? {} : (options?.yaxis?.title?.style ?? {})),
         },
       },
     },
