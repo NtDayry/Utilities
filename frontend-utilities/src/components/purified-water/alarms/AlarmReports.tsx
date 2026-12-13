@@ -19,6 +19,12 @@ import Pagination from '@/components/common/table/Pagination';
 import { getPageNumbers } from '@/utils/getPageNumbers';
 import { useHasPermission } from '@/hooks/usePermission';
 import { PermissionConfig } from '@/config/permission.config';
+import { usePwNames } from '@/lib/alarmCenter';
+import { SortButton, ariaSort, nextSort, sortRows, type SortState } from '@/components/common/table/sortable';
+
+/** เรียงลำดับ: ดึงทั้งช่วง (ไม่เกินค่านี้) แล้วเรียง/แบ่งหน้าฝั่ง client เพื่อให้เรียงข้ามทุกหน้า */
+const SORT_FETCH_LIMIT = 5000;
+const SEVERITY_RANK: Record<string, number> = { info: 1, warning: 2, critical: 3 };
 
 dayjs.extend(customParseFormat);
 
@@ -45,6 +51,10 @@ export default function AlarmReports() {
   const [totalPages, setTotalPages] = useState(1);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(20);
+  const [sort, setSort] = useState<SortState>(null);
+  const sorting = !!sort;
+  const fetchPage = sorting ? 1 : currentPage;
+  const fetchLimit = sorting ? SORT_FETCH_LIMIT : rowsPerPage;
 
   const [deviceOptions, setDeviceOptions] = useState<{ value: string; label: string }[]>([{ value: 'all', label: 'All Devices' }]);
 
@@ -75,9 +85,19 @@ export default function AlarmReports() {
       .catch((err) => console.warn('Failed to fetch devices for filter:', err));
   }, []);
 
-  const computedDeviceOptions = useMemo(() => {
-    return deviceOptions.map((d) => (d.value === 'all' ? { ...d, label: t('page.alarm_reports.filter.all_devices') } : d));
-  }, [deviceOptions, t]);
+  // ชื่อแสดงแทนไอดีของค่า/อุปกรณ์ (รายการเซนเซอร์ของระบบ PW)
+  const { metricName, deviceName } = usePwNames();
+  const withDeviceTitle = (label: string, device: string) => {
+    const title = device.split('_').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+    return title === label ? label : `${label} · ${title}`;
+  };
+  // อุปกรณ์ที่อยู่กลุ่มเดียวกัน (เช่น distribution_loop / flow_metrics) → ต่อท้ายชื่ออุปกรณ์ให้แยกได้
+  const devLabels = deviceOptions.map((d) => deviceName(d.value));
+  const computedDeviceOptions = deviceOptions.map((d, i) =>
+    d.value === 'all'
+      ? { ...d, label: t('page.alarm_reports.filter.all_devices') }
+      : { ...d, label: devLabels.indexOf(devLabels[i]) !== devLabels.lastIndexOf(devLabels[i]) ? withDeviceTitle(devLabels[i], d.value) : devLabels[i] }
+  );
 
   const severityOptions = useMemo(
     () => [
@@ -145,8 +165,8 @@ export default function AlarmReports() {
     setIsRefreshing(true);
     try {
       const params: any = {
-        page: currentPage,
-        limit: rowsPerPage,
+        page: fetchPage,
+        limit: fetchLimit,
         start_time: filters.start_time,
         stop_time: filters.stop_time,
       };
@@ -173,14 +193,14 @@ export default function AlarmReports() {
       }
 
       setEvents(items);
-      setTotal(res.total || 0);
-      setTotalPages(res.total_pages || 1);
+      setTotal(sorting ? items.length : res.total || 0);
+      setTotalPages(sorting ? Math.max(1, Math.ceil(items.length / rowsPerPage)) : res.total_pages || 1);
     } catch (error) {
       console.error('Failed to fetch alarm events:', error);
     } finally {
       setIsRefreshing(false);
     }
-  }, [currentPage, rowsPerPage, filters.start_time, filters.stop_time, filters.device_name, filters.severity, filters.status]);
+  }, [fetchPage, fetchLimit, sorting, rowsPerPage, filters.start_time, filters.stop_time, filters.device_name, filters.severity, filters.status]);
 
   useEffect(() => {
     let isMounted = true;
@@ -239,8 +259,8 @@ export default function AlarmReports() {
       const confirm = await SwalAlert.confirm({
         title: t('page.alarm_reports.swal.ack_confirm_title'),
         message: t('page.alarm_reports.swal.ack_confirm_msg', {
-          device: eventItem.device_name,
-          metric: eventItem.metric_name,
+          device: deviceName(eventItem.device_name, eventItem.metric_name),
+          metric: metricName(eventItem.metric_name),
         }),
         confirmButtonText: t('page.alarm_reports.swal.ack_confirm_btn'),
         cancelButtonText: t('page.alarm_reports.swal.cancel_btn'),
@@ -306,6 +326,32 @@ export default function AlarmReports() {
   };
 
   // KPI Calculations based on loaded page events
+  // แถวที่แสดง: โหมดเรียงลำดับ = เรียงทั้งช่วงแล้วตัดตามหน้า / ปกติ = หน้าจาก server
+  const handleSort = (key: string) => {
+    setSort((cur) => nextSort(cur, key));
+    setCurrentPage(1);
+  };
+  const displayEvents = useMemo(() => {
+    if (!sort) return events;
+    const getValue = (e: AlertEvent, key: string): unknown => {
+      switch (key) {
+        case 'device_metric':
+          return metricName(e.metric_name);
+        case 'severity':
+          return SEVERITY_RANK[e.severity || 'info'] ?? 0;
+        case 'started_at':
+        case 'ended_at':
+          return e[key] ? Date.parse(e[key] as string) : null;
+        case 'acknowledged':
+          return e.acknowledged;
+        default:
+          return (e as any)[key];
+      }
+    };
+    const start = (currentPage - 1) * rowsPerPage;
+    return sortRows(events, sort, getValue).slice(start, start + rowsPerPage);
+  }, [events, sort, currentPage, rowsPerPage, metricName]);
+
   const kpiStats = useMemo(() => {
     // ใช้ข้อมูลทั้งช่วงตัวกรอง ถ้าโหลดได้ — ถ้าไม่ได้ ใช้เฉพาะหน้าที่แสดงอยู่ (แบบเดิม)
     const src = summaryEvents ?? events;
@@ -497,41 +543,61 @@ export default function AlarmReports() {
           <Table className="min-w-[1000px]">
             <TableHeader className="text-sm border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60">
               <TableRow>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.id')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'id')}>
+                  <SortButton sortKey="id" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.id')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.device_metric')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'device_metric')}>
+                  <SortButton sortKey="device_metric" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.device_metric')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.severity')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'severity')}>
+                  <SortButton sortKey="severity" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.severity')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.trigger_value')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'trigger_value')}>
+                  <SortButton sortKey="trigger_value" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.trigger_value')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.started_at')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'started_at')}>
+                  <SortButton sortKey="started_at" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.started_at')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.ended_at')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'ended_at')}>
+                  <SortButton sortKey="ended_at" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.ended_at')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.duration')}
+                <TableCell isHeader className="px-4 py-3 text-start font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'duration_seconds')}>
+                  <SortButton sortKey="duration_seconds" sort={sort} onSort={handleSort}>
+                    {t('page.alarm_reports.table.header.duration')}
+                  </SortButton>
                 </TableCell>
-                <TableCell isHeader className="px-4 py-3 text-center font-semibold text-gray-600 dark:text-gray-300">
-                  {t('page.alarm_reports.table.header.acknowledged')}
+                <TableCell isHeader className="px-4 py-3 text-center font-semibold text-gray-600 dark:text-gray-300" aria-sort={ariaSort(sort, 'acknowledged')}>
+                  <SortButton sortKey="acknowledged" sort={sort} onSort={handleSort} align="center">
+                    {t('page.alarm_reports.table.header.acknowledged')}
+                  </SortButton>
                 </TableCell>
               </TableRow>
             </TableHeader>
 
             <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
-              {events.map((item) => (
+              {displayEvents.map((item) => (
                 <TableRow key={item.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors">
                   <TableCell className="px-4 py-3.5 text-sm font-medium text-gray-600 dark:text-gray-400">#{item.id}</TableCell>
                   <TableCell className="px-4 py-3.5">
                     <div>
-                      <span className="text-sm font-semibold text-gray-800 dark:text-white block">{item.metric_name}</span>
-                      <span className="text-xs text-gray-500 dark:text-gray-400">{item.device_name}</span>
+                      <span className="text-sm font-semibold text-gray-800 dark:text-white block" title={item.metric_name}>
+                        {metricName(item.metric_name)}
+                      </span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400" title={item.device_name}>
+                        {deviceName(item.device_name, item.metric_name)}
+                      </span>
                     </div>
                   </TableCell>
                   <TableCell className="px-4 py-3.5">

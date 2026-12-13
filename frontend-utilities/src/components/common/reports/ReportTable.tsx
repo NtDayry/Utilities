@@ -9,6 +9,10 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import { getPageNumbers } from '@/utils/getPageNumbers';
 import Pagination from '@/components/common/table/Pagination';
 import { getSensorColor, showSummary, sortGroupTree } from '@/components/common/reports/reportUtils';
+import { SortButton, ariaSort, nextSort, sortRows, type SortState } from '@/components/common/table/sortable';
+
+/** key ของคอลัมน์วันที่/เวลา (คอลัมน์อื่นใช้ key ของ sensor) */
+const TS_KEY = '__timestamp';
 
 // ==========================
 // Combined Data Table Component (Backend Pagination)
@@ -33,7 +37,14 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(20);
   const [isLoading, setIsLoading] = useState(false);
+  const [sort, setSort] = useState<SortState>(null);
   const { scrollRef, onPointerMove, onPointerUp, onPointerDown } = useDragScroll<HTMLDivElement>();
+  // เรียงลำดับ: ต้องเรียงข้ามทุกหน้า → ใช้ข้อมูลทั้งช่วง (initialData) แล้วแบ่งหน้าฝั่ง client
+  const sortedMode = !!sort && !!initialData;
+  const handleSort = (key: string) => {
+    setSort((cur) => nextSort(cur, key));
+    setCurrentPage(1);
+  };
 
   // Reset to page 1 when date range or aggregation changes
   useEffect(() => {
@@ -42,6 +53,7 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
 
   // Fetch paginated table data from backend
   useEffect(() => {
+    if (sortedMode) return; // โหมดเรียงลำดับไม่ต้องดึงทีละหน้า
     let isMounted = true;
 
     const fetchTableData = async () => {
@@ -72,13 +84,15 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
     return () => {
       isMounted = false;
     };
-  }, [dateRange.api, dateRange.aggregate, currentPage, rowsPerPage, fetchPage]);
+  }, [dateRange.api, dateRange.aggregate, currentPage, rowsPerPage, fetchPage, sortedMode]);
 
-  const activeData = tableData || initialData;
+  const activeData = sortedMode ? initialData : tableData || initialData;
   const timestamps = activeData?.meta?.timestamps ?? [];
   const groups = activeData?.data ?? [];
-  const totalCount = activeData?.meta?.total_count ?? (timestamps.length || 0);
-  const totalPages = activeData?.meta?.total_pages ?? Math.max(1, Math.ceil(totalCount / rowsPerPage));
+  const totalCount = sortedMode ? timestamps.length : activeData?.meta?.total_count ?? (timestamps.length || 0);
+  const totalPages = sortedMode
+    ? Math.max(1, Math.ceil(totalCount / rowsPerPage))
+    : activeData?.meta?.total_pages ?? Math.max(1, Math.ceil(totalCount / rowsPerPage));
 
   // Flatten all sensors recursively across group hierarchy
   const allSensors = useMemo(() => {
@@ -137,6 +151,20 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
       .forEach((g) => collect(g));
     return list;
   }, [groups, customColors]);
+
+  // ลำดับแถว (index ใน timestamps/values) ของหน้าปัจจุบัน
+  const rowIndexes = useMemo(() => {
+    const all = timestamps.map((_, i) => i);
+    if (!sortedMode || !sort) return all;
+    const sensor = allSensors.find((s) => s.key === sort.key);
+    const getValue = (i: number) => {
+      if (sort.key === TS_KEY) return Date.parse(timestamps[i]);
+      const v = sensor?.values[i];
+      return v === null || v === undefined || isNaN(Number(v)) ? null : Number(v);
+    };
+    const start = (currentPage - 1) * rowsPerPage;
+    return sortRows(all, sort, (i) => getValue(i)).slice(start, start + rowsPerPage);
+  }, [timestamps, allSensors, sort, sortedMode, currentPage, rowsPerPage]);
 
   // หัวตารางแบบ 2 แถว (span) เมื่อข้อมูลระบุ column_group — รวมคอลัมน์ที่ติดกันและ column_group เดียวกัน
   const headerSpans = useMemo(() => {
@@ -222,8 +250,11 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                     isHeader
                     rowSpan={2}
                     className="sticky left-0 top-0 z-30 bg-gray-100 dark:bg-gray-800 px-4 py-3 font-bold text-gray-700 dark:text-gray-200 text-start align-middle text-xs sm:text-sm whitespace-nowrap min-w-[150px] sm:min-w-[170px] border-r border-gray-200 dark:border-gray-700 shadow-[2px_0_4px_rgba(0,0,0,0.06)]"
+                    aria-sort={ariaSort(sort, TS_KEY)}
                   >
-                    {t('page.reports.table.header.timestamp')}
+                    <SortButton sortKey={TS_KEY} sort={sort} onSort={handleSort}>
+                      {t('page.reports.table.header.timestamp')}
+                    </SortButton>
                   </TableCell>
                   {headerSpans.map((g) => (
                     <TableCell
@@ -249,12 +280,15 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                         className={`px-3 py-2 bg-gray-500/10 dark:bg-gray-800 text-end align-top text-xs sm:text-sm leading-snug whitespace-normal min-w-[104px] max-w-[140px] ${
                           first ? 'border-l border-gray-200 dark:border-gray-700' : ''
                         }`}
+                        aria-sort={ariaSort(sort, s.key)}
                       >
-                        <div className="flex items-start justify-end gap-1.5">
-                          <span className="mt-[0.3em] w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
-                          <span className="line-clamp-3 font-semibold text-gray-700 dark:text-gray-200" title={s.columnLabel ?? s.name}>{s.columnLabel ?? s.name}</span>
-                        </div>
-                        {s.unit && <div className="text-[11px] sm:text-xs font-normal text-gray-500 dark:text-gray-400 mt-0.5">({s.unit})</div>}
+                        <SortButton sortKey={s.key} sort={sort} onSort={handleSort} align="end">
+                          <div className="flex items-start justify-end gap-1.5">
+                            <span className="mt-[0.3em] w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
+                            <span className="line-clamp-3 font-semibold text-gray-700 dark:text-gray-200" title={s.columnLabel ?? s.name}>{s.columnLabel ?? s.name}</span>
+                          </div>
+                          {s.unit && <div className="text-[11px] sm:text-xs font-normal text-gray-500 dark:text-gray-400 mt-0.5">({s.unit})</div>}
+                        </SortButton>
                       </TableCell>
                     );
                   })}
@@ -265,22 +299,28 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
                 <TableCell
                   isHeader
                   className="sticky left-0 top-0 z-30 bg-gray-100 dark:bg-gray-800 px-4 py-3 font-bold text-gray-700 dark:text-gray-200 text-start text-xs sm:text-sm whitespace-nowrap min-w-[150px] sm:min-w-[170px] border-r border-gray-200 dark:border-gray-700 shadow-[2px_0_4px_rgba(0,0,0,0.06)]"
+                  aria-sort={ariaSort(sort, TS_KEY)}
                 >
-                  {t('page.reports.table.header.timestamp')}
+                  <SortButton sortKey={TS_KEY} sort={sort} onSort={handleSort}>
+                    {t('page.reports.table.header.timestamp')}
+                  </SortButton>
                 </TableCell>
                 {allSensors.map((s) => (
                   <TableCell
                     key={s.key}
                     isHeader
                     className="px-3 py-2.5 bg-gray-500/10 dark:bg-gray-800 font-medium text-gray-600 dark:text-gray-300 text-end align-top text-xs sm:text-sm leading-snug whitespace-normal min-w-[96px] max-w-[150px]"
+                    aria-sort={ariaSort(sort, s.key)}
                   >
-                    <div className="flex items-start justify-end gap-1.5">
-                      <span className="mt-[0.3em] w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
-                      <span className="line-clamp-3 font-bold text-xs sm:text-sm text-gray-800 dark:text-white/90" title={s.name}>{s.name}</span>
-                    </div>
-                    <div className="text-[11px] sm:text-xs font-normal text-gray-500 dark:text-gray-400 mt-0.5">
-                      {s.groupName} {s.unit ? `(${s.unit})` : ''}
-                    </div>
+                    <SortButton sortKey={s.key} sort={sort} onSort={handleSort} align="end">
+                      <div className="flex items-start justify-end gap-1.5">
+                        <span className="mt-[0.3em] w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }}></span>
+                        <span className="line-clamp-3 font-bold text-xs sm:text-sm text-gray-800 dark:text-white/90" title={s.name}>{s.name}</span>
+                      </div>
+                      <div className="text-[11px] sm:text-xs font-normal text-gray-500 dark:text-gray-400 mt-0.5">
+                        {s.groupName} {s.unit ? `(${s.unit})` : ''}
+                      </div>
+                    </SortButton>
                   </TableCell>
                 ))}
               </TableRow>
@@ -289,11 +329,11 @@ export const ReportTable = memo(({ dateRange, customColors, initialData, fetchPa
 
           {/* Table Body */}
           <TableBody className="divide-y divide-gray-100 dark:divide-gray-700">
-            {timestamps.map((ts: string, idx: number) => (
-              <TableRow key={idx} className="hover:bg-primary/10 dark:hover:bg-gray-800/60 transition-colors group">
+            {rowIndexes.map((idx) => (
+              <TableRow key={timestamps[idx] ?? idx} className="hover:bg-primary/10 dark:hover:bg-gray-800/60 transition-colors group">
                 {/* Pinned Timestamp Column */}
                 <TableCell className="sticky left-0 z-10 bg-white dark:bg-gray-900 group-hover:bg-gray-100 dark:group-hover:bg-gray-800/80 px-4 py-2.5 font-mono text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 text-start whitespace-nowrap border-r border-gray-100 dark:border-gray-700 shadow-[2px_0_4px_rgba(0,0,0,0.04)]">
-                  {dateUtils.formatCompactDateTime(ts)}
+                  {dateUtils.formatCompactDateTime(timestamps[idx])}
                 </TableCell>
                 {allSensors.map((s, si) => {
                   const val = s.values[idx];

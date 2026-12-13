@@ -110,9 +110,20 @@ export const restoreBuiltinPoints = (domain: PointDomain): Promise<{ added: stri
   api.post(`${U}/points/${domain}/builtins`).then((r) => r.data);
 /** ชุด register สำเร็จรูป (เช่น Huawei SmartLogger 3000) */
 export const getModbusTemplates = (): Promise<ModbusTemplate[]> => api.get(`${U}/points/modbus/templates`).then((r) => r.data);
+/** จัดการชุด register (หน้าตั้งค่า) — ต้องมีสิทธิ์ตั้งค่าของระบบนั้น */
+const TPL = `${U}/points/modbus/templates`;
+export const createModbusTemplate = (tpl: ModbusTemplate): Promise<ModbusTemplate> => api.post(TPL, tpl).then((r) => r.data);
+export const updateModbusTemplate = (tpl: ModbusTemplate): Promise<ModbusTemplate> => api.put(`${TPL}/${encodeURIComponent(tpl.id)}`, tpl).then((r) => r.data);
+export const deleteModbusTemplate = (id: string): Promise<void> => api.delete(`${TPL}/${encodeURIComponent(id)}`).then(() => undefined);
+export const resetModbusTemplate = (id: string): Promise<ModbusTemplate> => api.post(`${TPL}/${encodeURIComponent(id)}/reset`).then((r) => r.data);
+export const restoreModbusTemplates = (): Promise<{ added: string[]; templates: ModbusTemplate[] }> => api.post(`${TPL}/builtins`).then((r) => r.data);
+export const reorderModbusTemplates = (ids: string[]): Promise<ModbusTemplate[]> => api.put(`${TPL}/order`, ids).then((r) => r.data);
 /** admin: ให้ backend ทดสอบอ่าน Modbus TCP ตาม register ของ field (ไม่บันทึก) */
 export const testModbus = (domain: PointDomain, body: { modbus: ModbusConfig; fields: PointField[] }): Promise<ModbusTestResult> =>
-  api.post(`${U}/points/${domain}/modbus/test`, body, { timeout: 60_000 }).then((r) => r.data);
+  // backend จบการทดสอบภายใน 4 × timeout (5–45 วินาที) → รอเผื่ออีก 10 วินาทีแล้วเลิก
+  api
+    .post(`${U}/points/${domain}/modbus/test`, body, { timeout: (Math.min(45, Math.max(5, (body.modbus.timeoutSec || 3) * 4)) + 10) * 1000 })
+    .then((r) => r.data);
 export const reorderPoints = (domain: PointDomain, ids: string[]): Promise<PointConfig[]> => api.put(`${U}/points/${domain}/order`, ids).then((r) => r.data);
 /** ค่าล่าสุดที่ backend อ่านได้ของทุกจุด (domain water = ระบบน้ำ + บ่อประปา/ปั๊ม) */
 export const getPointsLatest = (domain: PointDomain | 'water'): Promise<Record<string, PointLatest>> =>

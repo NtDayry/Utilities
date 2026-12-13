@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import Chart from 'react-apexcharts';
+import Chart from '../../common/charts/ApexChart';
 import type { ApexOptions } from 'apexcharts';
 import dayjs from 'dayjs';
 import { BarChart3, ListOrdered } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import type { AlertEvent } from '@/api';
+import { usePwNames } from '@/lib/alarmCenter';
 
 type Sev = 'critical' | 'warning' | 'info';
 const SEV_COLOR: Record<Sev, string> = { critical: '#ef4444', warning: '#f59e0b', info: '#0ba5ec' };
@@ -30,6 +31,7 @@ interface Props {
  */
 export default function AlarmSummaryCharts({ events, startTime, stopTime, loading, total }: Props) {
   const { t } = useTranslation();
+  const { metricName, deviceName } = usePwNames();
   const { theme } = useTheme();
   const dark = theme === 'dark';
 
@@ -117,8 +119,8 @@ export default function AlarmSummaryCharts({ events, startTime, stopTime, loadin
               <li key={`${r.device}|${r.metric}`}>
                 <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate">
-                    <span className="font-semibold text-gray-800 dark:text-white">{r.metric}</span>
-                    <span className="ml-1.5 text-xs text-gray-500 dark:text-gray-400">{r.device}</span>
+                    <span className="font-semibold text-gray-800 dark:text-white">{metricName(r.metric)}</span>
+                    <span className="ml-1.5 text-xs text-gray-500 dark:text-gray-400">{deviceName(r.device, r.metric)}</span>
                   </span>
                   <span className="shrink-0 font-bold text-gray-700 dark:text-gray-300">{r.n}</span>
                 </div>

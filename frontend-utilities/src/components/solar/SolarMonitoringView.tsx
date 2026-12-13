@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import Chart from 'react-apexcharts';
+import Chart from '../common/charts/ApexChart';
 import type { ApexOptions } from 'apexcharts';
 import { Activity, ArrowLeft, ChevronLeft, ChevronRight, Cpu, Gauge, Grid3x3, MapPin, PanelsTopLeft, Sun, Zap } from 'lucide-react';
 import PageMeta from '@/components/common/page/PageMeta';

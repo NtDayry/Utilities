@@ -41,6 +41,7 @@ import { feedKey, resolveBroker } from '@/lib/waterSystems/mqttTopics';
 import { capacityM3, evaluateSystem, isMeterKind, tankArea, type PumpReading } from '@/lib/waterSystems/model';
 import type { WaterSystemPump } from '@/types/waterSystem.types';
 import { useHasPermission } from '@/hooks/usePermission';
+import WaterSystemReport from '@/components/water-supply/WaterSystemReport';
 
 const HISTORY_POINTS = 120;
 const brokerHost = (url: string) => url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/.*$/, '');
@@ -623,7 +624,7 @@ export default function WaterSystemPage() {
                 <button
                   type="button"
                   onClick={() => navigate(waterSystemSettingsPath(cfg.id))}
-                  className="w-full rounded-2xl border border-dashed border-gray-300 bg-gray-50/60 p-5 text-center text-sm text-gray-600 transition hover:border-sky-400 hover:bg-sky-50/50 hover:text-sky-700 lg:col-span-2 dark:border-gray-700 dark:bg-white/[0.02] dark:text-gray-400"
+                  className="w-full rounded-2xl border border-dashed border-gray-300 bg-gray-50/60 p-5 text-center text-sm text-gray-600 transition hover:border-sky-400 hover:bg-sky-50/50 hover:text-sky-700 dark:border-gray-700 dark:bg-white/[0.02] dark:text-gray-400"
                 >
                   {t('water_systems.add_more_hint')}
                 </button>
@@ -681,6 +682,9 @@ export default function WaterSystemPage() {
           </div>
         );
       })()}
+
+      {/* ตารางข้อมูลเซนเซอร์รวม (จากฐานข้อมูล) — แบบเดียวกับหน้าจุดวัดไฟฟ้า */}
+      <WaterSystemReport cfg={cfg} />
     </div>
   );
 }

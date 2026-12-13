@@ -9,9 +9,11 @@
  * การแสดงที่กระดิ่ง / ผัง 3D ตามการตั้งค่าแยกความรุนแรง (lib/alarmDisplay.ts) และ "แจ้งเตือนบนเว็บ" ของกฎ (notifyWeb)
  * โหลดทั้ง alarm ที่ยังไม่จบ + ที่จบแล้วแต่ยังไม่รับทราบ (LATCH_DAYS วันล่าสุด) สำหรับตัวเลือก "ค้างจนกว่าจะรับทราบ"
  */
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ackUtilityAlarmEvents, getUtilityAlarmEvents } from '@/api/utilities/utilitiesApi';
 import { acknowledgeAlertEvent, getAlertEvents, type AlertEvent } from '@/api/alerts/alertEvents';
+import { getSensorRegistry } from '@/api/sensors/sensorRegistry';
+import { PW_GROUPS } from '@/lib/purifiedWater';
 import { backendBridge } from '@/lib/mqtt/backendBridge';
 import { PermissionConfig } from '@/config/permission.config';
 import { usePermissionChecker } from '@/hooks/usePermission';
@@ -106,6 +108,52 @@ export function fromUtility(e: UtilityAlarmEvent): CenterAlarm {
   };
 }
 
+/* ===== ชื่อแสดงของค่า/อุปกรณ์ Purified Water (alarm ของ PW มีแต่ metric_name / device_name ดิบ) ===== */
+// ชื่อค่า: display_name ในรายการเซนเซอร์ (หน้า purified-water/settings) → ชื่อในหน้าภาพรวม PW → แปลง snake_case เป็นคำ
+// ชื่ออุปกรณ์: ชื่อกลุ่มในหน้าภาพรวม PW ที่มีค่านั้น / อุปกรณ์นั้น → แปลง snake_case เป็นคำ
+const titleCase = (s: string) =>
+  s
+    .split('_')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+const PW_METRIC_LABEL = new Map<string, string>();
+const PW_METRIC_GROUP = new Map<string, string>();
+const PW_DEVICE_GROUP = new Map<string, string>();
+for (const g of PW_GROUPS)
+  for (const it of g.items) {
+    PW_METRIC_LABEL.set(it.metric, it.label);
+    PW_METRIC_GROUP.set(it.metric, g.title);
+    PW_DEVICE_GROUP.set(it.device, g.title);
+    if (it.temp) {
+      PW_METRIC_LABEL.set(it.temp, `${it.label} Temp`);
+      PW_METRIC_GROUP.set(it.temp, g.title);
+    }
+  }
+let pwRegistryNames: Map<string, string> | null = null;
+async function loadPwNames() {
+  if (pwRegistryNames) return;
+  const reg = await getSensorRegistry();
+  pwRegistryNames = new Map(reg.filter((r) => r.display_name).map((r) => [r.metric_name, r.display_name]));
+}
+export const pwMetricName = (metric: string) => pwRegistryNames?.get(metric) || PW_METRIC_LABEL.get(metric) || titleCase(metric);
+export const pwDeviceName = (device: string, metric = '') => PW_METRIC_GROUP.get(metric) || PW_DEVICE_GROUP.get(device) || titleCase(device);
+/** ชื่อแสดงของค่า/อุปกรณ์ PW สำหรับหน้าที่แสดง alarm ของ PW เอง (โหลดรายการเซนเซอร์ แล้ววาดใหม่เมื่อได้ชื่อ) */
+export function usePwNames() {
+  const [, setVer] = useState(0);
+  useEffect(() => {
+    if (pwRegistryNames) return;
+    let alive = true;
+    loadPwNames()
+      .then(() => alive && setVer((v) => v + 1))
+      .catch((e) => console.warn('[alarm-center] load PW sensor names failed:', e));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { metricName: pwMetricName, deviceName: pwDeviceName };
+}
+
 export function fromPurified(e: AlertEvent): CenterAlarm {
   const started = e.triggered_at || e.started_at;
   return {
@@ -115,10 +163,10 @@ export function fromPurified(e: AlertEvent): CenterAlarm {
     ref: e.device_name,
     metric: e.metric_name,
     notifyWeb: e.notify_web !== false,
-    nameTh: e.metric_name,
-    nameEn: e.metric_name,
-    deviceTh: e.device_name,
-    deviceEn: e.device_name,
+    nameTh: pwMetricName(e.metric_name),
+    nameEn: pwMetricName(e.metric_name),
+    deviceTh: pwDeviceName(e.device_name, e.metric_name),
+    deviceEn: pwDeviceName(e.device_name, e.metric_name),
     level: null,
     severity: normSeverity(e.severity),
     value: e.trigger_value,
@@ -179,6 +227,8 @@ async function loadOnce(): Promise<void> {
           getAlertEvents({ acknowledged: false, start_time: since, limit: 500 }),
         ]).then(([a, b]) => merge([a.items, b.items]))
       : Promise.resolve([] as AlertEvent[]),
+    // ชื่อแสดงของค่า PW (โหลดครั้งเดียว ; โหลดไม่ได้ → ใช้ชื่อตั้งต้น แล้วลองใหม่รอบถัดไป)
+    wantPurified > 0 ? loadPwNames() : Promise.resolve(),
   ]);
   if (u.status === 'rejected') console.warn('[alarm-center] load utility alarms failed:', u.reason);
   if (p.status === 'rejected') console.warn('[alarm-center] load purified-water alarms failed:', p.reason);

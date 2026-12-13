@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import Chart from 'react-apexcharts';
+import Chart from '../../components/common/charts/ApexChart';
 import type { ApexOptions } from 'apexcharts';
 import { ArrowDownToLine, ArrowUpFromLine, BarChart3, ChevronRight, LayoutDashboard, Plus, RadioTower, Recycle, TestTube, Waves, Wind } from 'lucide-react';
 import { SYSTEM_ACCENT } from '@/lib/systemAccent';

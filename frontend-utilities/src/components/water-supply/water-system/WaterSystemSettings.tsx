@@ -362,7 +362,7 @@ export default function WaterSystemSettings({ system, points, levelRaw, onClose 
                 </label>
                 {s.enabled && (
                   <div className="mt-2.5 flex flex-wrap items-start gap-3 pl-6">
-                    <Field label={`${t(isModbus ? 'water_systems.path.register' : 'water_systems.path.label')} *`} error={bad ? t('water_systems.error.sensor_path_required') : undefined} className={`w-full ${isModbus ? 'sm:w-[23rem]' : 'sm:w-80'}`}>
+                    <Field label={`${t(isModbus ? 'water_systems.path.register' : 'water_systems.path.label')} *`} error={bad ? t('water_systems.error.sensor_path_required') : undefined} className={`w-full ${isModbus ? 'sm:w-[32rem]' : 'sm:w-80'}`}>
                       <PathField modbus={isModbus} preview={previewOf(s.path)} value={s.path} onChange={(path) => patchSensor(key, { path })} points={pts} types={SENSOR_TYPES[key]} invalid={bad} />
                     </Field>
                     {key === 'level' ? (
@@ -435,10 +435,10 @@ export default function WaterSystemSettings({ system, points, levelRaw, onClose 
                     ))}
                   </div>
                 </div>
-                <Field label={`${t(isModbus ? 'water_systems.path.register' : 'water_systems.path.label')} *`} error={badPath ? t('water_systems.error.pump_path_required') : undefined} hint={t(isModbus ? 'water_systems.settings.pump_reg_hint' : `water_systems.settings.pump_path_hint_${pump.drive}`)} className={`w-full ${isModbus ? 'sm:w-[23rem]' : 'sm:w-80'}`}>
+                <Field label={`${t(isModbus ? 'water_systems.path.register' : 'water_systems.path.label')} *`} error={badPath ? t('water_systems.error.pump_path_required') : undefined} hint={t(isModbus ? 'water_systems.settings.pump_reg_hint' : `water_systems.settings.pump_path_hint_${pump.drive}`)} className={`w-full ${isModbus ? 'sm:w-[32rem]' : 'sm:w-80'}`}>
                   <PathField modbus={isModbus} preview={previewOf(pump.path)} value={pump.path} onChange={(path) => patchPump(i, { path })} points={pts} types={pump.drive === 'inverter' ? ['object', 'boolean', 'number'] : ['boolean', 'number', 'object']} invalid={badPath} />
                 </Field>
-                <Field label={t('water_systems.pump_fault_path')} error={badFault ? t('water_systems.error.pump_path_required') : undefined} hint={t('water_systems.settings.pump_fault_hint')} className={`w-full ${isModbus ? 'sm:w-[23rem]' : 'sm:w-80'}`}>
+                <Field label={t('water_systems.pump_fault_path')} error={badFault ? t('water_systems.error.pump_path_required') : undefined} hint={t('water_systems.settings.pump_fault_hint')} className={`w-full ${isModbus ? 'sm:w-[32rem]' : 'sm:w-80'}`}>
                   <PathField modbus={isModbus} preview={previewOf(pump.faultPath)} value={pump.faultPath} onChange={(faultPath) => patchPump(i, { faultPath })} points={pts} types={['boolean', 'number']} invalid={badFault} />
                 </Field>
               </div>

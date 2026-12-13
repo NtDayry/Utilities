@@ -8,9 +8,10 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import Button from '@/components/ui/button/Button';
 import { DuoSettingsIcon } from '@/icons';
 import { URL } from '@/api';
-import { useFactorySensorSettings, useIsSuperAdmin, type SceneView, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
-import { builtinMetrics, useFactoryMetricCatalog } from '@/lib/factoryLive';
-import { Building2, Camera, Check, Factory, Mountain, Plus, RotateCw, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
+import { useFactorySensorSettings, useIsSuperAdmin, type SceneView, type SceneTone, TONE_PRESETS, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
+import { builtinMetrics, pointsByKey, useFactoryMetricCatalog, useSensorNames } from '@/lib/factoryLive';
+import { usePointsStore } from '@/store/points';
+import { Building2, Camera, Check, Factory, Mountain, Palette, Plus, RotateCw, SlidersHorizontal, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
 import { flushSharedSettings, retrySharedSettings, useSharedSettingsStatus } from '@/lib/sharedSettings';
 import {
   SENSORS,
@@ -79,6 +80,13 @@ function SceneViewCard() {
     { id: 'factory', label: k('factory'), hint: k('factory_hint'), Icon: Factory },
   ];
   const panel = 'rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-white/[0.02]';
+  // ตัวอย่างสีของแต่ละโทน (หญ้า / ฟ้า / หลังคา)
+  const toneOpts: { id: SceneTone; sw: string[] }[] = [
+    { id: 'soft', sw: ['#9cc48a', '#a9cbe0', '#c9a08f'] },
+    { id: 'standard', sw: ['#7fbf55', '#86c0e6', '#c4775c'] },
+    { id: 'vivid', sw: ['#5fd13a', '#4fb3f2', '#e0532f'] },
+    { id: 'custom', sw: [] },
+  ];
   const head = (Icon: typeof Sun, text: string, tone: string) => (
     <div className="mb-3 flex items-center gap-2">
       <Icon className={`h-4 w-4 ${tone}`} />
@@ -216,6 +224,99 @@ function SceneViewCard() {
               tone: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
             })}
           </div>
+        </div>
+        {/* โทนสี: 3 แบบสำเร็จรูป + ปรับเอง */}
+        <div className={panel}>
+          {head(Palette, k('section_tone'), 'text-fuchsia-500')}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4" role="radiogroup" aria-label={k('section_tone')}>
+            {toneOpts.map(({ id, sw }) => {
+              const on = scene.tone === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setScene({ tone: id })}
+                  className={`relative flex items-center gap-3 rounded-xl border-2 p-3 text-left transition ${
+                    on
+                      ? 'border-fuchsia-500 bg-fuchsia-50 shadow-sm dark:bg-fuchsia-500/10'
+                      : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-transparent dark:hover:bg-white/5'
+                  }`}
+                >
+                  {id === 'custom' ? (
+                    <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${on ? 'bg-fuchsia-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-white/10 dark:text-gray-300'}`}>
+                      <SlidersHorizontal className="h-5 w-5" />
+                    </span>
+                  ) : (
+                    <span className="inline-flex h-9 w-9 shrink-0 overflow-hidden rounded-lg ring-1 ring-black/10">
+                      {sw.map((c) => (
+                        <span key={c} className="h-full flex-1" style={{ background: c }} />
+                      ))}
+                    </span>
+                  )}
+                  <span className="flex flex-col">
+                    <span className={`text-sm font-bold ${on ? 'text-fuchsia-700 dark:text-fuchsia-300' : 'text-gray-800 dark:text-gray-100'}`}>{k(`tone_${id}`)}</span>
+                    <span className="text-[11px] leading-snug text-gray-500 dark:text-gray-400">{k(`tone_${id}_hint`)}</span>
+                  </span>
+                  {on && (
+                    <span className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-fuchsia-500 text-white">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {scene.tone === 'custom' && (
+            <div className="mt-4 grid gap-5 md:grid-cols-3">
+              {slider({
+                label: k('tone_sat'),
+                value: Math.round(scene.toneSat * 100),
+                shown: `${Math.round(scene.toneSat * 100)}%`,
+                min: 60,
+                max: 160,
+                step: 1,
+                onChange: (v) => setScene({ toneSat: v / 100 }),
+                left: k('tone_less'),
+                right: k('tone_more'),
+                reset: () => setScene({ toneSat: TONE_PRESETS.standard.sat }),
+                resetLabel: k('reset'),
+                accent: 'accent-fuchsia-500',
+                tone: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
+              })}
+              {slider({
+                label: k('tone_contrast'),
+                value: Math.round(scene.toneContrast * 100),
+                shown: `${Math.round(scene.toneContrast * 100)}%`,
+                min: 0,
+                max: 50,
+                step: 1,
+                onChange: (v) => setScene({ toneContrast: v / 100 }),
+                left: k('tone_less'),
+                right: k('tone_more'),
+                reset: () => setScene({ toneContrast: TONE_PRESETS.standard.contrast }),
+                resetLabel: k('reset'),
+                accent: 'accent-fuchsia-500',
+                tone: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
+              })}
+              {slider({
+                label: k('tone_exposure'),
+                value: Math.round(scene.toneExposure * 100),
+                shown: `${Math.round(scene.toneExposure * 100)}%`,
+                min: 70,
+                max: 160,
+                step: 1,
+                onChange: (v) => setScene({ toneExposure: v / 100 }),
+                left: k('tone_darker'),
+                right: k('tone_brighter'),
+                reset: () => setScene({ toneExposure: TONE_PRESETS.standard.exposure }),
+                resetLabel: k('reset'),
+                accent: 'accent-fuchsia-500',
+                tone: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300',
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -376,20 +477,24 @@ export default function FactoryLayoutSettingsPage() {
     return [...set];
   };
   const { synced, loadError, saving, savedAt } = useSharedSettingsStatus();
+  // จุดจริงในฐานข้อมูล (ตัวเลือกปลายทางของปุ่ม "ดูรายละเอียด" + ชื่อ/ขนาดหม้อแปลงของจุดวัดไฟฟ้า)
+  const elPoints = usePoints('electrical').points;
   const [renaming, setRenaming] = useState<SensorInfo | null>(null);
   const [editingBuilding, setEditingBuilding] = useState<Place | null>(null);
   const buildingName = (b: { id: string; name: string; en: string }) => locNameOf(buildings[b.id]?.name, i18n.language) ?? (i18n.language?.startsWith('th') ? b.name : b.en);
   const buildingDetail = (b: { id: string }) => locNameOf(buildings[b.id]?.detail, i18n.language);
-  const kvaOf = (k: SensorInfo['key']) => trKva[k] ?? TR_KVA_DEFAULT[k];
+  // ขนาดหม้อแปลง / ชื่อของจุดวัดไฟฟ้า = ค่าของจุดในฐานข้อมูล (ค่าเดียวกับหน้า electricity/meters/<id>)
+  const elByKey = pointsByKey(elPoints);
+  const ratedKva = (k: SensorInfo['key']) => (elByKey[k]?.ratingKva ?? 0) > 0 ? elByKey[k]!.ratingKva : undefined;
+  const kvaOf = (k: SensorInfo['key']) => ratedKva(k) ?? TR_KVA_DEFAULT[k];
+  const linkedNames = useSensorNames();
   // ออกจากหน้า → บันทึกที่ค้างอยู่ลงฐานข้อมูลทันที
   useEffect(() => () => flushSharedSettings(), []);
   // ชื่อที่แสดง: ชื่อที่ admin ตั้งเอง (ถ้ามี) ไม่เช่นนั้นใช้ชื่อตั้งต้นตามภาษา
-  const sensorName = (s: SensorInfo) => locNameOf(names[s.key], i18n.language) ?? nameOf(s);
+  const sensorName = (s: SensorInfo) => locNameOf(linkedNames[s.key], i18n.language) ?? nameOf(s);
   const fieldName = (s: SensorInfo, f: DetailField) => locNameOf(fieldNames[s.key]?.[f.id], i18n.language) ?? nameOf(f);
   const waterSystems = useWaterSystems((st) => st.systems);
   const isEn = i18n.language === 'en';
-  // จุดจริงในฐานข้อมูล (ตัวเลือกปลายทางของปุ่ม "ดูรายละเอียด")
-  const elPoints = usePoints('electrical').points;
   const wwPoints = usePoints('wastewater').points;
   const boPoints = usePoints('boiler').points;
   const soPoints = usePoints('solar').points;
@@ -667,7 +772,7 @@ export default function FactoryLayoutSettingsPage() {
                                   >
                                     {sensorName(s)}
                                   </span>
-                                  {(names[s.key] || fieldNames[s.key] || trKva[s.key] !== undefined) && (
+                                  {(names[s.key] || fieldNames[s.key] || (ratedKva(s.key) !== undefined && ratedKva(s.key) !== TR_KVA_DEFAULT[s.key])) && (
                                     <span className="ml-1.5 align-middle rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-600 dark:text-sky-400">
                                       {t('factory_layout3d.settings_page.renamed')}
                                     </span>
@@ -677,7 +782,7 @@ export default function FactoryLayoutSettingsPage() {
                                   {TR_KVA_DEFAULT[s.key] !== undefined && (
                                     <span
                                       className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                                        trKva[s.key] !== undefined
+                                        ratedKva(s.key) !== undefined && ratedKva(s.key) !== TR_KVA_DEFAULT[s.key]
                                           ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
                                           : 'bg-gray-500/10 text-gray-500 dark:text-gray-400'
                                       }`}
@@ -983,13 +1088,31 @@ export default function FactoryLayoutSettingsPage() {
           key={renaming.key}
           sensor={renaming}
           fields={rowFields(renaming)}
-          name={cleanLocName(names[renaming.key]) ?? {}}
+          name={cleanLocName(linkedNames[renaming.key]) ?? {}}
           fieldNames={fieldNames[renaming.key] ?? {}}
-          kva={trKva[renaming.key]}
+          kva={ratedKva(renaming.key)}
           defaultKva={TR_KVA_DEFAULT[renaming.key]}
           onSave={(n, f, kva) => {
-            setNames(renaming.key, n, f);
-            if (TR_KVA_DEFAULT[renaming.key] !== undefined) setTrKva(renaming.key, kva);
+            const k = renaming.key;
+            const p = elByKey[k];
+            if (!p) {
+              setNames(k, n, f);
+              return;
+            }
+            // จุดวัดไฟฟ้า: ชื่อ + ขนาดหม้อแปลงบันทึกที่จุดในฐานข้อมูล (ใช้ร่วมกับหน้า electricity/meters/<id>) ; ชื่อช่องยังเก็บในการตั้งค่าแผนผัง
+            setNames(k, {}, f);
+            if (trKva[k] !== undefined) setTrKva(k, undefined);
+            const next = {
+              ...p,
+              name: n.th?.trim() || renaming.th,
+              nameEn: n.en?.trim() || '',
+              ratingKva: TR_KVA_DEFAULT[k] !== undefined ? (kva ?? TR_KVA_DEFAULT[k]!) : p.ratingKva,
+            };
+            if (next.name !== p.name || next.nameEn !== p.nameEn || next.ratingKva !== p.ratingKva)
+              usePointsStore
+                .getState()
+                .save('electrical', next)
+                .catch((e) => console.error('[factory-settings] save electrical point failed:', e));
           }}
           onClose={() => setRenaming(null)}
         />

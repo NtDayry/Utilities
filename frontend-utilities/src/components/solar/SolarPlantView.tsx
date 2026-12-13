@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import Chart from 'react-apexcharts';
+import Chart from '../common/charts/ApexChart';
 import ApexCharts, { type ApexOptions } from 'apexcharts';
 import {
   Activity,

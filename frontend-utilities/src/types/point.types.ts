@@ -6,7 +6,7 @@ import type { RecordingConfig } from '@/lib/recording';
 export type PointDomain = 'electrical' | 'wastewater' | 'boiler' | 'solar';
 /** domain ที่ใช้ค่าที่อ่านแบบตั้งเอง (key / ชื่อ / หน่วย / ช่วงเหมาะสม / ค่ามาตรฐาน) */
 export type FreeDomain = Exclude<PointDomain, 'electrical'>;
-export type ElectricalType = 'main' | 'transformer' | 'chiller' | 'utility' | 'generator';
+export type ElectricalType = 'main' | 'transformer' | 'chiller' | 'utility' | 'generator' | 'ats';
 export type WastewaterType = 'process' | 'effluent' | 'equipment';
 export type BoilerType = 'boiler' | 'fuel' | 'water' | 'equipment';
 export type SolarType = 'array' | 'inverter' | 'equipment';
@@ -41,6 +41,12 @@ export interface ModbusTemplate {
   domains: PointDomain[];
   modbus: Omit<ModbusConfig, 'unitId'> & { unitId?: number };
   fields: PointField[];
+  /** หมายเหตุ (เช่น เอกสารอ้างอิง / ค่าที่ต้องตั้งที่มิเตอร์) */
+  notes?: string;
+  /** ชุดตั้งต้นจากโค้ด (คืนค่าเดิมได้) */
+  builtin?: boolean;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
 }
 export interface ModbusTestResult {
   ok: boolean;
@@ -109,6 +115,8 @@ export interface PointConfig {
   fields: PointField[];
   /** การบันทึก — จุดที่บันทึกก่อนมีค่านี้ไม่มี (ใช้ normalizeRecording) */
   recording?: RecordingConfig;
+  /** เครื่องปั่นไฟ: สั่งงานจากหน้าเว็บ (ไม่มี = ปิด) */
+  control?: { enabled: boolean };
   createdAt: string;
   updatedAt: string;
 }

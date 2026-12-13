@@ -87,6 +87,10 @@ class ModbusPoller:
         if want or self._tasks:
             log.info("modbus: %d point(s) polling", len(self._tasks))
 
+    def client(self, host: str, port: int, timeout: float) -> ModbusTcpClient:
+        """การเชื่อมต่อเดียวกับที่ poller ใช้อ่าน (ส่งคำขอทีละคำขอ ไม่ชนกับรอบอ่าน) — ใช้สั่งงาน"""
+        return self._client(host, port, timeout)
+
     async def stop(self) -> None:
         tasks = [t for _, t in self._tasks.values()]
         for t in tasks:

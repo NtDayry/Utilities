@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { isModbusUrl, parseModbusUrl } from '@/lib/modbus/spec';
-import { decodeIntFrac } from '@/lib/purifiedWater/pwConvert';
+import { convertPwRaw, decodeIntFrac } from '@/lib/purifiedWater/pwConvert';
 import { useTranslation } from 'react-i18next';
 import { useLoading } from '@/context/LoadingContext';
 import { SectionHeader } from '@/components/ui/widget';
@@ -388,18 +388,46 @@ export default function SettingsDevices() {
     [liveRawValues, edits]
   );
 
+  // แถวที่แก้ค่าแปลง (decode/raw/range/ทศนิยม) แต่ยังไม่บันทึก → คำนวณ Live Value ใหม่จาก raw ด้วยค่าที่กำลังแก้
+  const isConvertEdited = useCallback(
+    (c: SensorConfig) => {
+      const edit = edits[c.id];
+      if (!edit) return false;
+      return (['decode_type', 'raw_min', 'raw_max', 'range_min', 'range_max', 'decimal_places'] as const).some(
+        (k) => edit[k] !== undefined && edit[k] !== c[k],
+      );
+    },
+    [edits]
+  );
+
   const getLiveValue = useCallback(
     (c: SensorConfig) => {
+      const edit = edits[c.id];
+      const dec = Number(edit?.decimal_places ?? c.decimal_places ?? 2);
+      const safeDec = Number.isInteger(dec) && dec >= 0 && dec <= 20 ? dec : 2;
+      if (isConvertEdited(c)) {
+        const raw =
+          liveRawValues[c.metric_name] ??
+          liveRawValues[`${c.device_name}_${c.metric_name}`];
+        if (raw !== undefined && raw !== null) {
+          const res = convertPwRaw(raw, {
+            decode_type:    (edit?.decode_type ?? c.decode_type) as string,
+            raw_min:        edit?.raw_min        ?? c.raw_min,
+            raw_max:        edit?.raw_max        ?? c.raw_max,
+            range_min:      edit?.range_min      ?? c.range_min,
+            range_max:      edit?.range_max      ?? c.range_max,
+            decimal_places: safeDec,
+          });
+          if (res) return res.value.toFixed(safeDec);
+        }
+      }
       const v =
         liveValues[c.metric_name] ??
         liveValues[`${c.device_name}_${c.metric_name}`];
       if (v === undefined || v === null || typeof v !== 'number') return '-';
-      const edit = edits[c.id];
-      const dec = edit?.decimal_places ?? c.decimal_places ?? 2;
-      const formatted = v.toFixed(dec);
-      return formatted;
+      return v.toFixed(safeDec);
     },
-    [liveValues, edits]
+    [liveValues, liveRawValues, edits, isConvertEdited]
   );
 
   // Map sensor_id to SensorRegistryItem for fast lookup
@@ -446,13 +474,13 @@ export default function SettingsDevices() {
         );
         dispatch({ type: 'COMMIT', id: config.id, fresh: updatedConfig });
         dirtyRef.current[config.id] = false;
-        swal.Toast({ title: `Saved — ${metricLabel(config.metric_name, registryMap.current[`${config.device_name}_${config.metric_name}`])}`, icon: 'success' });
+        swal.Toast({ title: t('page.settings_devices.swal.saved_row', { metric: metricLabel(config.metric_name, registryMap.current[`${config.device_name}_${config.metric_name}`]) }), icon: 'success' });
       } catch (err) {
         parseFetchError({
           error: err,
-          onForbidden:  () => swal.error({ title: 'Forbidden', message: 'You do not have permission to edit sensor configs.' }),
-          onBadRequest: () => swal.error({ title: 'Invalid data', message: 'Check the values and try again.' }),
-          onOtherError: () => swal.error({ title: 'Save failed', message: 'Could not save sensor configuration.' }),
+          onForbidden:  () => swal.error({ title: t('page.settings_devices.swal.forbidden_title'), message: t('page.settings_devices.swal.forbidden_edit') }),
+          onBadRequest: () => swal.error({ title: t('page.settings_devices.swal.invalid_data_title'), message: t('page.settings_devices.swal.invalid_data_msg') }),
+          onOtherError: () => swal.error({ title: t('page.settings_devices.swal.save_failed_title'), message: t('page.settings_devices.swal.save_failed_msg') }),
         });
       } finally {
         setSavingIds((s) => { const n = new Set(s); n.delete(config.id); return n; });
@@ -474,13 +502,13 @@ export default function SettingsDevices() {
         );
         dispatch({ type: 'COMMIT', id: config.id, fresh: updatedConfig });
         dirtyRef.current[config.id] = false;
-        swal.Toast({ title: `Saved calibration — ${label}`, icon: 'success' });
+        swal.Toast({ title: t('page.settings_devices.swal.saved_calibration', { label }), icon: 'success' });
       } catch (err) {
         parseFetchError({
           error: err,
-          onForbidden:  () => swal.error({ title: 'Forbidden', message: 'You do not have permission to edit sensor configs.' }),
-          onBadRequest: () => swal.error({ title: 'Invalid data', message: 'Check the calibration values and try again.' }),
-          onOtherError: () => swal.error({ title: 'Save failed', message: 'Could not save sensor calibration.' }),
+          onForbidden:  () => swal.error({ title: t('page.settings_devices.swal.forbidden_title'), message: t('page.settings_devices.swal.forbidden_edit') }),
+          onBadRequest: () => swal.error({ title: t('page.settings_devices.swal.invalid_data_title'), message: t('page.settings_devices.swal.invalid_calibration_msg') }),
+          onOtherError: () => swal.error({ title: t('page.settings_devices.swal.save_failed_title'), message: t('page.settings_devices.swal.save_calibration_failed_msg') }),
         });
         throw err;
       }
@@ -493,7 +521,7 @@ export default function SettingsDevices() {
     async (group: DeviceGroup) => {
       const dirty = group.configs.filter((c) => dirtyRef.current[c.id]);
       if (!dirty.length) {
-        swal.Toast({ title: 'No changes to save', icon: 'info' });
+        swal.Toast({ title: t('page.settings_devices.swal.no_changes'), icon: 'info' });
         return;
       }
       for (const c of dirty) {
@@ -568,9 +596,9 @@ export default function SettingsDevices() {
     try {
       await reorderSensorGroups(reorderItems);
       await fetchConfigs(false);
-      swal.Toast({ title: 'Group order updated', icon: 'success' });
+      swal.Toast({ title: t('page.settings_devices.swal.group_order_updated'), icon: 'success' });
     } catch (err) {
-      swal.error({ title: 'Reorder failed', message: 'Failed to update group order.' });
+      swal.error({ title: t('page.settings_devices.swal.reorder_failed_title'), message: t('page.settings_devices.swal.reorder_failed_msg') });
     } finally {
       setReordering(false);
     }
@@ -589,7 +617,7 @@ export default function SettingsDevices() {
     const targetReg = registryMap.current[`${group.device_name}_${targetCfg.metric_name}`];
 
     if (!currentReg || !targetReg) {
-      swal.error({ title: 'Reorder unavailable', message: 'Sensor registry entries not found for these metrics.' });
+      swal.error({ title: t('page.settings_devices.swal.reorder_unavailable_title'), message: t('page.settings_devices.swal.reorder_unavailable_msg') });
       return;
     }
 
@@ -600,9 +628,9 @@ export default function SettingsDevices() {
         { id: targetReg.id, sort_order: currentReg.sort_order },
       ]);
       await fetchConfigs(false);
-      swal.Toast({ title: 'Metric order updated', icon: 'success' });
+      swal.Toast({ title: t('page.settings_devices.swal.metric_order_updated'), icon: 'success' });
     } catch (err) {
-      swal.error({ title: 'Reorder failed', message: 'Failed to update metric order.' });
+      swal.error({ title: t('page.settings_devices.swal.reorder_failed_title'), message: t('page.settings_devices.swal.reorder_metric_failed_msg') });
     } finally {
       setReordering(false);
     }
@@ -610,20 +638,20 @@ export default function SettingsDevices() {
 
   // ─── Table header ──────────────────────────────────────────────────────────
   const HEADERS = [
-    { label: 'Order',          align: 'center' },
-    { label: 'Metric',         align: 'left'   },
-    { label: 'Raw Value',      align: 'center' },
-    { label: 'Live Value',     align: 'center' },
+    { label: t('page.settings_devices.table.header.order'),          align: 'center' },
+    { label: t('page.settings_devices.table.header.metric'),         align: 'left'   },
+    { label: t('page.settings_devices.table.header.raw_value'),      align: 'center' },
+    { label: t('page.settings_devices.table.header.live_value'),     align: 'center' },
     { label: t('page.settings_devices.table.header.mqtt_source'), align: 'center' },
-    { label: 'Decode Type',    align: 'center' },
-    { label: 'Raw Min',        align: 'center' },
-    { label: 'Raw Max',        align: 'center' },
-    { label: 'Range Min',      align: 'center' },
-    { label: 'Range Max',      align: 'center' },
-    { label: 'Unit',           align: 'center' },
-    { label: 'Decimal Places', align: 'center' },
-    { label: 'Adjust 4-20mA',   align: 'center' },
-    { label: 'Alarm Config',   align: 'center' },
+    { label: t('page.settings_devices.table.header.decode_type'),    align: 'center' },
+    { label: t('page.settings_devices.table.header.raw_min'),        align: 'center' },
+    { label: t('page.settings_devices.table.header.raw_max'),        align: 'center' },
+    { label: t('page.settings_devices.table.header.range_min'),      align: 'center' },
+    { label: t('page.settings_devices.table.header.range_max'),      align: 'center' },
+    { label: t('page.settings_devices.table.header.unit'),           align: 'center' },
+    { label: t('page.settings_devices.table.header.decimal_places'), align: 'center' },
+    { label: t('page.settings_devices.table.header.adjust_4_20ma'),   align: 'center' },
+    { label: t('page.settings_devices.table.header.alarm_config'),   align: 'center' },
     { label: '',               align: 'center' },
   ] as const;
 
@@ -631,7 +659,7 @@ export default function SettingsDevices() {
   if (fetching) {
     return (
       <div className="flex items-center justify-center py-20 text-gray-400 dark:text-gray-500 text-sm">
-        <span className="animate-pulse">Loading sensor configurations…</span>
+        <span className="animate-pulse">{t('page.settings_devices.loading_sensor_configs')}</span>
       </div>
     );
   }
@@ -1014,7 +1042,7 @@ export default function SettingsDevices() {
                   disabled={groupIdx === 0 || reordering}
                   onClick={() => handleMoveGroup(groupIdx, 'up')}
                   className="p-1 rounded text-gray-400 hover:text-primary hover:bg-gray-200 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:text-gray-400 disabled:hover:bg-transparent transition-colors"
-                  title="Move Group Up"
+                  title={t('page.settings_devices.group.move_up')}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 15l7-7 7 7" />
@@ -1025,7 +1053,7 @@ export default function SettingsDevices() {
                   disabled={groupIdx === groups.length - 1 || reordering}
                   onClick={() => handleMoveGroup(groupIdx, 'down')}
                   className="p-1 rounded text-gray-400 hover:text-primary hover:bg-gray-200 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:text-gray-400 disabled:hover:bg-transparent transition-colors"
-                  title="Move Group Down"
+                  title={t('page.settings_devices.group.move_down')}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
@@ -1046,7 +1074,7 @@ export default function SettingsDevices() {
               className="min-w-[90px]"
               onClick={() => handleSaveGroup(group)}
             >
-              Save All
+              {t('page.settings_devices.group.save_all')}
             </Button>
           </div>
 
@@ -1059,7 +1087,7 @@ export default function SettingsDevices() {
                     <TableCell
                       key={i}
                       isHeader
-                      className={`px-4 py-3 bg-gray-500/10 dark:bg-gray-800/80 font-medium text-gray-500 text-theme-sm dark:text-white/70 text-${h.align}`}
+                      className={`px-4 py-3 align-top bg-gray-500/10 dark:bg-gray-800/80 font-medium text-gray-500 text-theme-sm dark:text-white/70 text-${h.align}`}
                     >
                       {h.label}
                     </TableCell>
@@ -1088,7 +1116,7 @@ export default function SettingsDevices() {
                             disabled={metricIdx === 0 || reordering}
                             onClick={() => handleMoveMetric(group, metricIdx, 'up')}
                             className="p-1 rounded text-gray-400 hover:text-primary hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-20 disabled:hover:text-gray-400 disabled:hover:bg-transparent transition-colors"
-                            title="Move Metric Up"
+                            title={t('page.settings_devices.table.move_metric_up')}
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 15l7-7 7 7" />
@@ -1099,7 +1127,7 @@ export default function SettingsDevices() {
                             disabled={metricIdx === group.configs.length - 1 || reordering}
                             onClick={() => handleMoveMetric(group, metricIdx, 'down')}
                             className="p-1 rounded text-gray-400 hover:text-primary hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-20 disabled:hover:text-gray-400 disabled:hover:bg-transparent transition-colors"
-                            title="Move Metric Down"
+                            title={t('page.settings_devices.table.move_metric_down')}
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
@@ -1128,7 +1156,14 @@ export default function SettingsDevices() {
 
                       {/* Live Processed Value */}
                       <TableCell className="px-4 py-2 text-center">
-                        <span className="text-xs font-mono px-2 py-1 rounded bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/20 inline-block min-w-[70px]">
+                        <span
+                          title={isConvertEdited(config) ? t('page.settings_devices.table.live_preview') : undefined}
+                          className={
+                            isConvertEdited(config)
+                              ? 'text-xs font-mono px-2 py-1 rounded bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 font-semibold border border-dashed border-sky-500/50 inline-block min-w-[70px]'
+                              : 'text-xs font-mono px-2 py-1 rounded bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-500/20 inline-block min-w-[70px]'
+                          }
+                        >
                           {getLiveValue(config)}
                         </span>
                       </TableCell>
@@ -1287,7 +1322,7 @@ export default function SettingsDevices() {
                               hover:bg-amber-500/20 dark:hover:bg-amber-500/30 border border-amber-500/30
                               transition-all cursor-pointer disabled:opacity-50
                             "
-                            title="Open Analog 4-20mA Calibration & Adjust Menu"
+                            title={t('page.settings_devices.table.title_adjust')}
                           >
                             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path
@@ -1297,7 +1332,7 @@ export default function SettingsDevices() {
                                 d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
                               />
                             </svg>
-                            Adjust
+                            {t('page.settings_devices.table.btn_adjust')}
                           </button>
                         ) : (
                           <span className="text-xs text-gray-400 font-mono">-</span>
@@ -1322,7 +1357,7 @@ export default function SettingsDevices() {
                             hover:bg-rose-500/20 dark:hover:bg-rose-500/30 border border-rose-500/30
                             transition-all cursor-pointer disabled:opacity-50
                           "
-                          title="Open Sensor Alarm Rule Configuration (alert_rules table)"
+                          title={t('page.settings_devices.table.title_alarm')}
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path
@@ -1332,7 +1367,7 @@ export default function SettingsDevices() {
                               d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
                             />
                           </svg>
-                          Alarm
+                          {t('page.settings_devices.table.btn_alarm')}
                         </button>
                       </TableCell>
 
@@ -1351,10 +1386,10 @@ export default function SettingsDevices() {
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
                               </svg>
-                              Saving
+                              {t('page.settings_devices.table.btn_saving')}
                             </span>
                           ) : (
-                            'Save'
+                            t('page.settings_devices.table.btn_save')
                           )}
                         </Button>
                       </TableCell>

@@ -16,10 +16,13 @@ from app.utilities.config import settings
 from app.utilities.mqtt.hub import hub
 from app.utilities.points import repository as points_repo
 from app.utilities.points.builtins import BUILTINS
-from app.utilities.modbus.templates import upgrade_smartlogger_fields
+from app.utilities.modbus import template_store
+from app.utilities.modbus.templates import upgrade_el_line_voltages, upgrade_smartlogger_fields
 from app.utilities.points.model import normalize_point
 from app.utilities.routes import alarms, history, mqtt, points, settings as settings_routes, state_events, water_supply, water_systems, ws
+from app.utilities.routes import generator
 from app.utilities.services.alarms import engine
+from app.utilities.services.gen_events import gen_events
 from app.utilities.services.ingest import ingestor
 from app.utilities.water.supply_source import source as supply_source
 
@@ -51,7 +54,7 @@ async def utilities_health() -> dict:
 
 def utilities_routers() -> list[tuple[APIRouter, str]]:
     p = settings.API_PREFIX
-    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
+    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (generator.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
 
 
 # ลองเริ่มใหม่อัตโนมัติเมื่อเริ่มไม่สำเร็จ (เช่น DB / TimescaleDB ยังไม่พร้อมตอน Docker เพิ่งขึ้น)
@@ -71,6 +74,10 @@ async def _start_once() -> None:
         added = await points_repo.seed_builtins(domain, [normalize_point(domain, i) for i in items])
         if added:
             log.info("seeded %d %s point(s)", added, domain)
+    # ชุด register สำเร็จรูปตั้งต้น (ครั้งเดียวต่อ id — หลังจากนั้นแก้ / ลบได้จากหน้าตั้งค่า)
+    added_tpl = await template_store.seed_builtins()
+    if added_tpl:
+        log.info("seeded modbus template(s): %s", ", ".join(added_tpl))
     # จุดโซลาร์ (SmartLogger) ที่สร้างก่อนเพิ่ม register ชุดใหม่ → เติม field ที่ขาด (สตริง PV / AC ของอินเวอร์เตอร์ / ขนาดแผง)
     for cfg in await points_repo.list_points("solar"):
         up = upgrade_smartlogger_fields(cfg)
@@ -78,15 +85,23 @@ async def _start_once() -> None:
         if norm:
             await points_repo.upsert("solar", norm, "system")
             log.info("solar point %s: added %d SmartLogger field(s)", cfg.get("id"), len(norm["fields"]) - len(cfg.get("fields") or []))
+    # มิเตอร์ไฟฟ้า (PM2230 / PM5350 / DSE7320) ที่สร้างก่อนมีแรงดันสายรายเฟส → เติม register L1-L2 / L2-L3 / L3-L1
+    for cfg in await points_repo.list_points("electrical"):
+        up = upgrade_el_line_voltages(cfg)
+        norm = normalize_point("electrical", up) if up else None
+        if norm:
+            await points_repo.upsert("electrical", norm, "system")
+            log.info("electrical point %s: added line-to-line voltage registers", cfg.get("id"))
     if settings.ALARM_ENGINE_ENABLED:
         await engine.start()
+    await gen_events.start()
     await ingestor.start()
 
 
 async def _cleanup_failed_start() -> None:
     # ปิดเฉพาะส่วนของ Utilities ให้กลับเป็นสถานะ "ยังไม่เริ่ม" (API ตอบ 503 ชัดเจน แทนการทำงานครึ่งๆ กลางๆ)
     # ไม่ปิด MQTT hub: Purified Water ใช้ hub ร่วมกัน และ ingestor.resync() เทียบ subscription เดิมให้เองตอนลองใหม่
-    for step in (ingestor.stop, engine.stop, db.close_db):
+    for step in (ingestor.stop, gen_events.stop, engine.stop, db.close_db):
         try:
             await step()
         except Exception:
@@ -136,6 +151,7 @@ async def stop_utilities() -> None:
         _retry_task = None
     if _started:
         await ingestor.stop()
+        await gen_events.stop()
         await engine.stop()
     await hub.close()
     await db.close_db()

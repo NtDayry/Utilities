@@ -3,7 +3,7 @@ import { csvField, downloadCsv } from '@/utils/export/csv';
 import { useNow } from '@/hooks/useNow';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import Chart from 'react-apexcharts';
+import Chart from '../charts/ApexChart';
 import type { ApexOptions } from 'apexcharts';
 import dayjs from 'dayjs';
 import { Bell, BellRing, ShieldAlert, TriangleAlert, Timer, CheckCheck, Search, Download, Settings2, CircleCheck, RotateCcw } from 'lucide-react';
@@ -17,6 +17,10 @@ import { LevelBadge, SeverityPill } from '@/components/common/utility-alarms/sha
 import DateField from '@/components/form/DateField';
 import { SEVERITY_STYLE, SYSTEM_META, card, fmtNum, inputCls, useFmtDuration } from '@/components/common/utility-alarms/meta';
 import { useHasPermission } from '@/hooks/usePermission';
+import { SortButton, ariaSort, useSortableRows } from '@/components/common/table/sortable';
+
+const SEVERITY_RANK: Record<string, number> = { info: 1, warning: 2, critical: 3 };
+const LEVEL_RANK: Record<string, number> = { COMM: 1, STATE: 2, L: 3, H: 4, LL: 5, HH: 6 };
 
 type RangePreset = '24h' | '7d' | '30d' | 'custom';
 type StatusFilter = 'all' | 'active' | 'ended' | 'unack' | 'ack';
@@ -192,8 +196,35 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
   }, [filtered]);
 
   /* ---------- ตาราง ---------- */
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const rows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  // คลิกหัวคอลัมน์เพื่อเรียง (ไม่เลือก = ล่าสุดก่อนตามเดิม)
+  const { sorted, sort, toggle } = useSortableRows<UtilityAlarmEvent>(filtered, (e, key) => {
+    switch (key) {
+      case 'start':
+        return Date.parse(e.startedAt);
+      case 'end':
+        return e.endedAt ? Date.parse(e.endedAt) : null;
+      case 'sensor':
+        return isEn ? e.en : e.th;
+      case 'group':
+        return groupName(e.groupId);
+      case 'level':
+        return (SEVERITY_RANK[e.severity] ?? 0) * 10 + (LEVEL_RANK[e.level] ?? 0);
+      case 'value':
+        return e.value;
+      case 'duration':
+        return e.durationSec;
+      case 'ack':
+        return e.acknowledged;
+      default:
+        return null;
+    }
+  });
+  const onSort = (key: string) => {
+    toggle(key);
+    setPage(1);
+  };
+  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const rows = sorted.slice((page - 1) * pageSize, page * pageSize);
   const selectable = rows.filter((e) => !e.acknowledged);
 
   const acknowledge = async (ids: string[]) => {
@@ -454,14 +485,30 @@ export default function UtilityAlarmReport({ system }: { system: UtilitySystem }
                     onChange={(ev) => setSelected(ev.target.checked ? new Set(selectable.map((e) => e.id)) : new Set())}
                   />
                 </th>
-                <th className="px-3 py-3">{t('utility_alarms.report.col.start')}</th>
-                <th className="px-3 py-3">{t('utility_alarms.report.col.sensor')}</th>
-                <th className="px-3 py-3">{t('utility_alarms.report.col.group')}</th>
-                <th className="px-3 py-3">{t('utility_alarms.report.col.level')}</th>
-                <th className="px-3 py-3 text-right">{t('utility_alarms.report.col.value')}</th>
-                <th className="px-3 py-3">{t('utility_alarms.report.col.end')}</th>
-                <th className="px-3 py-3">{t('utility_alarms.report.col.duration')}</th>
-                <th className="px-3 py-3 text-center">{t('utility_alarms.report.col.ack')}</th>
+                <th className="px-3 py-3" aria-sort={ariaSort(sort, 'start')}>
+                  <SortButton sortKey="start" sort={sort} onSort={onSort}>{t('utility_alarms.report.col.start')}</SortButton>
+                </th>
+                <th className="px-3 py-3" aria-sort={ariaSort(sort, 'sensor')}>
+                  <SortButton sortKey="sensor" sort={sort} onSort={onSort}>{t('utility_alarms.report.col.sensor')}</SortButton>
+                </th>
+                <th className="px-3 py-3" aria-sort={ariaSort(sort, 'group')}>
+                  <SortButton sortKey="group" sort={sort} onSort={onSort}>{t('utility_alarms.report.col.group')}</SortButton>
+                </th>
+                <th className="px-3 py-3" aria-sort={ariaSort(sort, 'level')}>
+                  <SortButton sortKey="level" sort={sort} onSort={onSort}>{t('utility_alarms.report.col.level')}</SortButton>
+                </th>
+                <th className="px-3 py-3 text-right" aria-sort={ariaSort(sort, 'value')}>
+                  <SortButton sortKey="value" sort={sort} onSort={onSort} align="end">{t('utility_alarms.report.col.value')}</SortButton>
+                </th>
+                <th className="px-3 py-3" aria-sort={ariaSort(sort, 'end')}>
+                  <SortButton sortKey="end" sort={sort} onSort={onSort}>{t('utility_alarms.report.col.end')}</SortButton>
+                </th>
+                <th className="px-3 py-3" aria-sort={ariaSort(sort, 'duration')}>
+                  <SortButton sortKey="duration" sort={sort} onSort={onSort}>{t('utility_alarms.report.col.duration')}</SortButton>
+                </th>
+                <th className="px-3 py-3 text-center" aria-sort={ariaSort(sort, 'ack')}>
+                  <SortButton sortKey="ack" sort={sort} onSort={onSort} align="center">{t('utility_alarms.report.col.ack')}</SortButton>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700">

@@ -18,9 +18,9 @@ import {
   type ExtraField,
   type MeterKey,
 } from '@/lib/factorySensors';
-import { maxSev, useFactoryLive, type AlarmDir, type LiveValue } from '@/lib/factoryLive';
+import { maxSev, useFactoryLive, useSensorNames, type AlarmDir, type LiveValue } from '@/lib/factoryLive';
 import type { AlarmSeverity } from '@/lib/utilityAlarms/types';
-import { useFactorySensorSettings, buildingDims, locNameOf, type LocName } from '@/store/factorySensorSettings';
+import { useFactorySensorSettings, buildingDims, locNameOf, sceneToneOf, type LocName } from '@/store/factorySensorSettings';
 import { METER_OF, resolveDetailPath } from '@/lib/factoryDetailLinks';
 import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
@@ -66,12 +66,22 @@ async function fetchServerOffset(): Promise<number> {
 
 // ===== ค่าจริงของทุกจุด (lib/factoryLive): ค่าล่าสุดจาก backend (MQTT) + alarm ที่ยังไม่จบจาก alarm engine =====
 type DetailRow = { id: DetailId; th: string; en: string; v: string; u: string; al: boolean; sev?: AlarmSeverity; dir?: AlarmDir };
-// ลูกศรหน้าค่าที่ alarm: ▲ สูงกว่าค่าที่กำหนด / ▼ ต่ำกว่าค่าที่กำหนด
+// ลูกศรเส้นหน้าค่าที่ alarm: ↑ สูงกว่าค่าที่กำหนด / ↓ ต่ำกว่าค่าที่กำหนด
 const DirArrow = ({ dir }: { dir?: AlarmDir }) =>
   dir ? (
-    <span className="mr-0.5" aria-label={dir === 'hi' ? 'high' : 'low'}>
-      {dir === 'hi' ? '▲' : '▼'}
-    </span>
+    <svg
+      viewBox="0 0 24 24"
+      className={`mr-1 inline-block h-[1em] w-[1em] align-[-0.125em] ${dir === 'lo' ? 'rotate-180' : ''}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      role="img"
+      aria-label={dir === 'hi' ? 'high' : 'low'}
+    >
+      <path d="M12 20V4M5 11l7-7 7 7" />
+    </svg>
   ) : null;
 // สีของ alarm ในกล่องข้อมูลตามความรุนแรง: critical = แดง, warning (H / L / ขาดการสื่อสาร) = เหลืองอำพัน, info = ฟ้า
 const AL_BG: Record<AlarmSeverity, string> = { critical: 'bg-red-600', warning: 'bg-amber-500', info: 'bg-sky-500' };
@@ -90,7 +100,7 @@ function detailRows(
   removed?: DetailId[]
 ): DetailRow[] {
   return fieldsWithCustom(detailFields(k), primaryOf(k) === k ? extra : undefined, removed)
-    .filter((d) => !hidden.includes(d.id))
+    .filter((d) => !hidden.includes(d.id) && !m.off?.includes(d.id))
     .map((d) => ({
       ...d,
       th: locNameOf(labels[d.id], 'th') ?? d.th,
@@ -110,7 +120,7 @@ const fmtMain = (m: LiveValue) =>
  *   ค่าหลัก: ช่องที่เลือกในหน้าตั้งค่า (หน่วยตามช่องนั้น) ไม่เช่นนั้นค่าหลักตั้งต้น
  *   alarm: เฉพาะค่าหลักที่แสดง + ขาดการสื่อสาร + ช่องรายละเอียดที่เลือกแสดง (rows กรองช่องที่ซ่อนแล้ว)
  */
-type PointView = { text: string; label: number | string; unit: string; level: number | null; mainAl: boolean; al: boolean; custom: boolean; sev: AlarmSeverity };
+type PointView = { text: string; label: number | string; unit: string; level: number | null; mainAl: boolean; al: boolean; custom: boolean; sev: AlarmSeverity; dir?: AlarmDir };
 function pointView(m: LiveValue, rows: DetailRow[], main: DetailRow | undefined, showAl: boolean): PointView {
   const level = m.unit === '%' ? m.value : null; // ระดับน้ำของไอคอนถัง/บ่อ = ค่าหลักตั้งต้น (%) เสมอ
   const mainAl = showAl && (main ? !!m.fieldAlarm[main.id] : m.alarm);
@@ -121,19 +131,26 @@ function pointView(m: LiveValue, rows: DetailRow[], main: DetailRow | undefined,
   if (showAl && m.comm) sev = maxSev(sev, m.sev.comm);
   for (const r of rows) if (r.al) sev = maxSev(sev, r.sev);
   const sv: AlarmSeverity = sev ?? 'critical';
-  if (main) return { text: main.v, label: main.v, unit: main.u, level, mainAl, al, custom: true, sev: sv };
-  return { text: fmtMain(m), label: m.value === null ? '–' : +m.value.toFixed(m.dp), unit: m.unit, level, mainAl, al, custom: false, sev: sv };
+  // ลูกศร ▲/▼ หน้าตัวเลขบนป้าย: ทิศของค่าหลักที่ alarm ก่อน ไม่เช่นนั้นทิศของช่องรายละเอียดที่ alarm (รุนแรงสุดก่อน)
+  let dir: AlarmDir | undefined = mainAl ? (main ? m.dir.field[main.id] : m.dir.main) : undefined;
+  if (!dir) {
+    const rank: Record<AlarmSeverity, number> = { critical: 3, warning: 2, info: 1 };
+    const r = rows.filter((x) => x.al && x.dir).sort((x, y) => rank[y.sev ?? 'critical'] - rank[x.sev ?? 'critical'])[0];
+    dir = r?.dir;
+  }
+  if (main) return { text: main.v, label: main.v, unit: main.u, level, mainAl, al, custom: true, sev: sv, dir };
+  return { text: fmtMain(m), label: m.value === null ? '–' : +m.value.toFixed(m.dp), unit: m.unit, level, mainAl, al, custom: false, sev: sv, dir };
 }
 // ส่งค่าเข้าโมเดล 3 มิติ — sent = ค่าที่ส่งไปแล้วของแต่ละจุด (วาดป้ายใหม่เฉพาะจุดที่ค่าเปลี่ยน)
 const pushMeters = (scene: FactorySceneApi, keys: MeterKey[], viewOf: (k: MeterKey) => PointView, sent: Map<MeterKey, string>) =>
   keys.forEach((k) => {
     const v = viewOf(k);
-    const sig = `${v.label}|${v.unit}|${v.level}|${v.al}|${v.sev}`;
+    const sig = `${v.label}|${v.unit}|${v.level}|${v.al}|${v.sev}|${v.dir}`;
     if (sent.get(k) === sig) return;
     sent.set(k, sig);
     scene.setMeter(k, v.label, v.unit);
     if (v.custom) scene.setLevel(k, v.level);
-    scene.setAlarm(k, v.al, v.sev);
+    scene.setAlarm(k, v.al, v.sev, v.dir);
   });
 const ALL_METER_KEYS: MeterKey[] = SENSORS.flatMap(sensorKeys);
 
@@ -171,7 +188,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   const alarmsOn = useFactorySensorSettings((s) => s.alarms);
   const alarmOff = useFactorySensorSettings((s) => s.alarmOff);
   const detailLinks = useFactorySensorSettings((s) => s.detailLinks);
-  const customNames = useFactorySensorSettings((s) => s.names);
+  const customNames = useSensorNames(); // ชื่อที่ตั้งในหน้าตั้งค่าแผนผัง / ชื่อจุดวัดไฟฟ้าในฐานข้อมูล
   const customFieldNames = useFactorySensorSettings((s) => s.fieldNames);
   const customBuildings = useFactorySensorSettings((s) => s.buildings); // ชื่อ/รายละเอียดอาคารที่ตั้งในหน้าตั้งค่า (ไม่เปลี่ยนโมเดล)
   const extraFields = useFactorySensorSettings((s) => s.extraFields);
@@ -396,8 +413,12 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   const landscape = sceneView.landscape;
   const sun = useMemo(() => ({ intensity: sceneView.sun, sunrise: sceneView.sunrise, sunset: sceneView.sunset }), [sceneView.sun, sceneView.sunrise, sceneView.sunset]);
   const rotate = sceneView.rotate;
-  const stateRef = useRef({ auto, time, selected, icons, overviewCam, sun, rotate });
-  stateRef.current = { auto, time, selected, icons, overviewCam, sun, rotate };
+  const tone = useMemo(() => sceneToneOf(sceneView), [sceneView]);
+  const stateRef = useRef({ auto, time, selected, icons, overviewCam, sun, rotate, tone });
+  stateRef.current = { auto, time, selected, icons, overviewCam, sun, rotate, tone };
+  useEffect(() => {
+    sceneRef.current?.setTone(tone); // โทนสีจากหน้าตั้งค่า (มีผลทันที)
+  }, [tone]);
   useEffect(() => {
     sceneRef.current?.setRotateSpeed(rotate); // ความเร็วหมุนอัตโนมัติจากหน้าตั้งค่า
   }, [rotate]);
@@ -432,6 +453,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             landscape,
             initialSun: st0.sun,
             initialRotateSpeed: st0.rotate,
+            initialTone: st0.tone,
           })
             .then(({ scene, isNew }) => {
               if (cancelled) {
@@ -443,6 +465,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
               scene.setOverview(st.overviewCam ?? null);
               scene.setSun(st.sun);
               scene.setRotateSpeed(st.rotate);
+              scene.setTone(st.tone);
               if (!isNew) {
                 // ฉากเดิม: ส่งสถานะของหน้านี้เข้าไปแทนค่าที่ค้างจากครั้งก่อน (มุมกล้องคงเดิม)
                 scene.select(st.selected, false);

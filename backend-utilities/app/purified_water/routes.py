@@ -56,7 +56,8 @@ class MappingIn(BaseModel):
 
 class ProbeIn(BaseModel):
     topic: str
-    timeout_sec: float = Field(10, ge=1, le=30)
+    # Modbus: หน้าเว็บส่ง timeout ตามจำนวน register (รอบละ timeout ของอุปกรณ์) จึงยาวเกิน 30 ได้ ; MQTT รอข้อความได้สูงสุด 30 วินาที
+    timeout_sec: float = Field(10, ge=1, le=600)
     broker: BrokerIn | None = None  # ทดสอบก่อนบันทึก ; ไม่ส่ง = ใช้ broker ที่บันทึกไว้
     # broker = modbus://... : อ่าน register เหล่านี้ 1 ครั้ง ("@unit:addr:type[:fn][/gain]") แทนการรอข้อความ
     fields: list[str] | None = None
@@ -232,7 +233,7 @@ async def probe(body: ProbeIn, db: AsyncSession = Depends(get_db), _=Depends(req
             await client.subscribe(topic, qos=0)
             connected_ms = int((time.monotonic() - started) * 1000)
             try:
-                async with asyncio.timeout(body.timeout_sec):
+                async with asyncio.timeout(min(body.timeout_sec, 30)):
                     async for msg in client.messages:
                         try:
                             data = _decode_payload(msg.payload)

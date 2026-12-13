@@ -169,3 +169,7 @@ export const useBoilerReportsStore = createReportsStore('boiler-reports-filter-s
 export const useSolarReportsStore = createReportsStore('solar-reports-filter-storage');
 // ตารางรายงานในหน้ารายละเอียดบ่อประปาและปั๊มน้ำ
 export const usePumpStationReportsStore = createReportsStore('pump-station-reports-filter-storage');
+// ตารางรายงานในหน้ารายละเอียดจุดวัดไฟฟ้า
+export const useElectricalPointReportsStore = createReportsStore('electrical-point-reports-filter-storage');
+// ตารางข้อมูลเซนเซอร์รวมในหน้าถัง/บ่อ/มิเตอร์น้ำ (/water-supply/systems/:systemId)
+export const useWaterSystemReportsStore = createReportsStore('water-system-reports-filter-storage');

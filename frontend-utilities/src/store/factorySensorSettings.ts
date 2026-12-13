@@ -167,8 +167,29 @@ export function cleanCamPose(v: unknown): CamPose | null {
   if (!p || !t || Math.hypot(p[0] - t[0], p[1] - t[1], p[2] - t[2]) < 1) return null;
   return { p, t };
 }
-export type SceneView = { landscape: 'city' | 'nature' | 'factory' | 'mixed'; sun: number; sunrise: number; sunset: number; rotate: number };
-export const DEFAULT_SCENE_VIEW: SceneView = { landscape: 'city', sun: 1, sunrise: 6.25, sunset: 17.72, rotate: 1 };
+export type SceneTone = 'soft' | 'standard' | 'vivid' | 'custom';
+/** โทนสีฉาก: sat = ความอิ่มสี, contrast = คอนทราสต์ (S-curve), exposure = ความสว่าง ; 'custom' ใช้ค่า toneSat/toneContrast/toneExposure */
+export type SceneView = {
+  landscape: 'city' | 'nature' | 'factory' | 'mixed';
+  sun: number;
+  sunrise: number;
+  sunset: number;
+  rotate: number;
+  tone: SceneTone;
+  toneSat: number;
+  toneContrast: number;
+  toneExposure: number;
+};
+export const TONE_PRESETS: Record<Exclude<SceneTone, 'custom'>, { sat: number; contrast: number; exposure: number }> = {
+  soft: { sat: 0.95, contrast: 0, exposure: 1.05 },
+  standard: { sat: 1.08, contrast: 0.08, exposure: 1.12 },
+  vivid: { sat: 1.22, contrast: 0.18, exposure: 1.15 },
+};
+/** ค่าโทนสีที่ใช้จริงตามตัวเลือก */
+export function sceneToneOf(v: SceneView): { sat: number; contrast: number; exposure: number } {
+  return v.tone === 'custom' ? { sat: v.toneSat, contrast: v.toneContrast, exposure: v.toneExposure } : TONE_PRESETS[v.tone];
+}
+export const DEFAULT_SCENE_VIEW: SceneView = { landscape: 'city', sun: 1, sunrise: 6.25, sunset: 17.72, rotate: 1, tone: 'vivid', toneSat: 1.22, toneContrast: 0.18, toneExposure: 1.15 };
 const clampN = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : d);
 /** ตรวจค่ามุมมองฉาก — ค่าผิด/ไม่มี = ค่าตั้งต้น ; ช่วงอาทิตย์ขึ้น-ตกต้องห่างกันอย่างน้อย 6 ชม. */
 export function cleanSceneView(v: unknown): SceneView {
@@ -179,7 +200,17 @@ export function cleanSceneView(v: unknown): SceneView {
     sunrise = d.sunrise;
     sunset = d.sunset;
   }
-  return { landscape: o.landscape === 'nature' || o.landscape === 'factory' || o.landscape === 'mixed' ? o.landscape : 'city', sun: clampN(o.sun, 0.3, 2, d.sun), sunrise, sunset, rotate: clampN(o.rotate, 0.2, 4, d.rotate) };
+  return {
+    landscape: o.landscape === 'nature' || o.landscape === 'factory' || o.landscape === 'mixed' ? o.landscape : 'city',
+    sun: clampN(o.sun, 0.3, 2, d.sun),
+    sunrise,
+    sunset,
+    rotate: clampN(o.rotate, 0.2, 4, d.rotate),
+    tone: o.tone === 'soft' || o.tone === 'standard' || o.tone === 'vivid' || o.tone === 'custom' ? o.tone : d.tone,
+    toneSat: clampN(o.toneSat, 0.6, 1.6, d.toneSat),
+    toneContrast: clampN(o.toneContrast, 0, 0.5, d.toneContrast),
+    toneExposure: clampN(o.toneExposure, 0.7, 1.6, d.toneExposure),
+  };
 }
 export type FactorySettingsData = Pick<
   FactorySensorSettings,

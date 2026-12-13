@@ -131,6 +131,17 @@ CREATE TABLE IF NOT EXISTS core.app_settings (
     updated_by  TEXT
 );
 
+-- ชุด register สำเร็จรูป (Modbus template) ที่แก้ได้จากหน้าตั้งค่า — ชุดตั้งต้นจากโค้ดใส่ครั้งเดียวต่อ id (modbus/template_store.py)
+CREATE TABLE IF NOT EXISTS core.modbus_templates (
+    id          TEXT PRIMARY KEY,
+    config      JSONB NOT NULL,
+    builtin     BOOLEAN NOT NULL DEFAULT false,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by  TEXT
+);
+
 -- การตั้งค่าส่วนตัวของผู้ใช้แต่ละคน (เช่นมุมมองฉาก 3 มิติ) — key ที่อนุญาตอยู่ใน routes/settings.py USER_KEYS
 -- ลบผู้ใช้ = ลบการตั้งค่าของผู้ใช้นั้นด้วย (FK ON DELETE CASCADE + ลบซ้ำใน routes/users.py delete_user)
 CREATE TABLE IF NOT EXISTS core.user_settings (

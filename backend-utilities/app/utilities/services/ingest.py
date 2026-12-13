@@ -36,6 +36,7 @@ from app.utilities.points.model import DOMAINS as POINT_DOMAINS, onoff_metrics a
 from app.utilities.recording import comm_timeout_sec, log_state_change, sample_sec, state_hold_sec
 from app.utilities.services import alarm_catalog
 from app.utilities.services.alarms import engine
+from app.utilities.services.gen_events import gen_events
 from app.utilities.water import repository
 from app.utilities.water.model import onoff_metrics as water_onoff, system_metrics
 from app.utilities.water.supply_source import ONOFF_METRICS as SUPPLY_ONOFF, SYSTEM_ID as SUPPLY_ID, metrics as supply_metrics, source as supply_source
@@ -261,6 +262,11 @@ class Ingestor:
         self._emit(domain, pid)
         if settings.ALARM_ENGINE_ENABLED:
             engine.evaluate(domain, pid, metrics, at)
+        if domain == "electrical" and metrics:
+            try:
+                gen_events.on_metrics(pid, self.cfg_of(domain, pid), metrics, at, self.comm_timeout(domain, pid))
+            except Exception:
+                log.exception("generator event tracking failed (%s)", pid)
         if not metrics:
             return
         cfg = self.cfg_of(domain, pid)
@@ -354,6 +360,8 @@ class Ingestor:
                 self._states.pop(ref, None)
                 self._last_metric.pop(ref, None)
                 self._emit(*ref)  # หน้าเว็บเห็นสถานะ "ขาดการสื่อสาร" ทันที (stale = true)
+                if ref[0] == "electrical":
+                    gen_events.on_offline(ref[1], self.cfg_of(*ref), last)
                 log.info("comm lost: %s %s (no message for %.0fs)", ref[0], ref[1], now - last)
 
     async def _comm_loop(self) -> None:

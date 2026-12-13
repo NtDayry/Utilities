@@ -39,3 +39,16 @@ _claude_transfer/
 
 # ภาพ/ไฟล์พรีวิวที่ Claude สร้างระหว่างทำงาน
 Claude outputs/
+
+# สคริปต์/patch ชั่วคราวที่ Claude ใช้ระหว่างแก้โค้ด (เก็บไว้ที่ _backup/claude-patches/)
+/*.py
+/*.diff
+/*.patch
+/*.json
+*.diff
+*.orig
+*.rej
+*.bak
+frontend-utilities/*.py
+frontend-utilities/_*.json
+.playwright-mcp/

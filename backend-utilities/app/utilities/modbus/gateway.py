@@ -29,7 +29,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from app.utilities.modbus.client import ModbusError, ModbusTcpClient, RegSpec, read_specs
-from app.utilities.modbus.datatypes import default_fn, fns_of, is_type
+from app.utilities.modbus.datatypes import default_fn, fns_of, is_plain_type, is_type
 
 log = logging.getLogger("utilities.modbus.gateway")
 
@@ -37,6 +37,9 @@ SCHEME = "modbus"
 SPEC_RE = re.compile(r"^@(\d{1,3}):(\d{1,5}):([a-z0-9_]{2,12})(?::([1-4]))?(?:/(\d{1,9}))?$")
 HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$")
 MIN_POLL = 1.0
+STALL_MIN_SEC = 120.0  # watchdog: ไม่ครบรอบนานกว่านี้ (หรือ 10 เท่าของ poll) = ค้าง → เริ่ม task ใหม่
+INJECT_TIMEOUT = 15.0
+REPORT_SEC = 600.0  # log จำนวนรอบที่อ่านสำเร็จทุก 10 นาที (ใช้ดูว่าค่ายังอัปเดตอยู่)
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,7 @@ def parse_spec(spec: str) -> Reg | None:
     fn = int(m.group(4)) if m.group(4) else default_fn(typ)
     if fn not in fns_of(typ):
         return None
-    if gain > 1 and (typ in ("bit", "r2") or (typ[0] == "b" and typ[1:].isdigit())):
+    if gain > 1 and is_plain_type(typ):
         return None  # ค่า 0/1 / register ดิบ ไม่หาร gain
     return Reg(unit, addr, typ, fn, gain)
 
@@ -187,6 +190,8 @@ class Gateway:
         self._providers: list[Provider] = []
         self._tasks: dict[str, tuple[str, asyncio.Task]] = {}
         self.status: dict[str, dict] = {}
+        # sync() ถูกเรียกพร้อมกันจากหลายที่ (Purified Water ทุก 5 วินาที + ingest ของ Utilities) — ทำทีละครั้ง
+        self._sync_lock = asyncio.Lock()
 
     def add_provider(self, fn: Provider) -> None:
         if fn not in self._providers:
@@ -210,19 +215,39 @@ class Gateway:
         return out
 
     async def sync(self) -> None:
-        """เริ่ม/หยุด/เริ่มใหม่ task ต่ออุปกรณ์ให้ตรงกับ provider ปัจจุบัน (เรียกซ้ำได้บ่อย — ไม่มีอะไรเปลี่ยน = ไม่ทำอะไร)"""
-        jobs = self._jobs()
-        for url in list(self._tasks):
-            sig, task = self._tasks[url]
-            if url not in jobs or self._sig(jobs[url]) != sig:
+        """เริ่ม/หยุด/เริ่มใหม่ task ต่ออุปกรณ์ให้ตรงกับ provider ปัจจุบัน (เรียกซ้ำได้บ่อย — ไม่มีอะไรเปลี่ยน = ไม่ทำอะไร)
+        + watchdog: task ที่จบไปแล้ว หรือไม่ครบรอบนานเกิน (ค้าง) → เริ่มใหม่"""
+        async with self._sync_lock:
+            jobs = self._jobs()
+            now = time.monotonic()
+            for url in list(self._tasks):
+                sig, task = self._tasks[url]
+                reason = None
+                if url not in jobs or self._sig(jobs[url]) != sig:
+                    reason = "changed"
+                elif task.done():
+                    exc = None if task.cancelled() else task.exception()
+                    log.error("modbus gateway %s: poll task ended (%r) — restarting", url, exc)
+                    reason = "ended"
+                else:
+                    st = self.status.get(url) or {}
+                    beat = st.get("beat")
+                    dev = parse_url(url)
+                    limit = max(STALL_MIN_SEC, (dev.poll if dev else 10) * 10)
+                    if beat is not None and now - beat > limit:
+                        where = " <- ".join(f"{f.f_code.co_name}:{f.f_lineno}" for f in task.get_stack(limit=12))
+                        log.error("modbus gateway %s: no poll cycle for %.0fs (stuck at %s: %s) — restarting", url, now - beat, st.get("stage"), where)
+                        reason = "stalled"
+                if reason is None:
+                    continue
                 task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
-                del self._tasks[url]
+                await asyncio.wait({task}, timeout=5)
+                self._tasks.pop(url, None)
                 self.status.pop(url, None)
-        for url, topics in jobs.items():
-            if url not in self._tasks:
-                self._tasks[url] = (self._sig(topics), asyncio.create_task(self._run(url, topics), name=f"modbus-gw:{url}"))
-                log.info("modbus gateway: %s → %d topic(s), %d register(s)", url, len(topics), sum(len(v) for v in topics.values()))
+            for url, topics in jobs.items():
+                if url not in self._tasks:
+                    self._tasks[url] = (self._sig(topics), asyncio.create_task(self._run(url, topics), name=f"modbus-gw:{url}"))
+                    log.info("modbus gateway: %s → %d topic(s), %d register(s)", url, len(topics), sum(len(v) for v in topics.values()))
 
     @staticmethod
     def _sig(topics: dict[str, dict[str, Reg]]) -> str:
@@ -244,25 +269,42 @@ class Gateway:
         client = ModbusTcpClient(dev.host, dev.port, dev.timeout)
         split: set = set()
         failures = 0
-        st = self.status[url] = {"ok": None, "error": None, "at": None, "errors": {}}
+        st = self.status[url] = {"ok": None, "error": None, "at": None, "errors": {}, "beat": time.monotonic(), "stage": "start"}
         # รวม register ของทุก topic เป็นชุดเดียว (อ่านครั้งเดียวต่อรอบ)
         merged: dict[str, Reg] = {f"{t}\x00{p}": r for t, items in topics.items() for p, r in items.items()}
+        # เวลาสูงสุดของการอ่าน 1 รอบ (ทุกคำขอหมดเวลา + เผื่อ) — เกินนี้ถือว่าค้าง ตัดการเชื่อมต่อแล้วเริ่มรอบใหม่
+        cycle_limit = min(300.0, dev.timeout * (len(merged) + 2))
+        cycles = 0
+        report_at = time.monotonic()
         try:
             while True:
                 started = time.monotonic()
+                st.update(beat=started, stage="read")
+                if started - report_at >= REPORT_SEC:
+                    log.info("modbus %s: %d poll cycle(s) ok in last %.0f min", url, cycles, (started - report_at) / 60)
+                    cycles, report_at = 0, started
                 try:
-                    values, errors = await read_items(dev, merged, client, split)
+                    try:
+                        values, errors = await asyncio.wait_for(read_items(dev, merged, client, split), cycle_limit)
+                    except asyncio.TimeoutError:
+                        await client.close()
+                        raise ModbusError(f"poll cycle stalled > {cycle_limit:.0f}s") from None
                     at = time.time()
                     if failures:
                         log.info("modbus %s back online", url)
                     failures = 0
                     st.update(ok=True, error=None, at=at, errors=errors)
                     hub.set_virtual_status(broker, True)
+                    cycles += 1
+                    st["stage"] = "inject"
                     for topic in topics:
                         prefix = f"{topic}\x00"
                         data = build_payload({k[len(prefix):]: v for k, v in values.items() if k.startswith(prefix)})
                         if data:
-                            await hub.inject(broker, topic, data, at)
+                            try:
+                                await asyncio.wait_for(hub.inject(broker, topic, data, at), INJECT_TIMEOUT)
+                            except asyncio.TimeoutError:
+                                log.warning("modbus %s: delivering %s took > %.0fs — skipped", url, topic, INJECT_TIMEOUT)
                 except asyncio.CancelledError:
                     raise
                 except ModbusError as exc:
@@ -275,6 +317,7 @@ class Gateway:
                     failures += 1
                     st.update(ok=False, error=str(exc))
                     log.exception("modbus %s poll failed", url)
+                st["stage"] = "sleep"
                 delay = dev.poll if failures == 0 else min(60.0, dev.poll * min(failures, 6))
                 await asyncio.sleep(max(0.0, delay - (time.monotonic() - started)))
         finally:

@@ -1,4 +1,5 @@
 import { AlertEvent } from '@/api';
+import { pwDeviceName, pwMetricName } from '@/lib/alarmCenter';
 import { dateUtils } from '@/utils/DatetimeFormat';
 import { exportCsv, type CsvColumn } from '@/utils/export/csv';
 import { exportStyledExcel, type ExcelColumn } from '@/utils/export/excel';
@@ -15,8 +16,8 @@ const SEVERITY_BADGE: Record<string, { bg: string; fg: string }> = {
 /* ----------------------------- CSV ----------------------------- */
 const CSV_COLUMNS: CsvColumn<AlertEvent>[] = [
   { header: 'Event ID', value: (e) => e.id },
-  { header: 'Device Name', value: (e) => e.device_name || '' },
-  { header: 'Metric Name', value: (e) => e.metric_name || '' },
+  { header: 'Device Name', value: (e) => (e.device_name ? pwDeviceName(e.device_name, e.metric_name) : '') },
+  { header: 'Metric Name', value: (e) => (e.metric_name ? pwMetricName(e.metric_name) : '') },
   { header: 'Severity', value: (e) => (e.severity || '').toUpperCase() },
   { header: 'Trigger Value', value: (e) => num(e.trigger_value) },
   { header: 'Started At', value: (e) => dt(e.started_at) },
@@ -33,8 +34,8 @@ export const exportCSVAlarms = (events: AlertEvent[], filename = 'alarm_report')
 /* ---------------------------- Excel ---------------------------- */
 const EXCEL_COLUMNS: ExcelColumn<AlertEvent>[] = [
   { header: 'ID', width: 8, align: 'center', value: (e) => e.id },
-  { header: 'Device Name', width: 18, value: (e) => e.device_name || '-' },
-  { header: 'Metric Name', width: 18, value: (e) => e.metric_name || '-' },
+  { header: 'Device Name', width: 18, value: (e) => (e.device_name ? pwDeviceName(e.device_name, e.metric_name) : '-') },
+  { header: 'Metric Name', width: 18, value: (e) => (e.metric_name ? pwMetricName(e.metric_name) : '-') },
   {
     header: 'Severity',
     width: 14,

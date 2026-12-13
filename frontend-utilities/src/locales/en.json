@@ -1,4 +1,9 @@
 {
+  "table_sort": {
+    "click_to_sort": "Click to sort",
+    "sorted_asc": "Sorted ascending (click for descending)",
+    "sorted_desc": "Sorted descending (click to clear sorting)"
+  },
   "swal": {
     "success": {
       "title": "Success!",
@@ -95,7 +100,23 @@
         "section_camera": "Camera",
         "rotate": "Auto-rotate speed",
         "rotate_slow": "Slow",
-        "rotate_fast": "Fast"
+        "rotate_fast": "Fast",
+        "section_tone": "Color tone",
+        "tone_soft": "Soft",
+        "tone_soft_hint": "Gentle, muted colors",
+        "tone_standard": "Standard",
+        "tone_standard_hint": "Natural, balanced colors",
+        "tone_vivid": "Vivid",
+        "tone_vivid_hint": "Rich, crisp colors (default)",
+        "tone_custom": "Custom",
+        "tone_custom_hint": "Set saturation, contrast and brightness",
+        "tone_sat": "Saturation",
+        "tone_contrast": "Contrast",
+        "tone_exposure": "Brightness",
+        "tone_less": "Less",
+        "tone_more": "More",
+        "tone_darker": "Darker",
+        "tone_brighter": "Brighter"
       },
       "sensor": "Sensor",
       "main_value": "Main value",
@@ -213,6 +234,8 @@
     "water_supply_settings": "Water Supply Control & Settings",
     "electrical_system": "Electrical & Power",
     "electrical_dashboard": "Power Meter Dashboard",
+    "generator_system": "Generator System",
+    "generator_dashboard": "Generator & ATS",
     "electrical_reports": "Energy Consumption Reports",
     "electrical_alarms": "Electrical Alarms",
     "electrical_settings": "Electrical Alarm Settings",
@@ -399,6 +422,12 @@
         "title": "CPU Temperature",
         "unavailable": "Not available",
         "hint": "Docker Desktop on Windows exposes no temperature sensors to containers — run LibreHardwareMonitor on the server and enable its Remote Web Server (port 8085)",
+        "source": "Source: {{source}}"
+      },
+      "gpu_temp": {
+        "title": "GPU Temperature",
+        "unavailable": "Not available",
+        "hint": "The API container must see the graphics card (gpus: all in docker-compose + NVIDIA driver), or run LibreHardwareMonitor with its Remote Web Server (port 8085) on the server",
         "source": "Source: {{source}}"
       },
       "cpu_usage": {
@@ -655,7 +684,8 @@
         "permissions": "Permissions & Access Control",
         "backup": "System Backup & Recovery",
         "support": "Support team",
-        "alarm": "Alarm notifications"
+        "alarm": "Alarm notifications",
+        "modbus_templates": "Register templates"
       },
       "permissions": {
         "forbidden": "You do not have permission to manage permissions",
@@ -861,7 +891,8 @@
         "title_alarm": "Open Sensor Alarm Rule Configuration",
         "btn_alarm": "Alarm",
         "btn_save": "Save",
-        "btn_saving": "Saving"
+        "btn_saving": "Saving",
+        "live_preview": "Preview: computed from the edited settings (not saved yet)"
       },
       "swal": {
         "unauthorized_title": "Unauthorised",
@@ -1153,6 +1184,7 @@
         "modbus_test_hint": "Enter Unit ID · Address · data type · FC of the registers to try, then press \"Test read\" — reads from the IP / Port entered above, no need to save first; Address is 0-based as sent on the wire (documents that say 40001 = Holding Register address 0, 30001 = Input Register address 0 with FC04)",
         "modbus_add_reg": "Add register",
         "modbus_remove_reg": "Remove this row",
+        "modbus_value_col": "Value read",
         "modbus_apply_unit": "Use this Unit ID for all rows",
         "mb_err": {
           "illegal_function": "Device does not support this function code — try FC03 ↔ FC04",
@@ -1890,8 +1922,29 @@
     "this_month": "This month",
     "kpi_meter": "Meter Reading",
     "load_profile": "Load Profile – Last 24 Hours",
+    "load_profile_live": "Live",
     "limit_80": "80% rating line",
     "daily_energy": "Daily Energy (last 14 days)",
+    "load_metric": "Data group",
+    "load_group_now": "Average",
+    "load_group": {
+      "power": "Power (kW / kVA / kVAR)",
+      "power_phase": "Power per phase (L1 / L2 / L3)",
+      "voltage_ln": "Voltage L-N (L1 / L2 / L3)",
+      "voltage_ll": "Voltage L-L",
+      "current": "Current (L1 / L2 / L3)",
+      "current_avg": "Average current",
+      "pf": "Power factor (PF)",
+      "hz": "Frequency"
+    },
+    "period_day": "Day",
+    "period_week": "Week",
+    "period_month": "Month",
+    "period_year": "Year",
+    "energy_title_day": "Daily Energy (last 14 days)",
+    "energy_title_week": "Weekly Energy (last 12 weeks)",
+    "energy_title_month": "Monthly Energy (last 12 months)",
+    "energy_title_year": "Yearly Energy (last 5 years)",
     "phases": "Per-phase Values",
     "current_unbalance": "Current unbalance",
     "power_quality": "Power Quality",
@@ -1908,13 +1961,19 @@
     "dashboard_title": "Electrical Overview",
     "report_title": "Electrical Report",
     "report_subtitle": "Meter readings and energy used at every point",
+    "point_report": {
+      "title": "{{name}} Report",
+      "subtitle": "Energy, power, voltage, current and power factor for the selected period"
+    },
     "kpi_total_load": "Total Load (TR 1–5)",
     "kpi_today_total": "Energy Today (TR 1–5)",
     "kpi_peak": "24h Peak Demand",
     "at_time": "at",
     "kpi_watch": "Points to Watch",
     "all_normal": "All points normal",
-    "tr_profile": "Transformer Load – Last 24 h (stacked)",
+    "tr_profile": "Transformer Load – Last 24 h",
+    "tr_profile_metric": "Transformers – {{metric}}, last 24 h",
+    "tr_profile_metric_lines": "Transformers – {{metric}}, last 24 h",
     "energy_by_point": "Energy Today by Point",
     "current_short": "Current",
     "today_short": "Today",
@@ -1930,6 +1989,7 @@
     "status_offline": "Comm lost",
     "status_not_connected": "Not connected",
     "type_generator": "Generator",
+    "type_ats": "Transfer switch (ATS)",
     "status_fault": "Fault",
     "status_low_fuel": "Low fuel",
     "gen": {
@@ -1942,7 +2002,28 @@
       "run_hours": "Run hours",
       "battery": "Battery",
       "coolant": "Coolant",
-      "oil": "Oil pressure"
+      "oil": "Oil pressure",
+      "rpm": "Engine speed",
+      "load": "Load vs rating",
+      "mode": "Controller mode",
+      "trip": "Electrical trip",
+      "warning": "Warning alarm",
+      "active": "Active",
+      "starts": "Number of starts",
+      "mains": "Mains (utility)",
+      "mains_ok": "Mains OK",
+      "mains_fail": "Mains failed",
+      "supply": "Load supplied by",
+      "supply_gen": "Generator on load",
+      "supply_mains": "Mains on load",
+      "mode_stop": "Stop",
+      "mode_auto": "Auto",
+      "mode_manual": "Manual",
+      "mode_test_on_load": "Test on load",
+      "mode_auto_manual_restore": "Auto (manual restore)",
+      "mode_user": "User config",
+      "mode_test_off_load": "Test off load",
+      "mode_off": "Off"
     }
   },
   "wastewater": {
@@ -2306,6 +2387,42 @@
       },
       "hz": {
         "name": "Frequency"
+      },
+      "kva": {
+        "name": "Apparent power"
+      },
+      "kvar": {
+        "name": "Reactive power"
+      },
+      "v_l1": {
+        "name": "Voltage L1-N"
+      },
+      "v_l2": {
+        "name": "Voltage L2-N"
+      },
+      "v_l3": {
+        "name": "Voltage L3-N"
+      },
+      "a_l1": {
+        "name": "Current L1"
+      },
+      "a_l2": {
+        "name": "Current L2"
+      },
+      "a_l3": {
+        "name": "Current L3"
+      },
+      "kw_l1": {
+        "name": "Power L1"
+      },
+      "kw_l2": {
+        "name": "Power L2"
+      },
+      "kw_l3": {
+        "name": "Power L3"
+      },
+      "kwh": {
+        "name": "Energy (meter reading)"
       },
       "liters": {
         "name": "Tank volume"
@@ -2705,6 +2822,10 @@
     }
   },
   "water_systems": {
+    "report": {
+      "title": "{{name}} report",
+      "subtitle": "Combined sensor data: water level, meter, flow rate and pumps over the selected period"
+    },
     "detail": {
       "total_level": "Total level",
       "volume": "Water volume",
@@ -3180,7 +3301,8 @@
       "transformer": "Transformer",
       "chiller": "Chiller",
       "utility": "Utility",
-      "generator": "Generator"
+      "generator": "Generator",
+      "ats": "Transfer switch (ATS)"
     },
     "type_wastewater": {
       "process": "Treatment unit (process)",
@@ -3221,6 +3343,9 @@
       "v_l1": "Voltage L1-N",
       "v_l2": "Voltage L2-N",
       "v_l3": "Voltage L3-N",
+      "v_l12": "Voltage L1-L2",
+      "v_l23": "Voltage L2-L3",
+      "v_l31": "Voltage L3-L1",
       "a_avg": "Current (avg)",
       "a_l1": "Current L1",
       "a_l2": "Current L2",
@@ -3237,7 +3362,27 @@
       "battery_v": "Battery voltage",
       "coolant_c": "Coolant temperature",
       "oil_bar": "Oil pressure",
-      "gen_fault": "Fault signal"
+      "gen_fault": "Fault signal",
+      "gen_warning": "Warning alarm",
+      "gen_trip": "Electrical trip",
+      "rpm": "Engine speed",
+      "gen_load_pct": "Load vs rating (%)",
+      "control_mode": "Controller mode",
+      "starts": "Number of starts",
+      "mains_v": "Mains voltage L1-N",
+      "mains_hz": "Mains frequency",
+      "ln1_v": "ATS: LN1 voltage (mains)",
+      "ln1_hz": "ATS: LN1 frequency",
+      "ln2_v": "ATS: LN2 voltage (generator)",
+      "ln2_hz": "ATS: LN2 frequency",
+      "ln1_state": "ATS: LN1 line status (code)",
+      "ln2_state": "ATS: LN2 line status (code)",
+      "ats_switch": "ATS: switching status (code)",
+      "cb1_state": "ATS: CB1 status (bits: 1 closed, 2 withdrawn, 4 tripped)",
+      "cb2_state": "ATS: CB2 status (bits: 1 closed, 2 withdrawn, 4 tripped)",
+      "ats_gen": "ATS: generator running (1/0)",
+      "ats_alarm": "ATS: alarms (bitmask)",
+      "ats_auto": "ATS: Auto mode"
     },
     "col": {
       "on": "On",
@@ -3360,7 +3505,8 @@
       "current": "Current",
       "phase_power": "Power per phase",
       "energy": "Energy and signals",
-      "generator": "Generator"
+      "generator": "Generator",
+      "ats": "Transfer switch (ATS)"
     },
     "add_boiler": "Add boiler unit",
     "add_solar": "Add solar point",
@@ -3431,6 +3577,7 @@
         "bcd32": "8-digit BCD (0x1234 0x5678 → 12345678)",
         "ifrac": "Integer.fraction: first reg = integer, next reg = 4-digit fraction (8793, 1912 → 8793.1912)",
         "bcdfrac": "BCD integer.fraction: first reg = BCD integer, next reg = 4-digit BCD fraction (0x2259 0x8373 → 2259.8373)",
+        "pf4q": "Schneider 4-quadrant power factor (Float32 4Q FP PF) → true PF −1…+1 (1.2 → 0.8 leading)",
         "u64": "Unsigned 64-bit integer",
         "i64": "Signed 64-bit integer",
         "f64": "IEEE-754 64-bit double",
@@ -3621,6 +3768,22 @@
     "power_today": "PV output today (all plants)",
     "daily_yield": "Daily yield · 30 days",
     "sum_30d": "30-day total",
+    "period_day": "Day",
+    "period_week": "Week",
+    "period_month": "Month",
+    "period_year": "Year",
+    "power_day": "PV output today (all plants)",
+    "power_week": "PV output this week (all plants)",
+    "power_month": "PV output this month (all plants)",
+    "power_year": "Yearly peak PV output · 5 years",
+    "yield_day": "Daily yield · 30 days",
+    "yield_week": "Weekly yield · 12 weeks",
+    "yield_month": "Monthly yield · 12 months",
+    "yield_year": "Yearly yield · 5 years",
+    "sum_day": "30-day total",
+    "sum_week": "12-week total",
+    "sum_month": "12-month total",
+    "sum_year": "5-year total",
     "plants": "Plants",
     "plants_count": "{{count}} plants",
     "total": "All plants",
@@ -3890,5 +4053,349 @@
     },
     "desktop_test_title": "Test notification",
     "desktop_test_body": "This device will receive alarm notifications as configured"
+  },
+  "modbus_templates": {
+    "title": "Register templates (Modbus)",
+    "subtitle": "Register sets used by the \"Use this set\" button on the data-source settings pages — add, edit, delete, duplicate, or import/export as JSON",
+    "add": "New template",
+    "import": "Import JSON",
+    "restore_builtins": "Restore built-ins",
+    "reload": "Reload",
+    "search": "Search name / id / notes",
+    "all_domains": "All systems",
+    "loading": "Loading…",
+    "empty": "No templates match",
+    "domain": {
+      "electrical": "Electrical",
+      "wastewater": "Wastewater",
+      "boiler": "Boiler",
+      "solar": "Solar"
+    },
+    "builtin": "Built-in",
+    "registers": "{{used}} of {{count}} registers in use",
+    "poll_short": "poll {{sec}} s",
+    "updated": "Last edited by {{by}} · {{at}}",
+    "edit": "Edit",
+    "view": "View",
+    "duplicate": "Duplicate",
+    "reset": "Reset to default",
+    "delete": "Delete",
+    "copy_suffix": "copy",
+    "delete_title": "Delete template?",
+    "delete_text": "Delete \"{{name}}\" — points that already used it are not affected",
+    "delete_builtin_text": "Delete built-in \"{{name}}\" — points that already used it are not affected; \"Restore built-ins\" brings it back",
+    "deleted": "Deleted",
+    "reset_title": "Reset to default?",
+    "reset_text": "Replace \"{{name}}\" with the built-in version (your edits are lost)",
+    "reset_done": "Reset done",
+    "restored": "Restored {{count}} built-in template(s)",
+    "restored_none": "All built-in templates are present",
+    "load_error": "Could not load templates",
+    "save_error": "Save failed",
+    "saved": "Saved",
+    "import_title": "Import template from JSON",
+    "import_hint": "Pick a file exported with the JSON button or paste the text — the form opens for review before saving",
+    "import_error": "Invalid JSON (needs domains and fields)",
+    "import_next": "Next",
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save",
+    "add_title": "New register template",
+    "edit_title": "Edit register template",
+    "view_title": "Register template (read-only)",
+    "editor_hint": "Enter the address in decimal as sent on the wire (docs numbered from 1: subtract 1; hex e.g. 4038H = 16440) — value = read × scale + offset",
+    "f": {
+      "id": "ID",
+      "id_hint": "a–z, 0–9, _ or - (cannot change after saving)",
+      "domain": "System",
+      "name": "Name (Thai)",
+      "name_en": "Name (English)",
+      "notes": "Notes",
+      "device": "Device defaults",
+      "host": "IP / host",
+      "host_hint": "Empty = use the IP entered on the point",
+      "registers": "Values to read"
+    },
+    "registers_hint": "First column = enabled when the set is applied; no address = the device model has no such value",
+    "col": {
+      "on": "On",
+      "value": "Value",
+      "name": "Name",
+      "unit": "Unit",
+      "kind": "Kind",
+      "scale": "Scale",
+      "offset": "Offset"
+    },
+    "add_row": "Add row",
+    "remove_row": "Remove row",
+    "no_rows": "No rows yet — click \"Add row\"",
+    "err": {
+      "id": "Invalid ID",
+      "id_taken": "ID already exists",
+      "name": "Enter a name",
+      "no_registers": "At least one value needs an address",
+      "key": "Key must start with a–z followed by a–z, 0–9 or _",
+      "key_dup": "Duplicate key",
+      "fix": "Fix the fields in red before saving"
+    }
+  },
+  "generator_page": {
+    "settings": {
+      "button": "Settings",
+      "title": "Generator & ATS connection",
+      "subtitle": "The generator controller and the ATS sit in different places — set each one's IP / Port / Slave ID (Modbus TCP via gateway)",
+      "generator": "Generator (Deep Sea DSE7320 MKII)",
+      "ats": "ATS (ABB ATS022)",
+      "no_point": "No point yet",
+      "paired_title": "Paired ATS (ABB ATS022)",
+      "paired_none": "No ATS point yet — turn on \"Add ATS\" and save to create it",
+      "paired_hint": "The ATS sits apart from the generator and has its own IP / Slave ID — saved together with the generator (ATS022 factory default: Address 1)",
+      "add_ats": "Add ATS",
+      "host": "Gateway IP / host",
+      "host_required": "Enter a valid IP or host name",
+      "unit": "Slave ID",
+      "use_template": "Use the {{name}} register set",
+      "hint_generator": "DSE default Slave ID = 10 · when ticked, replaces this point's fields on save",
+      "hint_ats": "ATS022 factory default: Address 1, 9600 8N1 · the ATS must be in Remote mode",
+      "test": "Test read",
+      "test_ok": "Read {{ok}}/{{total}} values ({{ms}} ms)",
+      "test_none": "No values read",
+      "test_failed": "Test failed (server unreachable)",
+      "advanced": "Advanced settings",
+      "footer": "Names, fields and alarm limits are under each device's \"Advanced settings\"",
+      "save": "Save",
+      "saved": "Connection saved"
+    },
+    "sld": {
+      "utility": "Utility (Transformer LN1)",
+      "normal": "Normal",
+      "no_power": "No power",
+      "bus": "Load busbar",
+      "off": "De-energised / unknown"
+    },
+    "report": {
+      "title": "Generator & ATS Report",
+      "subtitle": "Run hours, energy produced, fuel, engine readings, mains and alarms for the selected period"
+    },
+    "scene": {
+      "title": "Generator & ATS - 3D",
+      "rotate": "Auto rotate",
+      "stop_rotate": "Stop rotating",
+      "reset": "Reset view",
+      "run": "Running",
+      "standby": "Standby",
+      "alarm": "Alarm",
+      "offline": "Offline",
+      "hint": "Left drag = rotate · right drag = pan · wheel = zoom"
+    },
+    "title": "Generator & ATS",
+    "empty": "No generator or ATS points yet — add one in Electrical data source settings (type \"Generator\" or \"Transfer switch (ATS)\", then apply the DSE7320 MKII / ABB ATS022 register set)",
+    "controller": "Controller",
+    "badge": {
+      "trip": "Generator trip",
+      "shutdown": "Generator shutdown alarm",
+      "ats_alarm": "ATS alarm"
+    },
+    "settings_gen": "Generator settings",
+    "settings_ats": "ATS settings",
+    "offline_title": "Lost communication with the generator controller",
+    "offline_desc": "Values shown were last received at {{time}} — commands are blocked until communication returns",
+    "mains_ln1": "Mains (LN1)",
+    "gen_ln2": "Generator (LN2)",
+    "mains_short": "mains",
+    "gen_short": "generator",
+    "load": "Plant load",
+    "diagram": "Power supply diagram (single line)",
+    "comm": "Communication status",
+    "comm_ok": "Online",
+    "engine": "Engine",
+    "output": "Electrical output",
+    "ats": "Transfer switch (ATS)",
+    "no_gen": "No generator point yet",
+    "no_ats": "No ATS point yet — add a point of type \"Transfer switch (ATS)\" and apply the ABB ATS022 register set",
+    "alarm_shutdown": "Shutdown alarm",
+    "ats_mode": "ATS mode",
+    "ats_switching": "Switching status",
+    "ats_gen": "Generator (seen by ATS)",
+    "ats_alarms": "ATS alarms",
+    "no_alarm": "No alarms",
+    "history": "Power, fuel and mains — last 24 h",
+    "source": {
+      "mains": "Mains on load",
+      "gen": "Generator on load",
+      "switching": "Transferring",
+      "none": "No supply (both CBs OFF)"
+    },
+    "switching": {
+      "0": "On mains",
+      "1": "Transferring to generator",
+      "2": "On generator",
+      "3": "Returning to mains",
+      "4": "Transfer failed"
+    },
+    "line": {
+      "0": "OK",
+      "1": "No voltage",
+      "2": "Undervoltage",
+      "3": "Overvoltage",
+      "4": "Phase missing",
+      "5": "Voltage unbalance",
+      "6": "Wrong phase sequence",
+      "7": "Invalid frequency"
+    },
+    "cb": {
+      "1": "OFF",
+      "2": "ON",
+      "3": "Withdrawn"
+    },
+    "ats_gen_state": {
+      "1": "Running",
+      "2": "Stopped",
+      "3": "Alarm"
+    },
+    "ats_alarm": {
+      "open1": "CB1 OFF failure",
+      "open2": "CB2 OFF failure",
+      "open3": "CB3 OFF failure",
+      "close1": "CB1 ON failure",
+      "close2": "CB2 ON failure",
+      "close3": "CB3 ON failure",
+      "cb1_out": "CB1 withdrawn",
+      "cb2_out": "CB2 withdrawn",
+      "logic_disable": "Logic locked",
+      "external": "External alarm",
+      "cb1_trip": "CB1 trip",
+      "cb2_trip": "CB2 trip",
+      "gen_alarm": "Generator alarm"
+    },
+    "cmd": {
+      "auto": "Auto",
+      "manual": "Manual",
+      "start": "Start",
+      "stop": "Stop",
+      "reset": "Reset alarms"
+    },
+    "cmd_desc": {
+      "auto": "Automatic mode: the controller starts and takes the load on mains failure and returns to mains when it recovers (normal mode)",
+      "manual": "Manual mode: the set will not start on mains failure until it is back in Auto",
+      "start": "Start the engine (controller must be in Manual) — the engine cranks immediately",
+      "stop": "Stop mode: a running set stops and will not start on mains failure",
+      "reset": "Clear alarms whose cause has gone (active alarms stay)"
+    },
+    "blocked": {
+      "unknown_command": "Invalid command",
+      "not_generator": "This point is not a generator",
+      "control_disabled": "\"Allow remote control\" is off for this generator",
+      "not_modbus": "The point must read via Modbus with the gateway IP set",
+      "no_data": "No recent data from the controller (communication lost)",
+      "need_manual": "Start is only allowed when the controller is in Manual",
+      "alarm_active": "A shutdown / trip alarm is active — check on site and reset first",
+      "mains_down": "Mains has failed and the set is on load — Stop would black out the plant",
+      "too_fast": "A command was just sent — wait a moment and try again",
+      "write_failed": "Could not send the command to the controller",
+      "not_ats": "This point is not an ATS",
+      "other_cb_closed": "The other CB is still ON; turn it OFF first (never feed from both sources)",
+      "line_not_ok": "That side's supply is not healthy (no voltage / voltage or frequency out of range)",
+      "gen_feeding": "CB2 is ON and the generator is feeding the load; stopping it now would cause a blackout"
+    },
+    "ctl": {
+      "title": "Generator control (Deep Sea)",
+      "remote_on": "Remote control: on",
+      "remote_off": "Remote control: off",
+      "confirm_enable": "Allow controlling this generator from the web? (users with electrical:control can Start / Stop / change mode)",
+      "confirm_disable": "Turn off web control for this generator?",
+      "enabled_msg": "Remote control enabled",
+      "disabled_msg": "Remote control disabled",
+      "toggle_failed": "Save failed",
+      "no_permission": "Requires the \"Electrical: remote generator / ATS control\" permission",
+      "safety": "Before every command, make sure nobody is working at the set or the ATS panel — Stop / Manual during a mains failure cuts power; every command is recorded in the Audit Log",
+      "step": "Step {{n}}/2",
+      "check_site": "I have checked on site: nobody is working at the generator or ATS panel, and I understand what this command does",
+      "type_word": "Type {{word}} to confirm",
+      "audit_note": "This command is recorded in the Audit Log with your username and time",
+      "cancel": "Cancel",
+      "next": "Next",
+      "send": "Send command",
+      "sending": "Sending…",
+      "sent": "{{cmd}} sent — watch the status for the result",
+      "send_failed": "Failed to send the command"
+    },
+    "ats_cmd": {
+      "cb1_close": "CB1 ON",
+      "cb1_open": "CB1 OFF",
+      "cb2_close": "CB2 ON",
+      "cb2_open": "CB2 OFF",
+      "gen_start": "Start gen",
+      "gen_stop": "Stop gen",
+      "reset": "Reset"
+    },
+    "ats_cmd_desc": {
+      "cb1_close": "Turn CB1 (mains) ON so the mains feeds the load; allowed only when CB2 is OFF and the mains is healthy",
+      "cb1_open": "Turn CB1 (mains) OFF; if CB2 is not ON the whole load loses power",
+      "cb2_close": "Turn CB2 (generator) ON so the generator feeds the load; allowed only when CB1 is OFF and the generator supply is healthy",
+      "cb2_open": "Turn CB2 (generator) OFF; if CB1 is not ON the whole load loses power",
+      "gen_start": "The ATS signals the generator to start; it runs at once (no load until CB2 ON)",
+      "gen_stop": "The ATS signals the generator to stop; not allowed while CB2 is ON (generator feeding the load)",
+      "reset": "Clear ATS alarms that are no longer active"
+    },
+    "ats_ctl": {
+      "title": "ATS control (ABB ATS022)",
+      "confirm_enable": "Allow controlling this ATS from the web? (users with electrical:control can switch CBs ON/OFF and start/stop the generator via the ATS; the ATS must be in Remote mode)",
+      "confirm_disable": "Disable web control of this ATS?",
+      "safety": "The ATS must be in Remote mode on its front panel (L = Local ignores commands). Check on site before every command: CB OFF cuts that side's supply. Every command is recorded in the Audit Log"
+    },
+    "dash_badge": {
+      "title": "ATS status — open the generator & ATS page",
+      "mains": "Mains",
+      "gen": "Generator",
+      "switching": "Transferring",
+      "none": "No supply",
+      "no_data": "No data",
+      "alarm": "alarm"
+    },
+    "card": {
+      "freq": "Frequency",
+      "rpm": "Speed (rpm)",
+      "coolant": "Coolant",
+      "no_fuel_sensor": "No fuel level sensor",
+      "at_dse": "At gen controller"
+    },
+    "events": {
+      "title": "Generator event log",
+      "hint": "Stored separately from measured values (not in charts or reports). Periods without a connection, e.g. a blackout that takes the server down, are summarised from the controller's counters (starts, run hours, kWh) when the connection returns",
+      "range": "Range",
+      "range_24h": "Last 24 h",
+      "range_7d": "Last 7 days",
+      "range_30d": "Last 30 days",
+      "range_custom": "Custom",
+      "refresh": "Refresh",
+      "col_time": "Date-time",
+      "col_event": "Event",
+      "col_detail": "Details",
+      "empty": "No events in this range",
+      "load_failed": "Could not load the event log",
+      "mode": "Mode",
+      "approx": "happened while offline (approximate time)",
+      "lost_running": "generator was running",
+      "offline_for": "offline for {{dur}}",
+      "summary": "While offline (since {{from}}): {{starts}} start(s) · ran {{hours}} h · produced {{kwh}} kWh",
+      "dur_hm": "{{h}} h {{m}} min",
+      "dur_m": "{{m}} min",
+      "kind": {
+        "start": "Started",
+        "stop": "Stopped",
+        "alarm_on": "Alarm on",
+        "alarm_off": "Alarm cleared",
+        "mode": "Mode change",
+        "comm_lost": "Connection lost",
+        "comm_restored": "Connection restored",
+        "offline_summary": "Offline summary"
+      },
+      "alarm": {
+        "gen_fault": "Shutdown alarm",
+        "gen_trip": "Electrical trip",
+        "gen_warning": "Warning"
+      }
+    }
   }
 }

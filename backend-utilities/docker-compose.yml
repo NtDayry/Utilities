@@ -52,6 +52,15 @@ services:
       HOST_SYS: /host/sys
       # อุณหภูมิ CPU บน Windows: LibreHardwareMonitor → Options → Remote Web Server (port 8085)
       HOST_TEMP_URL: ${HOST_TEMP_URL:-http://host.docker.internal:8085/data.json}
+    # อุณหภูมิ GPU (หน้า System Monitor): ให้ container เห็นการ์ดจอ NVIDIA → ใช้ nvidia-smi ได้
+    # (Docker Desktop + WSL2 + ไดรเวอร์ NVIDIA บน Windows) ; เครื่องที่ไม่มีการ์ด NVIDIA ให้ลบบล็อกนี้
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

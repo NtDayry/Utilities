@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type ApexCharts from 'apexcharts';
 import type { ApexOptions } from 'apexcharts';
+import { trackChartPointer } from '../../../lib/apexTooltipKeeper';
 
 export interface TrendPoint {
   x: number; // epoch ms
@@ -44,6 +45,8 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
   const chart = useRef<ApexCharts | null>(null);
   const chartId = useRef(`live-trend-${++seq}`);
   const ready = useRef(false);
+  // ป้าย tooltip หายทุกครั้งที่มีจุดใหม่ → จำตำแหน่งเมาส์แล้วแสดงป้ายกลับหลังอัปเดต
+  const keeper = useRef<ReturnType<typeof trackChartPointer> | null>(null);
   const init = useRef({ color, limitsKey: JSON.stringify(limits) });
   // ค่าที่ฟังก์ชันสเกลแกน Y อ่าน (อัปเดตทุก render โดยไม่ต้อง updateOptions)
   const scale = useRef({ limits, decimals });
@@ -56,6 +59,7 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
     if (!host.current) return;
     let cancelled = false;
     let c: ApexCharts | null = null;
+    keeper.current = trackChartPointer(host.current);
     const opts: ApexOptions = {
       chart: {
         id: chartId.current,
@@ -68,6 +72,7 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
         // ปิด morph ระหว่างอัปเดต: จำนวนจุดเปลี่ยนทุกครั้ง (หน้าต่างเลื่อน) ทำให้พื้นที่กราฟเพี้ยนระหว่าง animate
         animations: { enabled: false },
         redrawOnParentResize: true,
+        events: { updated: () => keeper.current?.replay() },
       },
       series: [{ name, data: normalize(points) }],
       colors: [color],
@@ -130,6 +135,8 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
       cancelled = true;
       ready.current = false;
       chart.current = null;
+      keeper.current?.dispose();
+      keeper.current = null;
       c?.destroy();
     };
     // สร้างครั้งเดียว — ค่าที่เปลี่ยนจัดการด้วย effect ด้านล่าง

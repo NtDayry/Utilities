@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Navigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import Chart from 'react-apexcharts';
+import Chart from '../common/charts/ApexChart';
 import type { ApexOptions } from 'apexcharts';
 import { Activity, BarChart3, Info, LayoutDashboard, MapPin, Plus, RadioTower, Settings, TrendingUp } from 'lucide-react';
 import i18n from '@/i18n';

@@ -459,14 +459,15 @@ export function PwMqttSourcePanel({ config, status, canEdit, onSaved }: Props) {
             <div className="p-5 md:px-6 space-y-3 bg-gray-50/40 dark:bg-white/[0.01]">
               <SectionTitle icon={ICONS.bolt} title={t('page.settings_devices.mqtt.section_test')} desc={t('page.settings_devices.mqtt.section_test_desc')} />
               {isModbus ? (
-                <div className="max-w-3xl space-y-2" data-testid="pw-modbus-test">
+                <div className="max-w-4xl space-y-2" data-testid="pw-modbus-test">
                   <p className="text-xs text-gray-500 dark:text-gray-400">{t('page.settings_devices.mqtt.modbus_test_hint')}</p>
                   <div className="overflow-x-auto custom-scrollbar">
-                    <div className="min-w-[33rem] space-y-1.5">
+                    <div className="min-w-[43rem] space-y-1.5">
                       <div className="flex gap-2">
                         <div className="flex-1">
                           <SpecHeader />
                         </div>
+                        <span className="w-40 shrink-0 text-center text-[11px] font-semibold text-gray-500 dark:text-gray-400">{t('page.settings_devices.mqtt.modbus_value_col')}</span>
                         <span className="w-9 shrink-0" />
                       </div>
                       {testSpecs.map((sp, i) => {
@@ -482,9 +483,22 @@ export function PwMqttSourcePanel({ config, status, canEdit, onSaved }: Props) {
                                   setTestSpecs((xs) => xs.map((x, j) => (j === i ? v : x)));
                                   setMbResult(null);
                                 }}
-                                preview={r && 'value' in r ? formatRegValue(r.value) : null}
                               />
-                              {r && 'error' in r && <span className="mt-1 block text-xs text-rose-600 dark:text-rose-400">{modbusErrorText(t, r.error)}</span>}
+                            </div>
+                            {/* ค่าที่อ่านได้จากการทดสอบ — คอลัมน์ด้านขวาของแต่ละแถว */}
+                            <div
+                              className={`h-9 w-40 shrink-0 flex items-center justify-center gap-1.5 rounded-lg border px-2 text-xs ${
+                                r && 'value' in r
+                                  ? 'border-emerald-500/30 bg-emerald-50 font-mono text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                  : r && 'error' in r
+                                    ? 'border-rose-300/60 bg-rose-50 text-rose-600 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400'
+                                    : 'border-gray-200 bg-gray-50 text-gray-400 dark:border-gray-700 dark:bg-white/[0.02]'
+                              }`}
+                              title={r && 'error' in r ? modbusErrorText(t, r.error) : r && 'value' in r ? formatRegValue(r.value) : undefined}
+                              data-testid={`pw-modbus-value-${i}`}
+                            >
+                              {r && 'value' in r && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />}
+                              <span className="truncate">{r ? ('value' in r ? formatRegValue(r.value) : modbusErrorText(t, r.error)) : '—'}</span>
                             </div>
                             <button
                               type="button"

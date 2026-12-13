@@ -146,6 +146,99 @@ def _get_cpu_temp() -> dict:
 
 
 # ---------------------------------------------------------
+# GPU temperature
+#   1) nvidia-smi (container ต้องเห็นการ์ดจอ: docker-compose `gpus: all`
+#      — Docker Desktop/WSL2 + ไดรเวอร์ NVIDIA บน Windows จะ mount nvidia-smi ให้เอง)
+#   2) LibreHardwareMonitor บน Windows host (sensor ของโหนด GPU)
+# ---------------------------------------------------------
+NVIDIA_SMI_RETRY_SEC = 60         # ไม่มี nvidia-smi / ไม่เห็นการ์ด → ไม่ต้องลองทุกรอบ
+_nvidia_smi_retry_at = 0.0
+_GPU_LABEL_PREFER = ("gpu core", "core", "gpu hot spot", "hot spot")
+
+
+def _nvidia_smi_gpu_temp() -> tuple[float, str | None] | None:
+    global _nvidia_smi_retry_at
+    now = time.monotonic()
+    if now < _nvidia_smi_retry_at:
+        return None
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=temperature.gpu,name", "--format=csv,noheader,nounits"],
+            stderr=subprocess.DEVNULL, timeout=3).decode("utf-8", errors="replace")
+    except Exception:
+        _nvidia_smi_retry_at = now + NVIDIA_SMI_RETRY_SEC
+        return None
+    for line in out.splitlines():                          # หลายการ์ด → ใช้การ์ดแรก
+        parts = [p.strip() for p in line.split(",", 1)]
+        val = _parse_lhm_value(parts[0]) if parts and parts[0] else None
+        if val is not None and 0 < val < 150:
+            return val, (parts[1] if len(parts) > 1 and parts[1] else None)
+    return None
+
+
+def _lhm_gpu_temp() -> tuple[float, str | None] | None:
+    """อ่านอุณหภูมิ GPU จาก LibreHardwareMonitor (SensorId แบบ /gpu-nvidia/0/temperature/0)."""
+    global _host_temp_retry_at
+    if not HOST_TEMP_URL:
+        return None
+    now = time.monotonic()
+    if now < _host_temp_retry_at:
+        return None
+    try:
+        with urllib.request.urlopen(HOST_TEMP_URL, timeout=1.5) as r:
+            tree = json.loads(r.read().decode("utf-8", errors="replace"))
+    except Exception as e:
+        logger.debug("LibreHardwareMonitor not reachable (%s): %s", HOST_TEMP_URL, e)
+        _host_temp_retry_at = now + HOST_TEMP_RETRY_SEC
+        return None
+
+    found: list[tuple[str, float, str | None]] = []
+
+    def walk(node: dict, gpu_name: str | None, in_temp: bool) -> None:
+        text = str(node.get("Text", ""))
+        low = text.lower()
+        sid = str(node.get("SensorId", "")).lower()
+        img = str(node.get("ImageURL", "")).lower()
+        children = node.get("Children") or []
+        if children and ("nvidia" in img or "ati" in img or "amd" in img or ("intel" in img and "gpu" in low)):
+            gpu_name = text
+        if low == "temperatures":
+            in_temp = True
+        is_gpu_temp = ("/gpu" in sid and "/temperature/" in sid) or (gpu_name and in_temp and not children)
+        if is_gpu_temp:
+            val = _parse_lhm_value(node.get("Value"))
+            if val is not None and 0 < val < 150:
+                found.append((low, val, gpu_name))
+        for ch in children:
+            if isinstance(ch, dict):
+                walk(ch, gpu_name, in_temp)
+
+    walk(tree, None, False)
+    if not found:
+        return None
+    for pref in _GPU_LABEL_PREFER:
+        for label, val, name in found:
+            if pref in label:
+                return val, name
+    label, val, name = found[0]
+    return val, name
+
+
+def _get_gpu_temp() -> dict:
+    """Get GPU temperature if available. source: nvidia-smi | lhm | None"""
+    for source, fn in (("nvidia-smi", _nvidia_smi_gpu_temp),
+                       ("lhm", _lhm_gpu_temp)):
+        try:
+            res = fn()
+        except Exception:
+            res = None
+        if res is not None:
+            t, name = res
+            return {"temp": round(t, 1), "name": name, "source": source}
+    return {"temp": None, "name": None, "source": None}
+
+
+# ---------------------------------------------------------
 # Uptime
 # ---------------------------------------------------------
 def _parse_docker_time(s: str | None) -> datetime | None:
@@ -313,6 +406,7 @@ def _collect_payload() -> dict:
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "cpu": _get_cpu_stats(),
         "cpu_temp": _get_cpu_temp(),
+        "gpu_temp": _get_gpu_temp(),
         "host": _get_host_stats(),
         "memory": _get_memory_stats(),
         "disk": _get_disk_stats(),

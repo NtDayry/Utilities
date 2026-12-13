@@ -90,7 +90,7 @@ export const SensorGroupCard = memo(
 
           {/* Sensors */}
           {group.sensors?.length > 0 && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
               {group.sensors.map((sensor: any) => {
                 const activeColor = getSensorColor(sensor.key, customColors, sensor.color);
                 const sensorConfig = sensorConfigsMap[sensor.key];

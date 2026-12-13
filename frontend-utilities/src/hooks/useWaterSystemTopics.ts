@@ -22,11 +22,12 @@ export function useFeeds(feeds: Feed[]): Record<string, FeedSnapshot> {
 }
 
 /** เวลาปัจจุบันที่ขยับทุก intervalMs (ให้สถานะ "ข้อมูลค้าง" เปลี่ยนเองแม้ไม่มีข้อความเข้า) */
-export function useNow(intervalMs = 1000): number {
+export function useNow(intervalMs = 1000, enabled = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!enabled) return;
     const t = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(t);
-  }, [intervalMs]);
+  }, [intervalMs, enabled]);
   return now;
 }

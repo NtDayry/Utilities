@@ -22,6 +22,12 @@ interface CpuTempStats {
   source?: "psutil" | "vcgencmd" | "lhm" | null;
 }
 
+interface GpuTempStats {
+  temp: number | null;
+  name?: string | null;
+  source?: "nvidia-smi" | "lhm" | null;
+}
+
 interface HostStats {
   boot_time: string | null;
   uptime_sec: number | null;
@@ -61,6 +67,7 @@ interface MonitorPayload {
   timestamp: string;
   cpu: CpuStats;
   cpu_temp: CpuTempStats;
+  gpu_temp?: GpuTempStats;
   host?: HostStats;
   memory: MemoryStats;
   disk: DiskStats;
@@ -72,6 +79,7 @@ const TEMP_SOURCE_LABEL: Record<string, string> = {
   psutil: "Linux sensors",
   vcgencmd: "Raspberry Pi",
   lhm: "LibreHardwareMonitor",
+  "nvidia-smi": "NVIDIA (nvidia-smi)",
 };
 
 export default function SystemMonitor() {
@@ -260,8 +268,9 @@ export default function SystemMonitor() {
     return "bg-sky-500";
   };
 
-  const temp = data?.cpu_temp?.temp ?? null;
-  const tempSource = data?.cpu_temp?.source ?? null;
+  const temp = data?.gpu_temp?.temp ?? null;
+  const tempSource = data?.gpu_temp?.source ?? null;
+  const gpuName = data?.gpu_temp?.name ?? null;
   const serverUptime = liveUptime(data?.host?.uptime_sec);
 
   return (
@@ -301,13 +310,13 @@ export default function SystemMonitor() {
         </div>
       </div>
 
-      {/* --- Main Metric Grid: CPU Temp / CPU / RAM / Disk --- */}
+      {/* --- Main Metric Grid: GPU Temp / CPU / RAM / Disk --- */}
       <div className="grid grid-cols-12 gap-6">
-        {/* CPU Temperature Card */}
+        {/* GPU Temperature Card */}
         <div className="col-span-12 md:col-span-6 lg:col-span-3 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] md:p-6">
           <div className="flex justify-between items-start mb-4">
             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-white/[0.8]">
-              {tk("cpu_temp.title")}
+              {tk("gpu_temp.title")}
             </span>
             <div className="flex items-center justify-center w-10 h-10 bg-amber-100 rounded-xl dark:bg-amber-500/10">
               <Thermometer className="size-5 text-amber-500" />
@@ -323,11 +332,12 @@ export default function SystemMonitor() {
 
           {data && temp == null ? (
             <p className="text-[11px] leading-snug text-amber-600 dark:text-amber-400/80 mt-2">
-              <span className="font-bold">{tk("cpu_temp.unavailable")}</span> — {tk("cpu_temp.hint")}
+              <span className="font-bold">{tk("gpu_temp.unavailable")}</span> — {tk("gpu_temp.hint")}
             </p>
           ) : tempSource ? (
             <span className="text-[11px] text-gray-600 dark:text-white/[0.4] mt-2 block font-mono">
-              {tk("cpu_temp.source", { source: TEMP_SOURCE_LABEL[tempSource] ?? tempSource })}
+              {gpuName ? `${gpuName} · ` : ""}
+              {tk("gpu_temp.source", { source: TEMP_SOURCE_LABEL[tempSource] ?? tempSource })}
             </span>
           ) : null}
         </div>

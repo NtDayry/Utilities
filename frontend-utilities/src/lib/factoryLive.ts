@@ -15,14 +15,15 @@
  * จุดบนแผนผัง ↔ จุดในฐานข้อมูล: objectId ของจุด (ตั้งในหน้า "ตั้งค่า MQTT") = id วัตถุบนแผนผัง (METER_OF)
  * ระบบน้ำ: id ของระบบ = key บนแผนผัง (tank14 / b5tank / whtank) ; มิเตอร์น้ำประปาหลัก = ระบบชนิด "มิเตอร์น้ำ" id "water" หรือระบบมิเตอร์แรก
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { getAlertRules, type AlertRule } from '@/api/alerts/alertRules';
 import { WATER_SUPPLY_SYSTEM_ID } from '@/api/utilities/utilitiesApi';
 import { useActiveAlarms as useAlarmCenter, type AlarmSource, type CenterAlarm } from '@/lib/alarmCenter';
 import { periodTotal, usePoints, usePointsLatest, usePointsSummary } from '@/hooks/usePoints';
 import { usePwTankLevel } from '@/hooks/usePwTankLevel';
 import { PW_DEFAULT_DEFS, usePwFactoryFields } from '@/store/pwFactoryFields';
 import { useWaterSystems } from '@/store/waterSystems';
-import { useFactorySensorSettings } from '@/store/factorySensorSettings';
+import { useFactorySensorSettings, type LocName } from '@/store/factorySensorSettings';
 import { capacityM3, findMainMeter } from '@/lib/waterSystems/model';
 import { METER_OF } from '@/lib/factoryDetailLinks';
 import { EL_KEYS, SENSORS, TR_KVA, TR_PF, sensorKeys, type DetailId, type ExtraField, type MeterKey } from '@/lib/factorySensors';
@@ -38,6 +39,8 @@ export interface LiveValue {
   dp: number;
   /** ค่าของช่องรายละเอียด (ข้อความพร้อมแสดง) */
   details: Partial<Record<DetailId, string>>;
+  /** ช่องที่จุดวัดไม่ได้เปิดอ่านค่า (ตั้งค่าการรับข้อมูลของมิเตอร์) → ไม่แสดงในกล่องข้อมูล */
+  off?: DetailId[];
   /** alarm ของค่าหลักตั้งต้น (+ ขัดข้องของเครื่อง เช่น fault) — ไม่รวม metric ที่ไม่ได้แสดงในจุดนั้น */
   alarm: boolean;
   /** alarm ขาดการสื่อสารของจุด (metric 'comm' จาก alarm engine) */
@@ -88,6 +91,9 @@ const fieldOf = (p: PointConfig | undefined, key: string) => p?.fields.find((x) 
 const onOff = (v: number | null, fault?: number | null) => (fault ? 'FAULT' : v === null ? '–' : v >= 0.5 ? 'ON' : 'OFF');
 
 /** จุดของ domain ที่ผูกกับวัตถุบนแผนผัง → key */
+export function pointsByKey(points: PointConfig[]): Partial<Record<MeterKey, PointConfig>> {
+  return byKey(points);
+}
 function byKey(points: PointConfig[]): Partial<Record<MeterKey, PointConfig>> {
   const out: Partial<Record<MeterKey, PointConfig>> = {};
   for (const p of points) {
@@ -155,7 +161,16 @@ function factorySources(pts: Record<PointDomain, PointConfig[]>, systems: { id: 
  * หน้าตั้งค่าใช้กันไม่ให้เพิ่มค่าซ้ำกับที่มีอยู่แล้ว
  */
 const WATER_BUILTIN: Partial<Record<DetailId, string[]>> = { flow: ['flow_rate'], meter: ['meter_total'], press: ['pressure_bar'], vol: ['volume_l'], height: ['level_cm'] };
-const EL_BUILTIN: Partial<Record<DetailId, string[]>> = { kw: ['kw'], a: ['a_avg'], v: ['v_ll'], pf: ['pf'], hz: ['hz'] };
+/** ช่องรายละเอียดของมิเตอร์ไฟฟ้า → ค่าในข้อมูล + ทศนิยม (ช่องที่ไม่ได้ระบุ = ชื่อเดียวกับ metric) */
+const EL_DETAIL: [DetailId, string, number][] = [
+  ['kw', 'kw', 1], ['kva', 'kva', 1], ['kvar', 'kvar', 1], ['pf', 'pf', 2], ['hz', 'hz', 2],
+  ['v', 'v_ll', 1], ['v_l1', 'v_l1', 1], ['v_l2', 'v_l2', 1], ['v_l3', 'v_l3', 1],
+  ['a', 'a_avg', 1], ['a_l1', 'a_l1', 1], ['a_l2', 'a_l2', 1], ['a_l3', 'a_l3', 1],
+  ['kw_l1', 'kw_l1', 1], ['kw_l2', 'kw_l2', 1], ['kw_l3', 'kw_l3', 1], ['kwh', 'kwh', 0],
+];
+/** alarm ของค่าที่ชื่อช่อง = ชื่อ metric (เช่น v_l1, a_l2, kvar) */
+const EL_ALARM_DIRECT: Record<string, DetailId> = Object.fromEntries(EL_DETAIL.filter(([id, metric]) => id === metric && id !== 'kw' && id !== 'kwh').map(([id]) => [id, id]));
+const EL_BUILTIN: Partial<Record<DetailId, string[]>> = Object.fromEntries(EL_DETAIL.map(([id, metric]) => [id, [metric]]));
 export function builtinMetrics(k: MeterKey, pwDefs: { id: DetailId; metric: string }[] = []): { main: string[]; fields: Partial<Record<DetailId, string[]>> } {
   if (k === 'gen')
     return {
@@ -248,7 +263,6 @@ export function useFactoryLive(): LiveValues {
   useEffect(() => {
     loadSystems().catch((e) => console.warn('[factory-live] water systems load failed:', e));
   }, [loadSystems]);
-  const trKva = useFactorySensorSettings((s) => s.trKva);
   const extraFields = useFactorySensorSettings((s) => s.extraFields);
   const pw = usePwTankLevel();
   const pwDefs = usePwFactoryFields((s) => s.defs);
@@ -258,6 +272,19 @@ export function useFactoryLive(): LiveValues {
   }, [loadPwFields]);
   // alarm ที่แสดงบนผัง 3D (ตั้งค่าแยกความรุนแรง + "แจ้งเตือนบนเว็บ" ของกฎ) — store เดียวกับกระดิ่ง header
   const alarms = useAlarmCenter().map;
+  // เกณฑ์ของกฎ Purified Water (เหตุการณ์ PW ไม่มีระดับ H/L) → ใช้หาทิศลูกศร ▲/▼ ; โหลดใหม่เมื่อชุด alarm ของ PW เปลี่ยน
+  const pwAlarmSig = alarms.filter((e) => e.source === 'purified').map((e) => e.key).sort().join(',');
+  const [pwRules, setPwRules] = useState<AlertRule[]>([]);
+  useEffect(() => {
+    if (!pwAlarmSig) return;
+    let alive = true;
+    getAlertRules()
+      .then((r) => alive && setPwRules(r))
+      .catch((e) => console.warn('[factory-live] alert rules load failed:', e));
+    return () => {
+      alive = false;
+    };
+  }, [pwAlarmSig]);
 
   const alarmIdx: AlarmIndex = useMemo(() => {
     const m: AlarmIndex = new Map();
@@ -286,7 +313,9 @@ export function useFactoryLive(): LiveValues {
     const v = out[k];
     const m = (key: string) => num(l, key);
     v.stale = stale(l);
-    v.details = { kw: f(m('kw'), 1), a: f(m('a_avg'), 1), v: f(m('v_ll'), 1), pf: f(m('pf'), 2), hz: f(m('hz'), 2) };
+    v.details = Object.fromEntries(EL_DETAIL.map(([id, metric, dp]) => [id, f(m(metric), dp)]));
+    // ค่าที่ไม่ได้เปิดในการตั้งค่าการรับข้อมูลของมิเตอร์ (หน้า electricity/meters/<id>) → ไม่แสดงบนแผนผังด้วย
+    if (k !== 'gen') v.off = EL_DETAIL.filter(([, metric]) => !fieldOf(p, metric)).map(([id]) => id);
     const evs = alarmIdx.get(refKey('electrical', p.id));
     if (k === 'gen') {
       Object.assign(v, { value: m('fuel_pct'), unit: '%', dp: 1 });
@@ -301,9 +330,10 @@ export function useFactoryLive(): LiveValues {
     } else {
       const hasKwh = !!fieldOf(p, 'kwh');
       Object.assign(v, hasKwh ? { value: m('kwh'), unit: 'kWh', dp: 0 } : { value: m('kw'), unit: 'kW', dp: 1 });
-      const kva = trKva[k] ?? (p.ratingKva > 0 ? p.ratingKva : TR_KVA[k]);
+      // ขนาดหม้อแปลง = พิกัดของจุดวัดในฐานข้อมูล (ตั้งได้ทั้งหน้ามิเตอร์และหน้าตั้งค่าแผนผัง — ค่าเดียวกัน)
+      const kva = p.ratingKva > 0 ? p.ratingKva : TR_KVA[k];
       if (kva) v.details.size = `${kva.toLocaleString('en-US')} kVA (≈ ${(kva * TR_PF).toLocaleString('en-US')} kW)`;
-      applyAlarms(k, v, evs, { v_ll: 'v', unbalance_pct: 'a', pf: 'pf', hz: 'hz' }, hasKwh ? [] : ['kw']);
+      applyAlarms(k, v, evs, { ...EL_ALARM_DIRECT, v_ll: 'v', unbalance_pct: 'a', pf: 'pf', hz: 'hz' }, hasKwh ? [] : ['kw']);
     }
   }
 
@@ -427,8 +457,20 @@ export function useFactoryLive(): LiveValues {
     const sevOf = (device: string, metric: string) =>
       pwEvs.filter((e) => e.ref === device && e.metric === metric).reduce<AlarmSeverity | undefined>((a, e) => maxSev(a, e.severity), undefined);
     const bad = (device: string, metric: string) => sevOf(device, metric) !== undefined;
-    const dirOf = (device: string, metric: string) => {
-      for (const e of pwEvs) if (e.ref === device && e.metric === metric) { const d = alarmDir(e); if (d) return d; }
+    const dirOf = (device: string, metric: string): AlarmDir | undefined => {
+      for (const e of pwEvs) {
+        if (e.ref !== device || e.metric !== metric) continue;
+        const d = alarmDir(e);
+        if (d) return d;
+        // เทียบค่าที่ทำให้เกิด alarm (หรือค่าปัจจุบัน) กับเกณฑ์ต่ำสุด/สูงสุดของกฎ
+        const r = pwRules.find((x) => x.device_name === device && x.metric_name === metric);
+        if (!r) continue;
+        const val = e.value ?? s.value(metric);
+        if (val !== null && r.threshold_max !== null && val > r.threshold_max) return 'hi';
+        if (val !== null && r.threshold_min !== null && val < r.threshold_min) return 'lo';
+        if (r.threshold_max !== null && r.threshold_min === null) return 'hi';
+        if (r.threshold_min !== null && r.threshold_max === null) return 'lo';
+      }
       return undefined;
     };
     v.alarm = bad('distribution_loop', 'water_level');
@@ -479,8 +521,26 @@ export function useFactoryLive(): LiveValues {
   }
 
   return out;
-  }, [el.points, ww.points, bo.points, so.points, lWater, lEl, lWw, lBo, lSo, solarSummary, systems, trKva, alarmIdx, alarms, pwPercent, pwVol, pwCap, pwLevel, pwUnit, pwStatus, pwValue, pwHas, pwSensorStatus, pwDefs, extraFields]);
+  }, [el.points, ww.points, bo.points, so.points, lWater, lEl, lWw, lBo, lSo, solarSummary, systems, alarmIdx, alarms, pwPercent, pwVol, pwCap, pwLevel, pwUnit, pwStatus, pwValue, pwHas, pwSensorStatus, pwDefs, extraFields, pwRules]);
 }
 
 /** มี alarm ที่จุดนี้ (ค่าหลัก / ขาดการสื่อสาร / ช่องใดช่องหนึ่ง) — ไม่กรองตามช่องที่แสดง ; แผนผังใช้ alarm เฉพาะช่องที่เลือกแสดง (FactoryLayout3D) */
 export const hasAlarm = (v: LiveValue) => v.alarm || v.comm || Object.values(v.fieldAlarm).some(Boolean);
+
+/**
+ * ชื่อเซ็นเซอร์บนแผนผัง: ชื่อที่ตั้งในหน้าตั้งค่าแผนผัง (ถ้ามี) ไม่เช่นนั้นจุดวัดไฟฟ้าใช้ชื่อของจุดในฐานข้อมูล
+ * (ชื่อเดียวกับหน้า electricity/meters/<id> — แก้จากหน้าไหนก็ได้ค่าเดียวกัน)
+ */
+export function useSensorNames(): Partial<Record<MeterKey, LocName>> {
+  const names = useFactorySensorSettings((s) => s.names);
+  const el = usePoints('electrical').points;
+  return useMemo(() => {
+    const out: Partial<Record<MeterKey, LocName>> = { ...names };
+    const by = byKey(el);
+    for (const k of [...EL_KEYS, 'gen'] as MeterKey[]) {
+      const p = by[k];
+      if (p && !names[k] && (p.name || p.nameEn)) out[k] = { th: p.name || undefined, en: p.nameEn || undefined };
+    }
+    return out;
+  }, [names, el]);
+}

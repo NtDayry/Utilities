@@ -3,7 +3,7 @@
 config 1 จุด (เก็บเป็น JSONB ในตาราง el_points / ww_points) — โครงสร้างเดียวกับ PointConfig ของ frontend (src/types/point.types.ts)
 
     id, name, nameEn, location, locationEn
-    type        electrical: main | transformer | chiller | utility | generator
+    type        electrical: main | transformer | chiller | utility | generator | ats (สวิตช์สลับแหล่งจ่ายอัตโนมัติ)
                 boiler: boiler | fuel | water | equipment ; solar: array | inverter | equipment
                 wastewater: process | effluent | equipment
     objectId    id วัตถุบนแผนผังโรงงาน ('' = ไม่มี)
@@ -41,7 +41,7 @@ from app.utilities.modbus.datatypes import ALL_TYPES, is_type, valid_fn
 DOMAINS = ("electrical", "wastewater", "boiler", "solar")
 # domain ที่ใช้ field อิสระ (key / ชื่อ / หน่วย / ช่วงเหมาะสม / ค่ามาตรฐาน ตั้งเอง) — electrical ใช้ชุด EL_FIELDS
 FREE_DOMAINS = ("wastewater", "boiler", "solar")
-EL_TYPES = ("main", "transformer", "chiller", "utility", "generator")
+EL_TYPES = ("main", "transformer", "chiller", "utility", "generator", "ats")
 WW_TYPES = ("process", "effluent", "equipment")
 BO_TYPES = ("boiler", "fuel", "water", "equipment")
 SO_TYPES = ("array", "inverter", "equipment")
@@ -72,6 +72,9 @@ EL_FIELDS: list[tuple[str, str, int, str]] = [
     ("v_l1", "V", 1, "value"),
     ("v_l2", "V", 1, "value"),
     ("v_l3", "V", 1, "value"),
+    ("v_l12", "V", 1, "value"),  # แรงดันสาย L1-L2
+    ("v_l23", "V", 1, "value"),  # แรงดันสาย L2-L3
+    ("v_l31", "V", 1, "value"),  # แรงดันสาย L3-L1
     ("a_avg", "A", 1, "value"),
     ("a_l1", "A", 1, "value"),
     ("a_l2", "A", 1, "value"),
@@ -90,6 +93,28 @@ EL_FIELDS: list[tuple[str, str, int, str]] = [
     ("coolant_c", "°C", 1, "value"),
     ("oil_bar", "bar", 2, "value"),
     ("gen_fault", "", 0, "onoff"),
+    # เครื่องปั่นไฟ — ค่าจากคอนโทรลเลอร์ (เช่น Deep Sea DSE7320 MKII)
+    ("gen_warning", "", 0, "onoff"),
+    ("gen_trip", "", 0, "onoff"),
+    ("rpm", "rpm", 0, "value"),
+    ("gen_load_pct", "%", 1, "value"),
+    ("control_mode", "", 0, "value"),
+    ("starts", "", 0, "counter"),
+    ("mains_v", "V", 1, "value"),
+    ("mains_hz", "Hz", 2, "value"),
+    # ATS (เช่น ABB ATS022) — LN1 = ไฟหลัก (Normal), LN2 = เครื่องปั่นไฟ (Emergency)
+    ("ln1_v", "V", 1, "value"),
+    ("ln1_hz", "Hz", 2, "value"),
+    ("ln2_v", "V", 1, "value"),
+    ("ln2_hz", "Hz", 2, "value"),
+    ("ln1_state", "", 0, "value"),   # 0 ปกติ, 1 ไม่มีไฟ, 2 ต่ำ, 3 เกิน, 4 เฟสหาย, 5 ไม่สมดุล, 6 ลำดับเฟสผิด, 7 ความถี่ผิด
+    ("ln2_state", "", 0, "value"),
+    ("ats_switch", "", 0, "value"),  # 0 ไม่ต้องสลับ (ไฟหลัก), 1 กำลังสลับไปปั่นไฟ, 2 สลับแล้ว (ปั่นไฟ), 3 กำลังสลับกลับ, 4 สลับไม่สำเร็จ
+    ("cb1_state", "", 0, "value"),   # bitfield ATS022: b0 ปิดอยู่, b1 ถูกถอด, b2 trip
+    ("cb2_state", "", 0, "value"),
+    ("ats_gen", "", 0, "value"),     # เครื่องปั่นไฟติด (ATS เห็น): 1 ติด, 0 ไม่ติด
+    ("ats_alarm", "", 0, "value"),   # bitmask alarm ของ ATS (0 = ไม่มี)
+    ("ats_auto", "", 0, "onoff"),    # 1 = โหมด Auto
 ]
 EL_FIELD_MAP = {k: (u, dp, kind) for k, u, dp, kind in EL_FIELDS}
 # ค่าที่เปิดให้ตอนสร้างจุดใหม่ (path ตั้งต้น = ชื่อ key)
@@ -139,7 +164,7 @@ def new_point(domain: str) -> dict:
         "id": "", "name": "", "nameEn": "", "location": "", "locationEn": "",
         "type": DEFAULT_TYPE.get(domain, "process"),
         "objectId": "", "stage": 0, "icon": "generic", "ratingKva": 0,
-        "source": "mqtt", "broker": None, "topic": "", "modbus": None, "tariff": 0, "capacityKwp": 0, "stringKwp": {}, "gridDate": "",
+        "source": "mqtt", "broker": None, "topic": "", "modbus": None, "tariff": 0, "capacityKwp": 0, "stringKwp": {}, "gridDate": "", "control": {"enabled": False},
         "fields": [el_field(k, k in EL_DEFAULT_ON) for k, *_ in EL_FIELDS] if domain == "electrical" else [],
         "recording": default_recording(),
         "createdAt": now, "updatedAt": now,
@@ -285,6 +310,8 @@ def normalize_point(domain: str, inp: Any) -> dict | None:
         "gridDate": grid_date if DATE_RE.match(grid_date) else "",
         "fields": fields,
         "recording": normalize_recording(inp.get("recording")),
+        # สั่งงานจากหน้าเว็บ (เครื่องปั่นไฟ) — ปิดไว้ตั้งแต่ต้น ; เปิดได้ที่หน้าระบบเครื่องปั่นไฟ (routes/generator.py)
+        "control": {"enabled": is_obj(inp.get("control")) and inp["control"].get("enabled") is True},
         "createdAt": _text(inp.get("createdAt")) or base["createdAt"],
         "updatedAt": _text(inp.get("updatedAt")) or base["updatedAt"],
     }
@@ -338,6 +365,9 @@ def _derive_electrical(cfg: dict, m: dict[str, float]) -> None:
     amps = [m[k] for k in ("a_l1", "a_l2", "a_l3") if k in m]
     if "a_avg" not in m and amps:
         m["a_avg"] = _mean(amps)  # type: ignore[assignment]
+    vll = [m[k] for k in ("v_l12", "v_l23", "v_l31") if k in m]
+    if "v_ll" not in m and vll:
+        m["v_ll"] = _mean(vll)  # type: ignore[assignment]
     vln = [m[k] for k in ("v_l1", "v_l2", "v_l3") if k in m]
     if "v_ll" not in m and vln:
         m["v_ll"] = _mean(vln) * math.sqrt(3)  # type: ignore[operator]

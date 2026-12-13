@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
@@ -38,6 +38,7 @@ import { DEFAULT_BROKER, feedKey, type Feed, type FeedSnapshot } from '@/lib/wat
 import { isValidBrokerUrl, isValidPath, isValidTopic, readPath, scanPayload, slugify, toBool, toNum, uniqueId, type ScannedPoint } from '@/lib/waterSystems/model';
 import {
   EL_GENERATOR_KEYS,
+  EL_ATS_KEYS,
   EL_GENERATOR_ON,
   FIELD_KEY,
   FIELD_KINDS,
@@ -72,6 +73,8 @@ import type { ModbusConfig, ModbusReg, ModbusTemplate, ModbusTestResult, PointCo
  */
 
 const SLOW_CONNECT_MS = 8_000;
+/** จำนวนแถวค่าที่อ่านที่วาดต่อรอบ — จุดที่มีค่าหลายร้อยแถว (เช่น โซลาร์ 200 แถว) เปิดหน้าต่างได้ทันที แล้วเติมแถวที่เหลือทีละชุด */
+const ROW_CHUNK = 40;
 const numOrNull = (v: number) => (Number.isFinite(v) ? v : null);
 
 /** สีประจำระบบ ใช้เฉพาะไอคอนหัวหน้าต่างและวงกลมขั้นตอนที่เสร็จแล้ว */
@@ -98,6 +101,7 @@ const TYPE_ICON: Record<string, ReactNode> = {
   effluent: <ShieldCheck className="h-4 w-4" />,
   equipment: <Cpu className="h-4 w-4" />,
   generator: <Fuel className="h-4 w-4" />,
+  ats: <Zap className="h-4 w-4" />,
   boiler: <Flame className="h-4 w-4" />,
   fuel: <Fuel className="h-4 w-4" />,
   water: <Droplets className="h-4 w-4" />,
@@ -107,11 +111,12 @@ const TYPE_ICON: Record<string, ReactNode> = {
 /** หมวดของค่ามาตรฐานมิเตอร์ไฟฟ้า */
 const EL_SECTIONS: { id: string; keys: string[] }[] = [
   { id: 'power', keys: ['kw', 'kva', 'kvar', 'pf', 'hz'] },
-  { id: 'voltage', keys: ['v_ll', 'v_l1', 'v_l2', 'v_l3'] },
+  { id: 'voltage', keys: ['v_ll', 'v_l1', 'v_l2', 'v_l3', 'v_l12', 'v_l23', 'v_l31'] },
   { id: 'current', keys: ['a_avg', 'a_l1', 'a_l2', 'a_l3'] },
   { id: 'phase_power', keys: ['kw_l1', 'kw_l2', 'kw_l3'] },
   { id: 'energy', keys: ['kwh', 'phase_loss'] },
   { id: 'generator', keys: EL_GENERATOR_KEYS },
+  { id: 'ats', keys: EL_ATS_KEYS },
 ];
 
 const input =
@@ -139,28 +144,40 @@ interface Props {
   point: PointConfig | null;
   onClose: () => void;
   onSaved?: (p: PointConfig) => void;
+  /** เพิ่มจุดใหม่: ชนิดเริ่มต้น (เช่น ปุ่ม "ตั้งค่า ATS" ในหน้าเครื่องปั่นไฟ) */
+  initialType?: PointConfig['type'];
 }
 
-export default function PointEditorModal({ domain, point, onClose, onSaved }: Props) {
+/** จุดใหม่ตามชนิดเริ่มต้น — เครื่องปั่นไฟ/ATS เปิดค่าของชนิดนั้นให้ (ATS ใช้ Modbus เป็นค่าเริ่มต้น) */
+function initialDraft(domain: PointDomain, type?: PointConfig['type']): PointConfig {
+  const p = newPoint(domain);
+  if (domain !== 'electrical' || !type) return p;
+  if (type === 'generator') return { ...p, type, fields: p.fields.map((f) => (EL_GENERATOR_ON.includes(f.key) ? { ...f, enabled: true } : f)) };
+  if (type === 'ats') return { ...p, type, source: 'modbus', fields: p.fields.map((f) => ({ ...f, enabled: EL_ATS_KEYS.includes(f.key) })) };
+  return { ...p, type };
+}
+
+export default function PointEditorModal({ domain, point, onClose, onSaved, initialType }: Props) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const creating = point === null;
   const accent = ACCENT[domain];
   const all = usePointsStore((s) => s.domains[domain].points);
   const save = usePointsStore((s) => s.save);
-  const [draft, setDraft] = useState<PointConfig>(() => (point ? structuredClone(point) : newPoint(domain)));
+  const [draft, setDraft] = useState<PointConfig>(() => (point ? structuredClone(point) : initialDraft(domain, initialType)));
   const [custom, setCustom] = useState(() => point?.broker != null);
   const [broker, setBroker] = useState<BrokerConfig>(() => (point?.broker ? { ...point.broker } : { url: '', username: '', password: '' }));
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [open, setOpen] = useState<Set<number>>(() => new Set());
-  const [source, setSource] = useState<PointSource>(() => (point ? sourceOf(point) : 'mqtt'));
+  const [source, setSource] = useState<PointSource>(() => (point ? sourceOf(point) : initialType === 'ats' ? 'modbus' : 'mqtt'));
   const [modbus, setModbus] = useState<ModbusConfig>(() => ({ ...defaultModbus(), ...(point?.modbus ?? {}) }));
   const [mbTest, setMbTest] = useState<ModbusTest | null>(null);
   const [templates, setTemplates] = useState<ModbusTemplate[]>([]);
   const isModbus = source === 'modbus';
   const swal = useSwalAlert();
+  // เครื่องปั่นไฟ: ตั้งการเชื่อมต่อ ATS ที่จับคู่ (คนละจุด คนละ IP) ได้ในหน้านี้ด้วย — บันทึกพร้อมกัน
   useEffect(() => {
     if (!isModbus || templates.length) return;
     getModbusTemplates()
@@ -186,7 +203,15 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
       type,
       fields: domain === 'electrical' && !point && type === 'generator' ? d.fields.map((f) => (EL_GENERATOR_ON.includes(f.key) ? { ...f, enabled: true } : f)) : d.fields,
     }));
-  const setField = (i: number, patch: Partial<PointField>) => setDraft((d) => ({ ...d, fields: d.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) }));
+  const setField = useCallback((i: number, patch: Partial<PointField>) => setDraft((d) => ({ ...d, fields: d.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) })), []);
+  // วาดแถวค่าที่อ่านทีละชุด (ไม่บล็อกการเปิดหน้าต่าง)
+  const fieldCount = draft.fields.length;
+  const [rowLimit, setRowLimit] = useState(ROW_CHUNK);
+  useEffect(() => {
+    if (rowLimit >= fieldCount) return;
+    const id = requestAnimationFrame(() => setRowLimit((n) => n + ROW_CHUNK));
+    return () => cancelAnimationFrame(id);
+  }, [rowLimit, fieldCount]);
 
   const brokerOk = isModbus || !custom || isValidBrokerUrl(broker.url);
   const topicOk = isValidTopic(draft.topic);
@@ -221,24 +246,32 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
   }, [target, viaProbe, domain, point]);
   const liveSnap = useFeeds(target && !viaProbe && !isModbus ? [target] : [])[target ? feedKey(target) : ''];
   const snap = isModbus ? undefined : viaProbe ? (probe ?? undefined) : liveSnap;
-  const now = useNow();
   const scanned = useMemo(() => scanPayload(snap?.raw), [snap?.raw]);
   const connected = isModbus ? mbTest?.status === 'ok' : snap?.status === 'connected';
+  // นับเวลาเฉพาะตอนรอเชื่อมต่อ MQTT — เดิมเดินทุกวินาทีตลอดเวลา ทำให้ทั้งหน้าต่าง (หลายร้อยแถว) วาดใหม่ทุกวินาที
+  const now = useNow(1000, !isModbus && target !== null && !connected);
   const hasData = isModbus ? mbTest?.status === 'ok' : snap?.raw !== undefined;
   const failed = isModbus ? mbTest?.status === 'bad' : snap?.status === 'offline';
   const slow = !isModbus && target !== null && !connected && now - target.since > SLOW_CONNECT_MS;
 
+  // ลำดับของการกด "ทดสอบอ่าน" — คำตอบของรอบเก่า (ที่มาช้ากว่ารอบใหม่ / หลังเปลี่ยนการเชื่อมต่อ) ไม่ให้ทับสถานะปัจจุบัน
+  const mbSeq = useRef(0);
   const changeConnection = (fn: () => void) => {
     fn();
     setTarget(null);
+    mbSeq.current += 1;
     setMbTest(null);
   };
   /** Modbus: ให้ backend อ่าน register ของทุกแถว (ไม่บันทึก) */
   const runModbusTest = (fields: PointField[] = draft.fields, dev: ModbusConfig = modbus) => {
+    const seq = ++mbSeq.current;
     setMbTest({ status: 'busy', result: null, error: null });
     testModbus(domain, { modbus: dev, fields })
-      .then((r) => setMbTest({ status: r.ok ? 'ok' : 'bad', result: r, error: r.error }))
+      .then((r) => {
+        if (seq === mbSeq.current) setMbTest({ status: r.ok ? 'ok' : 'bad', result: r, error: r.error });
+      })
       .catch((e) => {
+        if (seq !== mbSeq.current) return;
         const code = e?.response?.status;
         setMbTest({ status: 'bad', result: null, error: code === 401 ? t('water_systems.error.unauthorized') : code === 403 ? t('water_systems.error.forbidden') : (e?.message ?? 'error') });
       });
@@ -324,8 +357,11 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
   };
 
   const fieldLabel = (f: PointField) => (domain === 'electrical' ? t(`points.el_field.${f.key}`) : (isEn && f.nameEn) || f.name || '');
-  const pathTypes = (f: PointField): ('number' | 'boolean')[] => (f.kind === 'onoff' ? ['boolean', 'number'] : ['number']);
-  const keyTaken = (key: string, i: number) => draft.fields.some((f, j) => j !== i && f.key === key);
+  const keyUses = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of draftFields) m.set(f.key, (m.get(f.key) ?? 0) + 1);
+    return m;
+  }, [draftFields]);
   const onCount = draft.fields.filter((f) => f.enabled).length;
   const liveCount = draft.fields.filter((f) => f.enabled && preview(f) !== null).length;
 
@@ -335,11 +371,11 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
     set({ fields: [...draft.fields, wwField(key, { name: '', path: '' })] });
   };
   const regError = (f: PointField) => (isModbus ? mbTest?.result?.errors[f.key] : undefined);
-  const removeField = (i: number) => {
-    set({ fields: draft.fields.filter((_, j) => j !== i) });
+  const removeField = useCallback((i: number) => {
+    setDraft((d) => ({ ...d, fields: d.fields.filter((_, j) => j !== i) }));
     setOpen((o) => new Set([...o].filter((x) => x !== i).map((x) => (x > i ? x - 1 : x))));
-  };
-  const toggleOpen = (i: number) => setOpen((o) => (o.has(i) ? new Set([...o].filter((x) => x !== i)) : new Set(o).add(i)));
+  }, []);
+  const toggleOpen = useCallback((i: number) => setOpen((o) => (o.has(i) ? new Set([...o].filter((x) => x !== i)) : new Set(o).add(i))), []);
 
   // ---------------- สถานะการเชื่อมต่อ (หัวหน้าต่าง + ขั้นที่ 2) ----------------
   const conn: { tone: ConnTone; text: string } = isModbus
@@ -667,6 +703,7 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
                 </span>
               </div>
             )}
+
           </Step>
 
           {/* 3) ค่าที่อ่าน */}
@@ -695,19 +732,19 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
                     <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
                       {sec.keys.map((k) => {
                         const i = draft.fields.findIndex((f) => f.key === k);
-                        if (i < 0) return null;
+                        if (i < 0 || i >= rowLimit) return null;
                         const f = draft.fields[i];
                         return (
                           <ValueRow
                             key={k}
                             f={f}
+                            index={i}
                             label={fieldLabel(f)}
                             meta={f.unit || (f.kind === 'onoff' ? 'ON/OFF' : '')}
                             badPath={tried && f.enabled && (isModbus ? !f.reg : !isValidPath(f.path))}
                             preview={preview(f)}
                             scanned={scanned}
-                            types={pathTypes(f)}
-                            onChange={(p) => setField(i, p)}
+                            onField={setField}
                             modbusUnit={isModbus ? modbus.unitId : undefined}
                             regError={regError(f)}
                           />
@@ -723,107 +760,31 @@ export default function PointEditorModal({ domain, point, onClose, onSaved }: Pr
                 {draft.fields.length === 0 && (
                   <div className="rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">{t('points.editor.no_fields')}</div>
                 )}
-                {draft.fields.map((f, i) => {
-                  const isOpen = open.has(i);
-                  const badKey = tried && (!FIELD_KEY.test(f.key) || keyTaken(f.key, i));
-                  return (
-                    <div key={i} className={`rounded-xl border transition ${badKey ? 'border-red-300 dark:border-red-800' : isOpen ? 'border-gray-300 dark:border-gray-700' : 'border-gray-200 dark:border-gray-700'}`}>
-                      <ValueRow
-                        f={f}
-                        label={fieldLabel(f) || t('points.editor.unnamed')}
-                        meta={[t(`points.kind.${f.kind}`), f.unit].filter(Boolean).join(', ')}
-                        badPath={tried && f.enabled && (isModbus ? !f.reg : !isValidPath(f.path))}
-                        preview={preview(f)}
-                        scanned={scanned}
-                        types={pathTypes(f)}
-                        onChange={(p) => setField(i, p)}
-                        modbusUnit={isModbus ? modbus.unitId : undefined}
-                        regError={regError(f)}
-                        trailing={
-                          <div className="flex items-center justify-end gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => toggleOpen(i)}
-                              aria-expanded={isOpen}
-                              aria-label={t('points.editor.details')}
-                              title={t('points.editor.details')}
-                              className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-white/5"
-                            >
-                              <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={t('points.remove_field')}
-                              title={t('points.remove_field')}
-                              onClick={() => removeField(i)}
-                              className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:bg-red-500/10"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        }
-                      />
-                      {isOpen && (
-                        <div className="grid gap-4 border-t border-gray-100 bg-gray-50/60 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-gray-700 dark:bg-white/[0.02]">
-                          <Labeled label={t('points.col.key')} error={badKey ? t('points.error.field_key_invalid') : undefined}>
-                            <input className={`${inputSm} font-mono ${badKey ? invalidCls : ''}`} value={f.key} onChange={(e) => setField(i, { key: e.target.value.trim().toLowerCase() })} spellCheck={false} />
-                          </Labeled>
-                          <Labeled label={t('points.name_th')}>
-                            <input className={inputSm} value={f.name ?? ''} onChange={(e) => setField(i, { name: e.target.value })} placeholder="ออกซิเจนละลาย (DO)" />
-                          </Labeled>
-                          <Labeled label={t('points.name_en')}>
-                            <input className={inputSm} value={f.nameEn ?? ''} onChange={(e) => setField(i, { nameEn: e.target.value })} placeholder="Dissolved O₂ (DO)" />
-                          </Labeled>
-                          <Labeled label={t('points.col.kind')}>
-                            <select className={`custom-scrollbar ${inputSm}`} value={f.kind} onChange={(e) => setField(i, { kind: e.target.value as PointField['kind'] })}>
-                              {FIELD_KINDS.map((k) => (
-                                <option key={k} value={k}>
-                                  {t(`points.kind.${k}`)}
-                                </option>
-                              ))}
-                            </select>
-                          </Labeled>
-                          {f.kind !== 'onoff' && (
-                            <>
-                              <Labeled label={t('points.col.unit')}>
-                                <input className={inputSm} value={f.unit} onChange={(e) => setField(i, { unit: e.target.value })} placeholder="mg/L" />
-                              </Labeled>
-                              <Labeled label={t('points.col.dp')}>
-                                <NumInput className={inputSm} value={f.dp} onChange={(n) => setField(i, { dp: Number.isFinite(n) ? Math.max(0, Math.min(4, Math.round(n))) : 1 })} />
-                              </Labeled>
-                            </>
-                          )}
-                          {f.kind === 'value' && (
-                            <>
-                              <RangePair
-                                label={t('points.editor.normal_range')}
-                                hint={t('points.editor.normal_hint')}
-                                min={f.normalMin}
-                                max={f.normalMax}
-                                onMin={(n) => setField(i, { normalMin: numOrNull(n) })}
-                                onMax={(n) => setField(i, { normalMax: numOrNull(n) })}
-                                dot="bg-amber-400"
-                              />
-                              <RangePair
-                                label={t('points.editor.limit_range')}
-                                hint={t('points.editor.limit_hint')}
-                                min={f.limitMin}
-                                max={f.limitMax}
-                                onMin={(n) => setField(i, { limitMin: numOrNull(n) })}
-                                onMax={(n) => setField(i, { limitMax: numOrNull(n) })}
-                                dot="bg-red-400"
-                              />
-                            </>
-                          )}
-                          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 sm:col-span-2 lg:col-span-4">
-                            {f.kind === 'value' && <SwitchLabel checked={!!f.chart} onChange={(v) => setField(i, { chart: v })} label={t('points.col.chart')} />}
-                            <SwitchLabel checked={!!f.featured} onChange={(v) => setField(i, { featured: v })} label={t('points.col.featured')} />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {draft.fields.slice(0, rowLimit).map((f, i) => (
+                  <FieldCard
+                    key={i}
+                    f={f}
+                    index={i}
+                    isOpen={open.has(i)}
+                    badKey={tried && (!FIELD_KEY.test(f.key) || (keyUses.get(f.key) ?? 0) > 1)}
+                    label={fieldLabel(f) || t('points.editor.unnamed')}
+                    meta={[t(`points.kind.${f.kind}`), f.unit].filter(Boolean).join(', ')}
+                    badPath={tried && f.enabled && (isModbus ? !f.reg : !isValidPath(f.path))}
+                    preview={preview(f)}
+                    scanned={scanned}
+                    onField={setField}
+                    onToggle={toggleOpen}
+                    onRemove={removeField}
+                    modbusUnit={isModbus ? modbus.unitId : undefined}
+                    regError={regError(f)}
+                  />
+                ))}
+                {rowLimit < draft.fields.length && (
+                  <div className="flex items-center justify-center gap-2 py-3 text-xs text-gray-500 dark:text-gray-400">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {rowLimit} / {draft.fields.length}
+                  </div>
+                )}
                 <button
                   type="button"
                   disabled={draft.fields.length >= MAX_FIELDS}
@@ -945,16 +906,148 @@ function RangePair({ label, hint, min, max, onMin, onMax, dot }: { label: string
   );
 }
 
-/** 1 ค่าที่อ่าน: เปิด/ปิด · ชื่อ · ตำแหน่งข้อมูล · ตัวคูณ / ค่าชดเชย · ค่าที่อ่านได้ตอนนี้ */
-function ValueRow({
+/** 1 แถวค่าที่อ่าน (ระบบที่เพิ่ม/ลบค่าเองได้) + รายละเอียดที่กางออก — memo: แก้แถวหนึ่งไม่วาดแถวอื่นใหม่ */
+const FieldCard = memo(function FieldCard({
   f,
+  index,
+  isOpen,
+  badKey,
   label,
   meta,
   badPath,
   preview,
   scanned,
-  types,
-  onChange,
+  onField,
+  onToggle,
+  onRemove,
+  modbusUnit,
+  regError,
+}: {
+  f: PointField;
+  index: number;
+  isOpen: boolean;
+  badKey: boolean;
+  label: string;
+  meta: string;
+  badPath: boolean;
+  preview: string | null;
+  scanned: ScannedPoint[];
+  onField: (i: number, p: Partial<PointField>) => void;
+  onToggle: (i: number) => void;
+  onRemove: (i: number) => void;
+  modbusUnit?: number;
+  regError?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={`rounded-xl border transition ${badKey ? 'border-red-300 dark:border-red-800' : isOpen ? 'border-gray-300 dark:border-gray-700' : 'border-gray-200 dark:border-gray-700'}`}>
+      <ValueRow
+        f={f}
+        label={label}
+        meta={meta}
+        badPath={badPath}
+        preview={preview}
+        scanned={scanned}
+        index={index}
+        onField={onField}
+        modbusUnit={modbusUnit}
+        regError={regError}
+        trailing={
+          <div className="flex items-center justify-end gap-0.5">
+            <button
+              type="button"
+              onClick={() => onToggle(index)}
+              aria-expanded={isOpen}
+              aria-label={t('points.editor.details')}
+              title={t('points.editor.details')}
+              className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:hover:bg-white/5"
+            >
+              <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
+            </button>
+            <button
+              type="button"
+              aria-label={t('points.remove_field')}
+              title={t('points.remove_field')}
+              onClick={() => onRemove(index)}
+              className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:hover:bg-red-500/10"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        }
+      />
+      {isOpen && (
+        <div className="grid gap-4 border-t border-gray-100 bg-gray-50/60 px-4 py-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-gray-700 dark:bg-white/[0.02]">
+          <Labeled label={t('points.col.key')} error={badKey ? t('points.error.field_key_invalid') : undefined}>
+            <input className={`${inputSm} font-mono ${badKey ? invalidCls : ''}`} value={f.key} onChange={(e) => onField(index, { key: e.target.value.trim().toLowerCase() })} spellCheck={false} />
+          </Labeled>
+          <Labeled label={t('points.name_th')}>
+            <input className={inputSm} value={f.name ?? ''} onChange={(e) => onField(index, { name: e.target.value })} placeholder="ออกซิเจนละลาย (DO)" />
+          </Labeled>
+          <Labeled label={t('points.name_en')}>
+            <input className={inputSm} value={f.nameEn ?? ''} onChange={(e) => onField(index, { nameEn: e.target.value })} placeholder="Dissolved O₂ (DO)" />
+          </Labeled>
+          <Labeled label={t('points.col.kind')}>
+            <select className={`custom-scrollbar ${inputSm}`} value={f.kind} onChange={(e) => onField(index, { kind: e.target.value as PointField['kind'] })}>
+              {FIELD_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`points.kind.${k}`)}
+                </option>
+              ))}
+            </select>
+          </Labeled>
+          {f.kind !== 'onoff' && (
+            <>
+              <Labeled label={t('points.col.unit')}>
+                <input className={inputSm} value={f.unit} onChange={(e) => onField(index, { unit: e.target.value })} placeholder="mg/L" />
+              </Labeled>
+              <Labeled label={t('points.col.dp')}>
+                <NumInput className={inputSm} value={f.dp} onChange={(n) => onField(index, { dp: Number.isFinite(n) ? Math.max(0, Math.min(4, Math.round(n))) : 1 })} />
+              </Labeled>
+            </>
+          )}
+          {f.kind === 'value' && (
+            <>
+              <RangePair
+                label={t('points.editor.normal_range')}
+                hint={t('points.editor.normal_hint')}
+                min={f.normalMin}
+                max={f.normalMax}
+                onMin={(n) => onField(index, { normalMin: numOrNull(n) })}
+                onMax={(n) => onField(index, { normalMax: numOrNull(n) })}
+                dot="bg-amber-400"
+              />
+              <RangePair
+                label={t('points.editor.limit_range')}
+                hint={t('points.editor.limit_hint')}
+                min={f.limitMin}
+                max={f.limitMax}
+                onMin={(n) => onField(index, { limitMin: numOrNull(n) })}
+                onMax={(n) => onField(index, { limitMax: numOrNull(n) })}
+                dot="bg-red-400"
+              />
+            </>
+          )}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 sm:col-span-2 lg:col-span-4">
+            {f.kind === 'value' && <SwitchLabel checked={!!f.chart} onChange={(v) => onField(index, { chart: v })} label={t('points.col.chart')} />}
+            <SwitchLabel checked={!!f.featured} onChange={(v) => onField(index, { featured: v })} label={t('points.col.featured')} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+/** 1 ค่าที่อ่าน: เปิด/ปิด · ชื่อ · ตำแหน่งข้อมูล · ตัวคูณ / ค่าชดเชย · ค่าที่อ่านได้ตอนนี้ */
+const ValueRow = memo(function ValueRow({
+  f,
+  index,
+  label,
+  meta,
+  badPath,
+  preview,
+  scanned,
+  onField,
   trailing,
   modbusUnit,
   regError,
@@ -965,8 +1058,8 @@ function ValueRow({
   badPath: boolean;
   preview: string | null;
   scanned: ScannedPoint[];
-  types: ('number' | 'boolean')[];
-  onChange: (p: Partial<PointField>) => void;
+  index: number;
+  onField: (i: number, p: Partial<PointField>) => void;
   trailing?: ReactNode;
   /** ตั้ง = แหล่งข้อมูล Modbus (ค่า = Unit ID ตั้งต้นของแถวที่ยังไม่มี register) */
   modbusUnit?: number;
@@ -974,6 +1067,8 @@ function ValueRow({
   regError?: string;
 }) {
   const { t } = useTranslation();
+  const onChange = (p: Partial<PointField>) => onField(index, p);
+  const types: ('number' | 'boolean')[] = f.kind === 'onoff' ? ['boolean', 'number'] : ['number'];
   const live = f.enabled && preview !== null;
   const mb = modbusUnit !== undefined;
   // Modbus จอกลาง (md–xl): แถว 1 = ชื่อ · ค่าตอนนี้ · ปุ่ม ; แถว 2 = register · ตัวคูณ ; จอกว้าง (xl) = แถวเดียวตามลำดับปกติ
@@ -1029,7 +1124,7 @@ function ValueRow({
       <div className={`flex justify-end ${ord(3)}`}>{trailing}</div>
     </div>
   );
-}
+});
 
 /** Unit · Address · ชนิด · ลำดับ/บิต · Function (RegFields ร่วมทุกระบบ) */
 const REG_GRID = 'grid grid-cols-[3.5rem_5rem_6.75rem_5rem_4.75rem] gap-1.5';
@@ -1155,10 +1250,12 @@ function ModbusPanel({
                     </div>
                     {site && <div className="truncate text-xs text-gray-500 dark:text-gray-400">{device}</div>}
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono dark:bg-white/5">
-                        {tpl.modbus.host}:{tpl.modbus.port}
-                      </span>
-                      <span className="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-white/5">{t('points.modbus.template_fields', { count: tpl.fields.length })}</span>
+                      {tpl.modbus.host && (
+                        <span className="rounded bg-gray-100 px-1.5 py-0.5 font-mono dark:bg-white/5">
+                          {tpl.modbus.host}:{tpl.modbus.port}
+                        </span>
+                      )}
+                      <span className="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-white/5">{t('points.modbus.template_fields', { count: tpl.fields.filter((f) => f.reg).length })}</span>
                       {inverters > 0 && <span className="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-white/5">{t('points.modbus.template_inverters', { count: inverters })}</span>}
                     </div>
                   </div>

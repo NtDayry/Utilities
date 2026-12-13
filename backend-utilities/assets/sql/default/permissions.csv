@@ -56,3 +56,4 @@
 55,"solar:settings","โซลาร์เซลล์: ตั้งค่าการรับข้อมูล / เพิ่ม-แก้ไข-ลบจุดวัด","Solar: Data source settings / add-edit-delete points"
 56,"system:backup_restore","สำรอง/กู้คืนข้อมูล","Backup & restore"
 57,"alarm:display_settings","ตั้งค่าการแจ้งเตือนบนหน้าจอ (กระดิ่ง / เสียง / ผัง 3D)","Alarm display settings (bell / sound / 3D)"
+58,"electrical:control","ระบบไฟฟ้า: สั่งงานเครื่องปั่นไฟ / ATS ระยะไกล","Electrical: remote generator / ATS control"

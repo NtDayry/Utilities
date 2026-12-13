@@ -64,6 +64,7 @@ export const TR_PF = 0.8;   // ตัวประกอบกำลังมา�
 // ===== ช่องรายละเอียด (แสดงในกล่องข้อมูลเมื่อคลิกจุดนั้น) =====
 export type DetailId =
   | 'size' | 'kw' | 'a' | 'v' | 'pf' | 'hz'                   // มิเตอร์ไฟ / หม้อแปลง (หม้อแปลงเพิ่ม size)
+  | 'kva' | 'kvar' | 'v_l1' | 'v_l2' | 'v_l3' | 'a_l1' | 'a_l2' | 'a_l3' | 'kw_l1' | 'kw_l2' | 'kw_l3' | 'kwh'   // มิเตอร์ไฟ: ค่าครบชุดตามมิเตอร์ (เช่น PM2230)
   | 'flow' | 'meter' | 'press' | 'vol' | 'height'            // ระบบน้ำ (ทุกจุดใช้ชุดเดียวกัน เลือกเปิด/ปิดในหน้าตั้งค่า)
   | 'liters' | 'vel' | 'uv' | 'toc' | 'cond'                // Purified Water
   | 'gen_state' | 'fuel' | 'run_hours' | 'battery' | 'coolant'   // เครื่องปั่นไฟ (fuel ใช้ร่วมกับ Boiler)
@@ -82,7 +83,14 @@ const WATER_FIELDS: DetailField[] = [
 ];
 
 const F = (id: DetailId, u: string, key: string = id): DetailField => ({ id, th: locTh(`data.factory_sensors.${key}.name`), en: locEn(`data.factory_sensors.${key}.name`), u });
-const EL_FIELDS: DetailField[] = [F('kw', 'kW'), F('a', 'A'), F('v', 'V'), F('pf', ''), F('hz', 'Hz')];
+// ครบทุกค่ามาตรฐานของมิเตอร์ไฟฟ้า (ตรงกับ EL_FIELDS ใน lib/points/model) — ค่าที่มิเตอร์ไม่ได้ส่งจะแสดง '–' และซ่อนได้ในหน้าตั้งค่า
+const EL_FIELDS: DetailField[] = [
+  F('kw', 'kW'), F('kva', 'kVA'), F('kvar', 'kVAR'), F('pf', ''), F('hz', 'Hz'),
+  F('v', 'V'), F('v_l1', 'V'), F('v_l2', 'V'), F('v_l3', 'V'),
+  F('a', 'A'), F('a_l1', 'A'), F('a_l2', 'A'), F('a_l3', 'A'),
+  F('kw_l1', 'kW'), F('kw_l2', 'kW'), F('kw_l3', 'kW'),
+  F('kwh', 'kWh'),
+];
 /** จุดวัดไฟฟ้าบนแผนผัง (ค่าหลัก = เลขมิเตอร์ kWh) */
 export const EL_KEYS: MeterKey[] = ['power', 'tr1', 'tr2', 'tr3', 'tr4', 'tr5', 'b5chiller', 'chiller', 'cda'];
 

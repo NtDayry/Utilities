@@ -50,6 +50,7 @@ const systemCategory = (sys: UtilitySystemKey): PermissionCategory => {
       page(p.AlarmSettings),
       page(p.Settings),
       ...(sys === 'water' ? [action('water:control')] : []),
+      ...(sys === 'electrical' ? [action('electrical:control')] : []),
     ],
   };
 };
