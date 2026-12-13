@@ -235,6 +235,23 @@ static uint32_t mqttPublishIntervalMs = 1000; // 1 second
 static String cachedMqttBaseTopic;
 static bool cachedMqttBaseTopicValid = false;
 
+// MQTT / Wi-Fi self-recovery watchdog.
+// Field symptom: Wi-Fi stays associated (ping answers) but no new TCP socket
+// can be opened, so MQTT never reconnects until the user toggles Wi-Fi on the
+// screen. The watchdog does that toggle automatically, then reboots if it
+// still cannot get back to the broker.
+static const uint32_t MQTT_KEEPALIVE_SEC = 30;
+static const uint32_t MQTT_DOWN_WIFI_RESET_MS = 60000;   // MQTT down this long with Wi-Fi up -> reset Wi-Fi
+static const uint32_t WIFI_DOWN_RESET_MS = 120000;       // Wi-Fi not connected this long -> reset Wi-Fi
+static const uint8_t WIFI_RESETS_BEFORE_REBOOT = 3;      // resets in a row without MQTT -> ESP.restart()
+static uint32_t netDownSinceMs = 0;                      // 0 = MQTT currently fine
+static uint32_t lastWifiResetMs = 0;
+static uint8_t wifiResetsInRow = 0;
+static uint32_t mqttConnectCount = 0;
+static uint32_t mqttConnectFailCount = 0;
+static uint32_t wifiResetCount = 0;
+static int lastMqttConnectRc = 0;
+
 // Power & System Settings (Auto Backlight & Auto Restart)
 static Preferences sysPreferences;
 volatile bool autoBacklightEnabled = false;
@@ -628,6 +645,10 @@ static bool init_wifi_once() {
         return true;
     WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
+    // Modem sleep adds 100+ ms latency and drops frames on a weak link
+    // (RSSI around -80 dBm on site); the board is mains powered.
+    WiFi.setSleep(false);
+    WiFi.setAutoReconnect(true);
     wifiInitialized = true;
     Serial.printf("[WiFi] initialized, free heap: %u bytes\n", ESP.getFreeHeap());
     return true;
@@ -1208,6 +1229,10 @@ static void publish_mqtt_configs() {
     sysObj["firmware_version"] = "1.1.0";
     sysObj["uptime_sec"] = millis() / 1000;
     sysObj["free_heap"] = ESP.getFreeHeap();
+    sysObj["free_internal"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    sysObj["min_free_internal"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    sysObj["largest_internal_block"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
+    sysObj["free_psram"] = ESP.getFreePsram();
 
     JsonObject pwrObj = doc["power_system"].to<JsonObject>();
     pwrObj["auto_backlight_enabled"] = autoBacklightEnabled;
@@ -1251,6 +1276,11 @@ static void publish_mqtt_configs() {
 
     JsonObject mqttObj = doc["mqtt"].to<JsonObject>();
     mqttObj["base_topic"] = get_mqtt_base_topic();
+    mqttObj["keepalive_sec"] = MQTT_KEEPALIVE_SEC;
+    mqttObj["connects"] = mqttConnectCount;
+    mqttObj["connect_fails"] = mqttConnectFailCount;
+    mqttObj["last_rc"] = lastMqttConnectRc;
+    mqttObj["wifi_resets"] = wifiResetCount;
 
     String payload;
     serializeJson(doc, payload);
@@ -1757,7 +1787,82 @@ static void mqtt_callback(char *topic, byte *payload, unsigned int length) {
     }
 }
 
+extern volatile bool isOtaUpdating;
+
+static bool wifi_has_saved_ssid() {
+    wifiPreferences.begin("wifi", true);
+    const bool has = wifiPreferences.getString("ssid", "").length() > 0;
+    wifiPreferences.end();
+    return has;
+}
+
+static bool wifi_enabled_in_settings() {
+    if (wifiEnableSwitch) return lv_obj_has_state(wifiEnableSwitch, LV_STATE_CHECKED);
+    return true;
+}
+
+// Same as switching Wi-Fi off and on from the screen: frees the Wi-Fi driver
+// and lwIP buffers/sockets, then reconnects with the saved settings.
+static void reset_wifi_for_recovery(const char *reason) {
+    wifiResetCount++;
+    wifiResetsInRow++;
+    lastWifiResetMs = millis();
+    Serial.printf("[NETWD] %s -> resetting Wi-Fi (#%u, %u in a row), internal heap %u, largest block %u\n", reason,
+                  (unsigned)wifiResetCount, (unsigned)wifiResetsInRow,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    if (mqttClient.connected()) mqttClient.disconnect();
+    wifiClient.stop();
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    wifiInitialized = false;
+    delay(200);
+    // connect_wifi_from_saved() also updates LVGL labels, so hold the
+    // (recursive) LVGL lock like the on-screen Wi-Fi switch does.
+    lvgl_port_lock(-1);
+    init_wifi_once();
+    connect_wifi_from_saved();
+    lvgl_port_unlock();
+}
+
+static void network_watchdog() {
+    if (!mqttEnabled || isOtaUpdating || !wifi_enabled_in_settings()) {
+        netDownSinceMs = 0;
+        wifiResetsInRow = 0;
+        return;
+    }
+    const uint32_t now = millis();
+    if (mqttClient.connected()) {
+        netDownSinceMs = 0;
+        wifiResetsInRow = 0;
+        return;
+    }
+    if (netDownSinceMs == 0) {
+        netDownSinceMs = now;
+        return;
+    }
+    const uint32_t downMs = now - netDownSinceMs;
+    const bool wifiUp = (WiFi.status() == WL_CONNECTED);
+    const uint32_t limit = wifiUp ? MQTT_DOWN_WIFI_RESET_MS : WIFI_DOWN_RESET_MS;
+    // Count from the later of "went down" and "last reset" so each reset gets a full window.
+    const uint32_t sinceReset = (lastWifiResetMs != 0 && lastWifiResetMs > netDownSinceMs) ? now - lastWifiResetMs : downMs;
+    if (sinceReset < limit) return;
+    if (!wifi_has_saved_ssid()) {
+        netDownSinceMs = now; // nothing to reconnect to; check again later
+        return;
+    }
+
+    if (wifiResetsInRow >= WIFI_RESETS_BEFORE_REBOOT) {
+        Serial.printf("[NETWD] MQTT still down after %u Wi-Fi resets (%lu s) -> restarting\n",
+                      (unsigned)wifiResetsInRow, (unsigned long)(downMs / 1000));
+        delay(200);
+        ESP.restart();
+    }
+    reset_wifi_for_recovery(wifiUp ? "MQTT down with Wi-Fi up" : "Wi-Fi not connected");
+}
+
 static void handle_mqtt_loop() {
+    network_watchdog();
     if (WiFi.status() != WL_CONNECTED || !mqttEnabled) {
         if (mqttClient.connected()) mqttClient.disconnect();
         return;
@@ -1781,6 +1886,7 @@ static void handle_mqtt_loop() {
                 // PubSubClient waits up to 15 s (default) for CONNACK while
                 // blocking loop(); cap it.
                 mqttClient.setSocketTimeout(3);
+                mqttClient.setKeepAlive(MQTT_KEEPALIVE_SEC);
                 mqttClient.setCallback(mqtt_callback);
                 Serial.printf("[MQTT] Connecting to %s:%u as %s...\n", server.c_str(), port, clientId.c_str());
                 bool ok = false;
@@ -1790,7 +1896,9 @@ static void handle_mqtt_loop() {
                     ok = mqttClient.connect(clientId.c_str());
                 }
 
+                lastMqttConnectRc = mqttClient.state();
                 if (ok) {
+                    mqttConnectCount++;
                     Serial.println("[MQTT] Connected successfully!");
                     String base = get_mqtt_base_topic();
                     mqttClient.subscribe(String(base + "/set").c_str());
@@ -1816,7 +1924,10 @@ static void handle_mqtt_loop() {
                     publish_mqtt_settings();
                     publish_mqtt_configs();
                 } else {
-                    Serial.printf("[MQTT] Connect failed, rc=%d\n", mqttClient.state());
+                    mqttConnectFailCount++;
+                    Serial.printf("[MQTT] Connect failed, rc=%d, internal heap %u, largest block %u\n", mqttClient.state(),
+                                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
                     if (mqttStatusLabel && lvgl_port_lock(5)) {
                         char msg[80];
                         snprintf(msg, sizeof(msg), "MQTT: Connect failed (rc=%d)", mqttClient.state());
