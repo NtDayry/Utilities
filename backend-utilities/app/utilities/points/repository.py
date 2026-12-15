@@ -12,6 +12,7 @@ TABLES: dict[str, dict[str, str]] = {
     "wastewater": {"config": "ww_points", "readings": "ww_readings", "agg1m": "ww_readings_1m", "agg1h": "ww_readings_1h"},
     "boiler": {"config": "bo_points", "readings": "bo_readings", "agg1m": "bo_readings_1m", "agg1h": "bo_readings_1h"},
     "solar": {"config": "so_points", "readings": "so_readings", "agg1m": "so_readings_1m", "agg1h": "so_readings_1h"},
+    "chiller": {"config": "ch_points", "readings": "ch_readings", "agg1m": "ch_readings_1m", "agg1h": "ch_readings_1h"},
 }
 SEEDED_KEY = "_points_seeded"
 

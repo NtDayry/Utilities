@@ -62,6 +62,10 @@ import useSwalAlert from '@/hooks/useSwalAlert';
 import type { BrokerConfig } from '@/types/waterSystem.types';
 import type { ModbusConfig, ModbusReg, ModbusTemplate, ModbusTestResult, PointConfig, PointDomain, PointField, PointSource } from '@/types/point.types';
 
+/** slave id ของค่าที่เท่ากับ `from` → `to` (ค่าที่ไม่ได้ตั้ง slave id ใช้ของจุดอยู่แล้ว) */
+const remapUnit = (fields: PointField[], from: number, to: number): PointField[] =>
+  fields.map((f) => (f.reg && f.reg.unit === from ? { ...f, reg: { ...f.reg, unit: to } } : f));
+
 /**
  * ตั้งค่าการรับข้อมูลของจุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสีย / Boiler / โซลาร์เซลล์ (เพิ่มใหม่ หรือแก้จุดเดิม) — admin
  *  1) ข้อมูลทั่วไป: ชื่อ (ไทย/อังกฤษ), ที่ตั้ง, ชนิด (+ พิกัด kVA / ลำดับขั้นตอน / ไอคอน / ค่าไฟต่อหน่วยของโซลาร์)
@@ -83,6 +87,7 @@ const ACCENT: Record<PointDomain, { tile: string; step: string }> = {
   wastewater: { tile: 'bg-teal-500', step: 'bg-teal-500 text-white' },
   boiler: { tile: 'bg-orange-500', step: 'bg-orange-500 text-white' },
   solar: { tile: 'bg-yellow-500', step: 'bg-yellow-500 text-white' },
+  chiller: { tile: 'bg-cyan-500', step: 'bg-cyan-500 text-white' },
 };
 /** ตัวอย่างในช่องกรอก (ชื่อ / topic) */
 const PLACEHOLDER: Record<PointDomain, { th: string; en: string; topic: string; id: string }> = {
@@ -90,6 +95,7 @@ const PLACEHOLDER: Record<PointDomain, { th: string; en: string; topic: string; 
   wastewater: { th: 'บ่อเติมอากาศ 2', en: 'Aeration Tank 2', topic: 'wwtp/eq-tank', id: 'unit' },
   boiler: { th: 'หม้อไอน้ำ 2', en: 'Steam Boiler 2', topic: 'boiler/b1', id: 'boiler' },
   solar: { th: 'โซลาร์เซลล์หลังคาอาคาร 4', en: 'Solar – Bldg 4 Roof', topic: 'solar/inverter1', id: 'solar' },
+  chiller: { th: 'ชิลเลอร์ 2', en: 'Chiller 2', topic: 'chiller/ch1', id: 'chiller' },
 };
 type ModbusTest = { status: 'busy' | 'ok' | 'bad'; result: ModbusTestResult | null; error: string | null };
 const TYPE_ICON: Record<string, ReactNode> = {
@@ -286,14 +292,23 @@ export default function PointEditorModal({ domain, point, onClose, onSaved, init
     setTarget({ broker: custom ? { ...broker } : null, topic: draft.topic, since: Date.now() });
   };
   const switchSource = (s: PointSource) => changeConnection(() => setSource(s));
+  /** เปลี่ยน slave id ของจุด → ค่าที่ใช้ slave id เดิมของจุดเปลี่ยนตาม (ค่าที่ตั้ง slave อื่นไว้เอง เช่น inverter หลายตัว คงเดิม) */
+  const changeModbus = (m: ModbusConfig) => changeConnection(() => {
+    if (m.unitId !== modbus.unitId) set({ fields: remapUnit(draft.fields, modbus.unitId, m.unitId) });
+    setModbus(m);
+  });
   /** ใช้ชุด register สำเร็จรูป — แทนตารางค่าที่อ่านทั้งหมด (คง IP ที่กรอกไว้) */
   const applyTemplate = async (tpl: ModbusTemplate) => {
     if (draft.fields.length) {
       const res = await swal.confirm({ title: t('points.modbus.template_title'), message: t('points.modbus.template_confirm', { name: tpl.name }) });
       if (!res.isConfirmed) return;
     }
-    const dev: ModbusConfig = { ...defaultModbus(), ...tpl.modbus, host: modbus.host || tpl.modbus.host };
-    const fields = tpl.fields.map((f) => ({ ...f, path: f.path || '' }));
+    // จุดที่ตั้ง IP + slave id ไว้แล้ว และ template ใช้ slave เดียวทั้งชุด → ใช้ slave id ของจุด (template ตั้งไว้ 1 แต่มิเตอร์หน้างานอาจเป็น 10)
+    const tplUnits = new Set(tpl.fields.filter((f) => f.reg).map((f) => f.reg!.unit ?? tpl.modbus.unitId));
+    const keepUnit = !!modbus.host && modbus.unitId > 0 && tplUnits.size <= 1 && modbus.unitId !== (tpl.modbus.unitId ?? 1);
+    const dev: ModbusConfig = { ...defaultModbus(), ...tpl.modbus, host: modbus.host || tpl.modbus.host, ...(keepUnit ? { unitId: modbus.unitId } : {}) };
+    const base = tpl.fields.map((f) => ({ ...f, path: f.path || '' }));
+    const fields = keepUnit ? remapUnit(base, tpl.modbus.unitId ?? 1, modbus.unitId) : base;
     setModbus(dev);
     set({ fields });
     setOpen(new Set());
@@ -619,7 +634,7 @@ export default function PointEditorModal({ domain, point, onClose, onSaved, init
             {isModbus ? (
               <ModbusPanel
                 modbus={modbus}
-                onChange={(m) => changeConnection(() => setModbus(m))}
+                onChange={changeModbus}
                 hostError={tried && (errors.modbus || !hostOk) ? t(`points.error.${errors.modbus ?? (modbus.host ? 'modbus_host_invalid' : 'modbus_host_required')}`) : undefined}
                 onTest={connect}
                 testing={mbTest?.status === 'busy'}

@@ -3,13 +3,14 @@ import type { ModbusFn, RegType } from '@/lib/modbus/types';
 import type { RecordingConfig } from '@/lib/recording';
 
 /** จุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสีย / Boiler / โซลาร์เซลล์ ที่ตั้งค่า MQTT ได้ — โครงสร้างเดียวกับ backend (app/utilities/points/model.py) */
-export type PointDomain = 'electrical' | 'wastewater' | 'boiler' | 'solar';
+export type PointDomain = 'electrical' | 'wastewater' | 'boiler' | 'solar' | 'chiller';
 /** domain ที่ใช้ค่าที่อ่านแบบตั้งเอง (key / ชื่อ / หน่วย / ช่วงเหมาะสม / ค่ามาตรฐาน) */
 export type FreeDomain = Exclude<PointDomain, 'electrical'>;
 export type ElectricalType = 'main' | 'transformer' | 'chiller' | 'utility' | 'generator' | 'ats';
 export type WastewaterType = 'process' | 'effluent' | 'equipment';
 export type BoilerType = 'boiler' | 'fuel' | 'water' | 'equipment';
 export type SolarType = 'array' | 'inverter' | 'equipment';
+export type ChillerType = 'chiller' | 'equipment';
 export type WwIcon = 'eq' | 'eqpump' | 'aer' | 'anae' | 'sand' | 'pool' | 'panel' | 'boiler' | 'fuel' | 'solar' | 'generic';
 /** แหล่งข้อมูลของจุด: MQTT (อุปกรณ์ส่งเข้ามา) หรือ Modbus TCP (backend อ่านตามรอบ) */
 export type PointSource = 'mqtt' | 'modbus';
@@ -93,7 +94,9 @@ export interface PointConfig {
   nameEn: string;
   location: string;
   locationEn: string;
-  type: ElectricalType | WastewaterType | BoilerType | SolarType;
+  type: ElectricalType | WastewaterType | BoilerType | SolarType | ChillerType;
+  /** ชิลเลอร์: id ของจุดในระบบไฟฟ้า (มิเตอร์ของเครื่อง) ; ไม่มี/'' = อัตโนมัติตามตำแหน่ง ; '-' = ไม่ผูก */
+  meterId?: string;
   objectId: string;
   stage: number;
   icon: WwIcon;

@@ -427,7 +427,8 @@ function PointView({ p }: { p: PointConfig }) {
                   })),
                 },
                 xaxis: { type: 'datetime', min: Date.now() - DAY_MS, max: Date.now(), labels: { datetimeUTC: false, format: 'HH:mm' } },
-                tooltip: { x: { format: 'dd/MM HH:mm' } },
+                // ชี้เมาส์แล้วแสดงค่าทุกเส้น (ทุกเฟส) ณ เวลาเดียวกัน ไม่ต้องชี้โดนจุดพอดี
+                tooltip: { shared: true, intersect: false, x: { format: 'dd/MM HH:mm' } },
                 noData: { text: t('points.no_history') },
               }}
               label={

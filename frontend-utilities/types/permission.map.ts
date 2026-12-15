@@ -4,7 +4,7 @@
  */
 
 /** ระบบ Utilities ที่มีชุดสิทธิ์ของตัวเอง (ชื่อตรงกับ domain / system ของ backend) */
-export const UTILITY_SYSTEMS = ['water', 'electrical', 'wastewater', 'boiler', 'solar'] as const;
+export const UTILITY_SYSTEMS = ['water', 'electrical', 'wastewater', 'boiler', 'solar', 'chiller'] as const;
 export type UtilitySystemKey = (typeof UTILITY_SYSTEMS)[number];
 
 /** ชุดสิทธิ์ของแต่ละระบบ: ดูหน้า / รายงาน / รายงานแจ้งเตือน / ตั้งค่าเกณฑ์แจ้งเตือน / ตั้งค่าการรับข้อมูล+เพิ่ม-แก้ไข-ลบจุด */
@@ -49,6 +49,7 @@ export const PermissionMap = {
   Wastewater: systemPerm('wastewater'),
   Boiler: systemPerm('boiler'),
   Solar: systemPerm('solar'),
+  Chiller: { ...systemPerm('chiller'), Control: 'chiller:control' },
 
   // === 2. ระดับข้อมูล/การทำงาน (API Protection & UI Element Control) ===
   Actions: {

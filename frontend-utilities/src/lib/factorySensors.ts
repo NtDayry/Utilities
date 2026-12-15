@@ -11,7 +11,7 @@ export type MeterKey =
   | 'boiler'                                       // Boiler (น้ำมันดีเซล)
   | 'solar_fac' | 'solar_wh';                      // โซลาร์เซลล์ หลังคาโรงงาน / โกดัง
 
-export type SensorGroup = 'power' | 'transformer' | 'water' | 'pw' | 'wastewater' | 'boiler' | 'solar';
+export type SensorGroup = 'power' | 'transformer' | 'water' | 'pw' | 'wastewater' | 'boiler' | 'solar' | 'chiller';
 // also = key อื่นที่รวมอยู่ในแถวเดียวกัน (เปิด/ปิด, alarm, ช่องรายละเอียด ตั้งค่าร่วมกันผ่าน key หลัก)
 export type SensorInfo = { key: MeterKey; also?: MeterKey[]; group: SensorGroup; th: string; en: string; unit: string };
 
@@ -23,6 +23,7 @@ export const SENSOR_GROUPS: { id: SensorGroup; th: string; en: string }[] = [
   { id: 'wastewater', th: locTh('data.factory_sensors.sensor_groups.wastewater.name'), en: locEn('data.factory_sensors.sensor_groups.wastewater.name') },
   { id: 'boiler', th: locTh('data.factory_sensors.sensor_groups.boiler.name'), en: locEn('data.factory_sensors.sensor_groups.boiler.name') },
   { id: 'solar', th: locTh('data.factory_sensors.sensor_groups.solar.name'), en: locEn('data.factory_sensors.sensor_groups.solar.name') },
+  { id: 'chiller', th: locTh('data.factory_sensors.sensor_groups.chiller.name'), en: locEn('data.factory_sensors.sensor_groups.chiller.name') },
 ];
 
 export const SENSORS: SensorInfo[] = [
@@ -32,8 +33,9 @@ export const SENSORS: SensorInfo[] = [
   { key: 'tr3', group: 'transformer', th: locTh('data.factory_sensors.sensors.tr3.name'), en: locEn('data.factory_sensors.sensors.tr3.name'), unit: 'kWh' },
   { key: 'tr4', group: 'transformer', th: locTh('data.factory_sensors.sensors.tr4.name'), en: locEn('data.factory_sensors.sensors.tr4.name'), unit: 'kWh' },
   { key: 'tr5', group: 'transformer', th: locTh('data.factory_sensors.sensors.tr5.name'), en: locEn('data.factory_sensors.sensors.tr5.name'), unit: 'kWh' },
-  { key: 'b5chiller', group: 'power', th: locTh('data.factory_sensors.sensors.b5chiller.name'), en: locEn('data.factory_sensors.sensors.b5chiller.name'), unit: 'kWh' },
-  { key: 'chiller', group: 'power', th: locTh('data.factory_sensors.sensors.chiller.name'), en: locEn('data.factory_sensors.sensors.chiller.name'), unit: 'kWh' },
+  // ชิลเลอร์ = ระบบชิลเลอร์ (ไม่ใช่มิเตอร์ไฟฟ้า) — ค่าหลัก = อุณหภูมิน้ำเย็นออกรวม
+  { key: 'chiller', group: 'chiller', th: locTh('data.factory_sensors.sensors.chiller.name'), en: locEn('data.factory_sensors.sensors.chiller.name'), unit: '°C' },
+  { key: 'b5chiller', group: 'chiller', th: locTh('data.factory_sensors.sensors.b5chiller.name'), en: locEn('data.factory_sensors.sensors.b5chiller.name'), unit: '°C' },
   { key: 'cda', group: 'power', th: locTh('data.factory_sensors.sensors.cda.name'), en: locEn('data.factory_sensors.sensors.cda.name'), unit: 'kWh' },
   { key: 'gen', group: 'power', th: locTh('data.factory_sensors.sensors.gen.name'), en: locEn('data.factory_sensors.sensors.gen.name'), unit: '%' },
   { key: 'water', group: 'water', th: locTh('data.factory_sensors.sensors.water.name'), en: locEn('data.factory_sensors.sensors.water.name'), unit: 'm³' },
@@ -70,6 +72,7 @@ export type DetailId =
   | 'gen_state' | 'fuel' | 'run_hours' | 'battery' | 'coolant'   // เครื่องปั่นไฟ (fuel ใช้ร่วมกับ Boiler)
   | 'feed' | 'drum' | 'burner' | 'stack' | 'steam_flow' | 'fuel_rate'   // Boiler
   | 'energy_today' | 'energy_total' | 'inv_state' | 'irradiance' | 'panel_temp'   // โซลาร์เซลล์
+  | 'ch_state' | 'ch_iwt' | 'ch_dt' | 'ch_sp' | 'ch_comp' | 'ch_ambient' | 'ch_kw' | 'ch_a'   // ชิลเลอร์ (ch_kw / ch_a = จากมิเตอร์ไฟที่ผูกไว้)
   | `pw:${string}`
   | `x:${string}`;                                                                    // รายการที่ super admin เพิ่มเอง (x:<metric>) — หน้าตั้งค่าแผนผัง                                                                   // Purified Water: เซนเซอร์อื่นของระบบ (pw:<metric_name>) — สร้างจากรายการเซนเซอร์ (store/pwFactoryFields)
 export type DetailField = { id: DetailId; th: string; en: string; u: string };
@@ -92,7 +95,9 @@ const EL_FIELDS: DetailField[] = [
   F('kwh', 'kWh'),
 ];
 /** จุดวัดไฟฟ้าบนแผนผัง (ค่าหลัก = เลขมิเตอร์ kWh) */
-export const EL_KEYS: MeterKey[] = ['power', 'tr1', 'tr2', 'tr3', 'tr4', 'tr5', 'b5chiller', 'chiller', 'cda'];
+export const EL_KEYS: MeterKey[] = ['power', 'tr1', 'tr2', 'tr3', 'tr4', 'tr5', 'cda'];
+/** ชิลเลอร์บนแผนผัง (ระบบชิลเลอร์): o_chiller = ลานโหลดโกดัง, o_b5chiller = ดาดฟ้าอาคาร 5 */
+export const CH_KEYS: MeterKey[] = ['chiller', 'b5chiller'];
 
 /** ช่องรายละเอียดของ Purified Water จากรายการเซนเซอร์ของระบบ (ตั้งโดย store/pwFactoryFields) — null = ยังไม่โหลด */
 let PW_FIELDS: DetailField[] | null = null;
@@ -109,6 +114,7 @@ export function detailFields(k: MeterKey): DetailField[] {
     return PW_FIELDS ? [F('liters', 'L'), flow, ...PW_FIELDS] : [F('liters', 'L'), F('vel', 'm/s'), flow, F('uv', ''), F('toc', 'ppb'), F('cond', 'µS/cm')];
   }
   if (k === 'boiler') return [F('fuel', '%', 'boiler_fuel'), F('feed', '%'), F('drum', '%'), F('burner', ''), F('stack', '°C'), F('steam_flow', 'kg/h'), F('fuel_rate', 'L/h')];
+  if (CH_KEYS.includes(k)) return [F('ch_state', ''), F('ch_iwt', '°C'), F('ch_dt', '°C'), F('ch_sp', '°C'), F('ch_comp', ''), F('ch_ambient', '°C'), F('ch_kw', 'kW'), F('ch_a', 'A')];
   if (k === 'solar_fac' || k === 'solar_wh') return [F('energy_today', 'kWh'), F('energy_total', 'kWh'), F('inv_state', ''), F('irradiance', 'W/m²'), F('panel_temp', '°C')];
   if (SENSORS.find((s) => s.key === k)?.group === 'water' || k === 'pool') return WATER_FIELDS;
   return [];
@@ -116,7 +122,7 @@ export function detailFields(k: MeterKey): DetailField[] {
 
 /** ชื่อของค่าหลักตั้งต้นของแต่ละจุด (ตรงกับค่าที่ factoryLive ใช้เป็นค่าหลัก) */
 const MAIN_KIND: Partial<Record<MeterKey, string>> = {
-  gen: 'gen_fuel', water: 'water_meter', ww_sbr: 'do', ww_sand: 'turb', boiler: 'steam', solar_fac: 'solar_kw', solar_wh: 'solar_kw',
+  gen: 'gen_fuel', water: 'water_meter', ww_sbr: 'do', ww_sand: 'turb', boiler: 'steam', solar_fac: 'solar_kw', solar_wh: 'solar_kw', chiller: 'chiller_owt', b5chiller: 'chiller_owt',
 };
 export function mainValueName(k: MeterKey): { th: string; en: string } {
   const kind = MAIN_KIND[k] ?? (EL_KEYS.includes(k) ? 'energy' : 'level');

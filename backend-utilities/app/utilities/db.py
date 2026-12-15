@@ -103,6 +103,21 @@ CREATE TABLE IF NOT EXISTS solar.so_readings (
     metric     TEXT NOT NULL,
     value      DOUBLE PRECISION NOT NULL
 );
+-- ระบบชิลเลอร์ (โครงสร้างเดียวกับ Boiler / โซลาร์เซลล์)
+CREATE TABLE IF NOT EXISTS chiller.ch_points (
+    id          TEXT PRIMARY KEY,
+    config      JSONB NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_by  TEXT
+);
+CREATE TABLE IF NOT EXISTS chiller.ch_readings (
+    time       TIMESTAMPTZ NOT NULL,
+    system_id  TEXT NOT NULL,
+    metric     TEXT NOT NULL,
+    value      DOUBLE PRECISION NOT NULL
+);
 
 -- ข้อความ MQTT ทั้งก้อน (สุ่มเก็บ) → hypertable
 CREATE TABLE IF NOT EXISTS core.mqtt_messages (
@@ -198,6 +213,7 @@ READINGS_TABLES: list[tuple[str, str]] = [
     ("wastewater", "ww_readings"),
     ("boiler", "bo_readings"),
     ("solar", "so_readings"),
+    ("chiller", "ch_readings"),
 ]
 
 

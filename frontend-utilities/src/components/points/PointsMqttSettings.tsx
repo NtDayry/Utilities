@@ -77,6 +77,7 @@ export default function PointsMqttSettings({ domain, detailPath }: { domain: Poi
             wastewater: 'from-teal-500 to-brand-500',
             boiler: 'from-orange-500 to-brand-500',
             solar: 'from-yellow-400 to-brand-500',
+            chiller: 'from-cyan-500 to-brand-500',
           }[domain]
         }
         title={t(`points.settings.title_${domain}`)}

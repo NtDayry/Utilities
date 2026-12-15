@@ -21,7 +21,7 @@ export interface PermissionCategory {
   hintTh: string;
   hintEn: string;
   /** ชื่อไอคอน (lucide) — map เป็น component ในหน้าตั้งค่า */
-  icon: 'layout' | 'droplets' | 'waves' | 'zap' | 'recycle' | 'flame' | 'sun' | 'bell' | 'server' | 'users' | 'shield' | 'headset' | 'more';
+  icon: 'layout' | 'droplets' | 'waves' | 'zap' | 'recycle' | 'flame' | 'sun' | 'snowflake' | 'bell' | 'server' | 'users' | 'shield' | 'headset' | 'more';
   items: PermissionCatalogItem[];
 }
 
@@ -34,6 +34,7 @@ const SYSTEM_META: Record<UtilitySystemKey, Pick<PermissionCategory, 'th' | 'en'
   wastewater: { th: 'ระบบบำบัดน้ำเสีย', en: 'Wastewater', icon: 'recycle' },
   boiler: { th: 'Boiler', en: 'Boiler', icon: 'flame' },
   solar: { th: 'โซลาร์เซลล์', en: 'Solar', icon: 'sun' },
+  chiller: { th: 'ระบบชิลเลอร์', en: 'Chiller', icon: 'snowflake' },
 };
 
 const systemCategory = (sys: UtilitySystemKey): PermissionCategory => {
@@ -51,6 +52,7 @@ const systemCategory = (sys: UtilitySystemKey): PermissionCategory => {
       page(p.Settings),
       ...(sys === 'water' ? [action('water:control')] : []),
       ...(sys === 'electrical' ? [action('electrical:control')] : []),
+      ...(sys === 'chiller' ? [action('chiller:control')] : []),
     ],
   };
 };
@@ -200,6 +202,7 @@ export const MATRIX_ROWS: MatrixRow[] = [
         alarm_settings: p.AlarmSettings,
         settings: p.Settings,
         ...(sys === 'water' ? { extra: 'water:control' } : {}),
+        ...(sys === 'chiller' ? { extra: 'chiller:control' } : {}),
       },
     };
   }),

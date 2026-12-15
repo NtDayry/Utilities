@@ -13,7 +13,7 @@ from app.utilities.services.ingest import ingestor
 
 router = APIRouter(prefix="/alarms", tags=["alarms"])
 
-UtilitySystem = Literal["water", "electrical", "wastewater", "boiler", "solar"]
+UtilitySystem = Literal["water", "electrical", "wastewater", "boiler", "solar", "chiller"]
 SettingKind = Literal["rules", "targets"]
 
 

@@ -42,6 +42,7 @@ import { defaultDetailPath } from '@/lib/factoryDetailLinks';
 import { electricalDetailPath } from '@/lib/points/electrical';
 import { wwUnitPath } from '@/lib/points/wastewater';
 import { boilerUnitPath, solarUnitPath } from '@/lib/points/freeSystems';
+import { chillerUnitPath } from '@/lib/chiller';
 import { pointName } from '@/lib/points/model';
 import { usePoints } from '@/hooks/usePoints';
 import { waterSystemPath } from '@/lib/waterSystems/paths';
@@ -55,7 +56,7 @@ const LINK_NONE = '__none';
 type LinkGroup = { label: string; options: { value: string; label: string }[] };
 
 // สีแถบหัวการ์ดของแต่ละกลุ่ม (โทนเดียวกับหน้า Sensor Calibration)
-const GROUP_COLOR: Record<SensorGroup, string> = { power: '#f59e0b', transformer: '#f97316', water: '#60a5fa', pw: '#818cf8', wastewater: '#7c9a2e', boiler: '#ef5a2f', solar: '#eab308' };
+const GROUP_COLOR: Record<SensorGroup, string> = { power: '#f59e0b', transformer: '#f97316', water: '#60a5fa', pw: '#818cf8', wastewater: '#7c9a2e', boiler: '#ef5a2f', solar: '#eab308', chiller: '#06b6d4' };
 
 // สวิตช์แบบเดียวกับหน้า Sensor Calibration (checkbox + peer) — tone: เขียว = แสดงผล, แดง = alarm
 const hhmm = (h: number) => {
@@ -498,6 +499,7 @@ export default function FactoryLayoutSettingsPage() {
   const wwPoints = usePoints('wastewater').points;
   const boPoints = usePoints('boiler').points;
   const soPoints = usePoints('solar').points;
+  const chPoints = usePoints('chiller').points;
   const loadWaterSystems = useWaterSystems((st) => st.load);
   // ช่องรายละเอียดของ Purified Water = ค่าทุกตัวของระบบ (รายการเซนเซอร์จาก backend) — subscribe ให้ตารางวาดใหม่เมื่อโหลดเสร็จ
   usePwFactoryFields((st) => st.fields);
@@ -559,6 +561,14 @@ export default function FactoryLayoutSettingsPage() {
         ...soPoints.map((u) => ({ value: solarUnitPath(u.id), label: pointName(u, isEn) })),
         { value: URL.SOLAR_DASHBOARD, label: t('navbar.solar_dashboard') },
         { value: URL.SOLAR_REPORTS, label: t('navbar.solar_reports') },
+      ],
+    },
+    {
+      label: t('navbar.chiller'),
+      options: [
+        ...chPoints.map((u) => ({ value: chillerUnitPath(u.id), label: pointName(u, isEn) })),
+        { value: URL.CHILLER, label: t('navbar.chiller_dashboard') },
+        { value: URL.CHILLER_REPORTS, label: t('navbar.chiller_reports') },
       ],
     },
   ];

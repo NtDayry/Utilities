@@ -24,7 +24,7 @@ import { useAlarmDisplay, type AlarmDisplaySettings } from '@/lib/alarmDisplay';
 export type AlarmSource = UtilitySystem | 'purified';
 
 /** ลำดับการแสดงระบบ (การ์ดสรุป / ตัวกรอง) */
-export const ALARM_SOURCES: AlarmSource[] = ['purified', 'water', 'electrical', 'wastewater', 'boiler', 'solar'];
+export const ALARM_SOURCES: AlarmSource[] = ['purified', 'water', 'electrical', 'wastewater', 'boiler', 'solar', 'chiller'];
 
 /** สิทธิ์ดู alarm ของแต่ละระบบ (สิทธิ์เดียวกับหน้า alarm ของระบบนั้น) */
 export const SOURCE_PERMISSION: Record<AlarmSource, readonly string[]> = {
@@ -34,6 +34,7 @@ export const SOURCE_PERMISSION: Record<AlarmSource, readonly string[]> = {
   wastewater: PermissionConfig.Routes.wastewater_alarms,
   boiler: PermissionConfig.Routes.boiler_alarms,
   solar: PermissionConfig.Routes.solar_alarms,
+  chiller: PermissionConfig.Routes.chiller_alarms,
 };
 
 /** หน้า alarm ของแต่ละระบบ (กดรายการในกระดิ่ง → ไปหน้านี้) */
@@ -44,6 +45,7 @@ export const SOURCE_ALARMS_PATH: Record<AlarmSource, string> = {
   wastewater: URL.WASTEWATER_ALARMS,
   boiler: URL.BOILER_ALARMS,
   solar: URL.SOLAR_ALARMS,
+  chiller: URL.CHILLER_ALARMS,
 };
 
 

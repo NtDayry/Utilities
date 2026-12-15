@@ -8,11 +8,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import struct
 from dataclasses import dataclass
 from typing import Any
 
 from app.utilities.modbus.datatypes import ALL_TYPES, FUNCTIONS, decode, size_of
+
+log = logging.getLogger("utilities.modbus")
 
 __all__ = ["ALL_TYPES", "FUNCTIONS", "ModbusError", "ModbusException", "ModbusTcpClient", "RegSpec", "decode", "plan", "read_specs"]
 
@@ -164,8 +167,13 @@ class ModbusTcpClient:
                 raise
         if body[0] == 16 | 0x80:
             raise ModbusException(body[1] if len(body) > 1 else 0)
-        if body[0] != 16 or len(body) < 5 or struct.unpack(">HH", body[1:5]) != (address, len(values)):
+        # คำตอบ FC16 ปกติ = echo address + quantity ; ชิลเลอร์ Carrier / TICA ตอบ quantity ผิด (เช่น 30 แทน 1) ทั้งที่เขียนค่าเข้าแล้ว
+        #   (เดิมถือว่าล้มเหลว → หน้าเว็บขึ้น "เขียนค่าไม่สำเร็จ" แต่ setpoint เปลี่ยนจริง) → ตรวจแค่ function + address ; ผู้เรียกยืนยันด้วยการอ่านกลับ
+        if body[0] != 16 or len(body) < 3 or struct.unpack(">H", body[1:3])[0] != address:
             raise ModbusError("unexpected response")
+        if len(body) >= 5 and struct.unpack(">H", body[3:5])[0] != len(values):
+            log.info("modbus %s:%s unit %s FC16 @%s: reply quantity %s != %s (accepted)",
+                     self.host, self.port, unit, address, struct.unpack(">H", body[3:5])[0], len(values))
 
     async def _exchange(self, frame: bytes, tid: int) -> bytes:
         """ส่งคำขอแล้วอ่านจนเจอคำตอบที่ tid ตรง (ทิ้งคำตอบค้างของคำขอเก่า) — ผู้เรียกครอบด้วย timeout"""

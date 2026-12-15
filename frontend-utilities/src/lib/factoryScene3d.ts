@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createBakedAO } from './bakedAO';
 import { createDenzaD9 } from './denzaD9Model';
 
 import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, type FactoryBuilding } from './factoryBuildings';
@@ -40,7 +41,8 @@ export type SunConfig = { intensity?: number; sunrise?: number; sunset?: number 
 export type ToneConfig = { sat?: number; contrast?: number; exposure?: number };
 export type CamPose = { p: [number, number, number]; t: [number, number, number] };
 export interface FactorySceneApi {
-  select: (id: string, fly?: boolean) => void;
+  /** fly: true = บินกล้องเข้าใกล้จุดนั้น · 'ov' = รีเซ็ตกล้องกลับมุมภาพรวม · false = ไม่ขยับกล้อง (แสดงป้ายรายละเอียดอย่างเดียว) */
+  select: (id: string, fly?: boolean | 'ov') => void;
   setView: (k: 'ov' | 'top' | 'side' | 'gate') => void;
   /** มุมกล้องปัจจุบัน (ใช้บันทึกเป็นมุมภาพรวม) */
   getCamera: () => CamPose;
@@ -156,7 +158,7 @@ const BYK={x:-60,z:MRZ+480,x0:-110,x1:-10,z0:MRZ+435,z1:MRZ+525};   // ตึก
 const MALL={x0:-535,x1:-285,z0:MRZ+MRH+.15+1.5+.3,z1:MRZ+300};   // ห้างสรรพสินค้า: ฝั่งตรงข้ามถนน ถัดไปรษณีย์ไปทางเหนือ (เว้นระยะจากทางลาดสะพานต่างระดับ)
 // สนามบิน (แบบอย่างสุวรรณภูมิ) ฝั่งตรงข้ามโรงงาน: XA = แนวถนนเข้าสนามบิน/กึ่งกลางอาคารผู้โดยสาร, ZR = แนวกึ่งกลางทางวิ่ง ; R = กรอบพื้นที่ปรับราบ (ไกลจากภูเขาอุโมงค์ > 450 ม.) ; INT = กรอบสะพานต่างระดับ
 const AP={XA:-700,XT:-1100,ZT0:MRZ+1700,RZ0:MRZ+1450,RZ1:MRZ+3650,INT:{x0:-850,x1:-550,z0:MRZ-140,z1:MRZ+180},road:[],upd:null,lt:null,ltB:null,glass:null};
-AP.APP=(x,z)=>Math.abs(x-(AP.XT+760))<190&&z<AP.RZ0;   // แนวร่อนลงทางวิ่งตะวันออก (กว้าง ±190 ม.) — ห้ามตึกสูง/เสาสูง
+AP.APC=(x,z)=>Math.abs(x-(AP.XT+760))<190&&z<AP.RZ0;   // แนวร่อนลงทางวิ่งตะวันออก (กว้าง ±190 ม.) — ห้ามตึกสูง/เสาสูง
 AP.R={x0:AP.XT-1050,x1:AP.XT+1050,z0:AP.ZT0-640,z1:AP.RZ1+150};                                                           // กรอบพื้นที่ปรับราบ (ห่างภูเขาอุโมงค์ > 500 ม.)
 {const P=AP.road,XA=AP.XA,XT=AP.XT,Z=AP.ZT0;for(let z=MRZ-58;z<Z-900;z+=8)P.push([XA,z]);                              // ถนนเข้าสนามบิน: ตรงจากสะพานต่างระดับ → โค้ง S → ตรง → เลี้ยวเข้าถนนหน้าอาคาร
  const b=[[XA,Z-900],[XA,Z-760],[XT,Z-700],[XT,Z-560]];for(let i=1;i<=40;i++){const t=i/40,u=1-t;P.push([u*u*u*b[0][0]+3*u*u*t*b[1][0]+3*u*t*t*b[2][0]+t*t*t*b[3][0],u*u*u*b[0][1]+3*u*u*t*b[1][1]+3*u*t*t*b[2][1]+t*t*t*b[3][1]])}
@@ -424,7 +426,8 @@ const wh=B[0],gz0=wh.z0+wh.ez,gL=fc.z0-gz0;
  zone('o_whlift',lcx,R+LH/2,lcz,lx1-lx0+.4,LH+.4,lz1-lz0+.4);
  // ถังเก็บน้ำสแตนเลส 2 ถัง บนขาตั้งเหล็ก + แท่นปูน, ท่อเชื่อมระหว่างถัง
  const sst=M(0xd7dbe0,{metalness:.75,roughness:.28}),sstD=M(0xb9bec4,{metalness:.7,roughness:.35}),stl=M(0x6d7278,{metalness:.5,roughness:.5}),tR=1.2,tx=wh.cx-wh.ex/2+2.9,TZ=[wh.z0+31.8,wh.z0+35.6],tB=R+.65;
- TZ.forEach(z=>{mesh(Bx(2.9,.15,2.9),cap,tx,R+.075,z);for(const a of[0,1,2,3]){const t=a*Math.PI/2+Math.PI/4;mesh(Bx(.1,.5,.1),stl,tx+Math.cos(t)*.85,R+.4,z+Math.sin(t)*.85)}
+ TZ.forEach(z=>{mesh(Bx(2.9,.22,2.9),cap,tx,R+.11,z);   /* แท่นปูนสูง 22 ซม. ให้ผิวบนพ้นแผ่นทางเดินดาดฟ้า (สูง 15 ซม.) ไม่ซ้อนระนาบเดียวกัน */
+ for(const a of[0,1,2,3]){const t=a*Math.PI/2+Math.PI/4;mesh(Bx(.1,.5,.1),stl,tx+Math.cos(t)*.85,R+.4,z+Math.sin(t)*.85)}
   mesh(Cy(tR+.05,tR+.05,.06,28),stl,tx,tB-.03,z);mesh(Cy(tR,tR,2.4,28),sst,tx,tB+1.2,z);
   for(const y of[.6,1.2,1.8])mesh(Cy(tR+.012,tR+.012,.05,28),sstD,tx,tB+y,z,false);                                  // แถบรัดถัง
   const d=mesh(new THREE.SphereGeometry(tR,28,10,0,Math.PI*2,0,Math.PI/2),sst,tx,tB+2.4,z);d.scale.y=.25;
@@ -1370,7 +1373,7 @@ const ALC={critical:{bg0:'#ff8f8f',bg1:'#ef1c1c',ink:'#7f1d1d',lbl:'#ff2a2a',sha
  warning:{bg0:'#ffd98a',bg1:'#f59e0b',ink:'#78350f',lbl:'#f59e0b',shadow:'rgba(245,158,11,.8)',stroke:'#fff7e6',unit:'#fff3dc',halo:0xffa51f},
  info:{bg0:'#a5dcff',bg1:'#0ea5e9',ink:'#0c4a6e',lbl:'#0ea5e9',shadow:'rgba(14,165,233,.75)',stroke:'#eef9ff',unit:'#e0f5ff',halo:0x38bdf8}};
 const alc=a=>ALC[a&&a.sev]||ALC.critical;
-const ICON_PAL={gen:['#f08c3a','#c2620f','#ffd3a8','#7a3b06',6],boiler:['#ef5a2f','#b93a12','#ffc4ad','#7c2408',20],solar:['#f2b705','#c98f00','#fff0a3','#7a5c00',2],pw:['#6d74f0','#454bd0','#d6d8ff','#262a8f',16]};
+const ICON_PAL={gen:['#f08c3a','#c2620f','#ffd3a8','#7a3b06',6],boiler:['#ef5a2f','#b93a12','#ffc4ad','#7c2408',20],solar:['#f2b705','#c98f00','#fff0a3','#7a5c00',2],pw:['#6d74f0','#454bd0','#d6d8ff','#262a8f',16],chiller:['#06b6d4','#0e7490','#a5f3fc','#164e63',4]};
 // สัญลักษณ์สีขาวกลางไอคอน (g.fillStyle/strokeStyle = ขาว)
 function drawGlyph(g,kind,c,cy){
  if(kind==='gen'){   // เครื่องปั่นไฟ: ตัวเครื่อง + ท่อไอเสีย + ขาตั้ง + สายฟ้าเล็กมุมขวาบน
@@ -1387,6 +1390,11 @@ function drawGlyph(g,kind,c,cy){
  if(kind==='solar'){   // โซลาร์: ดวงอาทิตย์ + รัศมี 8 แฉก
   g.beginPath();g.arc(c,cy,30,0,Math.PI*2);g.fill();g.lineWidth=10;
   for(let i=0;i<8;i++){const a=i*Math.PI/4,r0=42,r1=58;g.beginPath();g.moveTo(c+Math.cos(a)*r0,cy+Math.sin(a)*r0);g.lineTo(c+Math.cos(a)*r1,cy+Math.sin(a)*r1);g.stroke()}
+  return}
+ if(kind==='chiller'){   // ชิลเลอร์: เกล็ดหิมะ 6 แฉก
+  g.lineWidth=11;for(let i=0;i<6;i++){const a=i*Math.PI/3-Math.PI/2,ex=Math.cos(a),ey=Math.sin(a);g.beginPath();g.moveTo(c,cy);g.lineTo(c+ex*58,cy+ey*58);g.stroke();
+   for(const s of[-1,1]){const b=a+s*Math.PI/4;g.beginPath();g.moveTo(c+ex*34,cy+ey*34);g.lineTo(c+ex*34+Math.cos(b)*18,cy+ey*34+Math.sin(b)*18);g.stroke()}}
+  g.beginPath();g.arc(c,cy,10,0,Math.PI*2);g.fill();
   return}
  if(kind==='pw'){   // Purified Water: หยดน้ำ + ประกายความบริสุทธิ์
   g.beginPath();g.moveTo(c-6,cy-56);g.bezierCurveTo(c+8,cy-30,c+34,cy-6,c+34,cy+14);g.arc(c-6,cy+14,40,0,Math.PI);g.bezierCurveTo(c-46,cy-6,c-20,cy-30,c-6,cy-56);g.closePath();g.fill();
@@ -1478,7 +1486,7 @@ function drawGlyph(g,kind,c,cy){
    g.font='bold 118px "Leelawadee UI", "Noto Sans Thai", Tahoma, sans-serif';g.fillStyle=met(30,150);g.textAlign='left';
    const t1='บริษัท   โปลิฟาร์ม   จำกัด';g.fillText(t1,(w-g.measureText(t1).width)/2,128);
    g.font='bold 112px "Times New Roman", Georgia, serif';const a='POLIPH',b2='ARM',c=' CO., LTD.',wa=g.measureText(a).width,wb=g.measureText(b2).width,wc=g.measureText(c).width;let x=(w-wa-wb-wc)/2;
-   g.fillStyle=met(170,270);g.fillText(a,x,262);x+=wa;g.fillStyle='#c0473a';g.fillText(b2,x,262);x+=wb;g.fillStyle=met(170,270);g.fillText(c,x,262);
+   g.fillStyle=met(170,270);g.fillText(a+b2+c,x,262);   // ตัวหนังสือสีสแตนเลสเดียวกันทั้งแถว
    g.font='bold 62px "Leelawadee UI", "Noto Sans Thai", Tahoma, sans-serif';g.fillStyle=met(290,345);g.textAlign='right';g.fillText('109 หมู่ 2',w-150,340)});
   mesh(new THREE.PlaneGeometry(5.2,1.3),new THREE.MeshStandardMaterial({map:tx,transparent:true,metalness:.6,roughness:.3}),cx-.15,SH-.72,sz+.26,false);
   mesh(new THREE.BoxGeometry(L-.3,.42,.55),M(0x3f6b2e,{roughness:1}),cx,.31,zW+.62);                                                  // พุ่มไม้ตัดแต่งหน้าป้าย
@@ -1621,7 +1629,7 @@ const ZBX=rdX-13,ZBW=4,ZBS=2;                                                   
 // ไอคอน + ตัวเลข เหนืออุปกรณ์: ระดับน้ำ (ถัง/บ่อ) และมิเตอร์ไฟ (Chiller, ห้อง CDA) — ป้ายตัวเลขอยู่เหนือไอคอน
 {const at=(kind,id,key)=>{const z=ZONES[id];if(z)icon(kind,z.x,z.top+1.75,z.z,1.1,z.top+.15,key,true)};
  at('level','o_tank14','tank14');at('level','o_b5tank','b5tank');at('level','o_pump','pump');at('level','o_whtank','whtank');   // whtank = ถังเก็บน้ำดาดฟ้าโกดัง
- at('bolt','o_b5chiller','b5chiller');at('bolt','o_chiller','chiller');
+ at('chiller','o_b5chiller','b5chiller');at('chiller','o_chiller','chiller');   // ชิลเลอร์ = ระบบชิลเลอร์ (ไอคอนเกล็ดหิมะ ค่าหลัก = น้ำเย็นออก °C)
  // ระบบบำบัดน้ำเสีย (ไอคอนสีเขียวมะกอก): บ่อ Final Sump = ระดับน้ำ, บ่อเติมอากาศ SBR = DO, บ่อกรองทราย = ความขุ่น, บ่อปรับเสมอ (EQ) = ระดับน้ำ
  // (ปั๊มบ่อ Final Sump / ตู้ควบคุม อยู่ชิดบ่อ Final Sump — ไม่ใส่ไอคอนเพื่อไม่ให้ซ้อนกัน แต่ยังคลิกเลือกได้)
  at('wwlevel','o_wt_final','ww_final');at('ww','o_wt_sbr','ww_sbr');at('ww','o_wt_sand','ww_sand');at('wwlevel','o_wt_eq','ww_eq');
@@ -1800,7 +1808,7 @@ const LAMPZ=[];for(let z=TOTAL;z>=0;z-=25)LAMPZ.push(SHUT[42]&&Math.abs(z-SHUT[4
 // ตู้ครอบเก็บเสียงสีครีม แบ่ง 2 ตอนด้วยแถบดำ, ประตูมีบานตะแกรงระบาย + มือจับดำ, ปลายด้านถนนมีตะแกรงใหญ่ + ปุ่มหยุดฉุกเฉิน,
 // ฐานแชสซีเหล็กดำมีหูยก, ไฟสัญญาณแดง-เขียวบนหลังตู้, ตั้งบนแท่นคอนกรีต
 {const b=B[2],xW=b.cx-b.ex/2,z1=b.z0+b.ez,Bx=(a,c,d)=>new THREE.BoxGeometry(a,c,d);
- const GL=4.2,GW=1.5,GH=1.85,pad=.22,sk=.28,gx=xW-.35-GW/2,gz=z1-.8-GL/2,y0=pad+sk;
+ const GL=4.2,GW=1.5,GH=1.85,pad=.22,sk=.28,gx=xW-1.6-GW/2,gz=z1-.8-GL/2,y0=pad+sk;
  const cr=M(0xe9e3d3,{roughness:.6,metalness:.15}),crD=M(0xddd6c4,{roughness:.6,metalness:.15}),bk=M(0x1e2124,{roughness:.6,metalness:.3});
  const grT=cv(64,64,(g,w,h)=>{g.fillStyle='#d9d2bf';g.fillRect(0,0,w,h);g.fillStyle='#4a4740';for(let y=4;y<h;y+=10)for(let x=4;x<w;x+=10)g.fillRect(x,y,7,6)}),
   gr=(rw,rh)=>{const t=grT.clone();t.needsUpdate=true;t.repeat.set(rw/.12,rh/.12);return M(0xffffff,{map:t,roughness:.7})};
@@ -2866,7 +2874,7 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
    if(md<260&&!low&&r.kind!==3)return x<(md<120?.55:.35)?TY.condo():x<.7?TY.apt():TY.shop();   // รอบห้าง: กลุ่มตึกสูง
    if(r.kind===0)return x<.1&&!low?TY.condo():x<.28?TY.apt():TY.shop();if(r.kind===3)return TY.house();
    if(zd<160)return x<.48?TY.shop():x<.72?TY.apt():x<.84?C():TY.house();if(zd<380)return x<.14?TY.shop():x<.42?TY.apt():x<.49?C():TY.house();return x<.16?TY.apt():x<.18?C():TY.house()};
-  const pick=(r,px,pz)=>{const T=pickA(r,px,pz),rz=MIR?2*MRZ-pz:pz;if(!AP.APP(px,rz)||T.k==='house'||T.k==='shop')return T;return T.k==='condo'&&rz<MRZ+700?TY.apt():TY.shop()};   // แนวร่อนลง: ไม่มีตึกสูง (ใกล้ทางวิ่ง = ไม่มีอพาร์ทเม้นท์ด้วย)
+  const pick=(r,px,pz)=>{const T=pickA(r,px,pz),rz=MIR?2*MRZ-pz:pz;if(!AP.APC(px,rz)||T.k==='house'||T.k==='shop')return T;return T.k==='condo'&&rz<MRZ+700?TY.apt():TY.shop()};   // แนวร่อนลง: ไม่มีตึกสูง (ใกล้ทางวิ่ง = ไม่มีอพาร์ทเม้นท์ด้วย)
   // ---- พื้นที่สาธารณะ (จองก่อนวางอาคาร): สวนสาธารณะมีบ่อน้ำ/ทางเดิน/ศาลา, สนามฟุตบอล, ลานกีฬาอเนกประสงค์, สนามเด็กเล่น, ลานโล่งหน้าชุมชน ----
   {const lawn=M(0x7fc05a,{roughness:1}),walk=M(0xd8cfbd,{roughness:.95}),wat=new THREE.MeshStandardMaterial({color:0x3f93b4,roughness:.1,metalness:.15}),wh=M(0xf4f4f2),tr=M(0x5e4330),lf=M(0x3f8a3a,{roughness:.9}),
     pv=M(0xc9c6bf,{roughness:.9}),cf=M(0x2f7a4f,{roughness:.8}),rf=M(0x9b3d2b,{roughness:.7}),G=[];const add=(g,m,x,y,z,ry=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.y=ry;o.receiveShadow=true;o.castShadow=y>.5;G.push(o)};
@@ -2935,7 +2943,7 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
    nF=rest.length;
    console.info(`[factoryScene3d] house driveways ${MIR?'factory side':'city'}: ${nP} (no route ${nF})`)}
   {const ct=[];for(let n=0;n<4000&&ct.length<5;n++){const RR=pickR(),x=RR.x0+10+r5()*(RR.x1-RR.x0-20),z=RR.z0+10+r5()*(RR.z1-RR.z0-20);if(ct.some(([a,b])=>Math.hypot(a-x,b-z)<320))continue;   // เสาสัญญาณในชุมชน 5 ต้น
-    if(AP.APP(x,MIR?2*MRZ-z:z)||!rect(x+2,z,12,9,0,1,0))continue;rect(x+2,z,12,9,0,1,3);ct.push([x,z]);tower(x,0,z,34+r5()*10,r5()*TAU)}}
+    if(AP.APC(x,MIR?2*MRZ-z:z)||!rect(x+2,z,12,9,0,1,0))continue;rect(x+2,z,12,9,0,1,3);ct.push([x,z]);tower(x,0,z,34+r5()*10,r5()*TAU)}}
   if(SHR.length){const n=SHR.length,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),o=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),M(0x5aa845,{roughness:.9}),n);
    SHR.forEach(([x,z,r],i)=>o.setMatrixAt(i,m4.compose(V(x,.2+r*.6,z),q,V(r,r*.8,r))));o.castShadow=true;o.frustumCulled=false;OUT.add(o)}
   const mkM=(B,mat)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(B.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B.n,3));
@@ -3035,7 +3043,7 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
   AVP.push([x,344.2,z,16],[x+19,305.5,z,9],[x-19,305.5,z,9]);G.name='baiyoke';SURR_BLD.add(G)}
  {let s6=31;const r6=()=>(s6=(s6*16807)%2147483647)/2147483647,pl=[];   // เสาสัญญาณนอกชุมชน ~10 ต้น กระจายรอบผัง (ห่างกัน ≥ 500 ม.)
   for(let n=0;n<9000&&pl.length<10;n++){const r=250+r6()*1500,t=r6()*TAU,x=Math.cos(t)*r,z=C+Math.sin(t)*r;
-   if(AP.APP(x,z)||dSite(x,z)<60||Math.abs(z-MRZ)<40||dStr(x,z)<50||SEA.k(x,z)>-180||TUN.dc(x,z)<40||BR.d(x,z)<30||AP.rd(x,z)<50)continue;
+   if(AP.APC(x,z)||dSite(x,z)<60||Math.abs(z-MRZ)<40||dStr(x,z)<50||SEA.k(x,z)>-180||TUN.dc(x,z)<40||BR.d(x,z)<30||AP.rd(x,z)<50)continue;
    if([CITY,CITY2,CITY3,CITY4,...FC,PO,MALL,WAT,GAS,AP.INT].some(Q=>x>Q.x0-30&&x<Q.x1+30&&z>Q.z0-30&&z<Q.z1+30))continue;if(x>AP.R.x0-100&&x<AP.R.x1+100&&z>AP.R.z0-100&&z<AP.R.z1+100)continue;
    if(pl.some(([a,b])=>Math.hypot(a-x,b-z)<380))continue;if(H(x,z)>260)continue;let y=1e9;for(let i=0;i<4;i++){const a=i*Math.PI/2+.78;y=Math.min(y,H(x+Math.cos(a)*4.6,z+Math.sin(a)*4.6))}
    pl.push([x,z]);tower(x,y-.3,z,36+r6()*14,r6()*TAU)}
@@ -3940,7 +3948,7 @@ function hlApply(id){hlClear();const L=HLM[id];if(!L)return;hlOn=id;hlNight=isNi
   cache.set(m,c);hlC.push(c);return c};
  for(const o of L){o.userData.m0=o.material;o.material=Array.isArray(o.material)?o.material.map(tw):tw(o.material)}}
 const _hc=new THREE.Color();
-function select(id,fly=true){sel=id;hlApply(id);                                                         // ไม่แสดงกรอบสีแดงรอบอาคารที่เลือก
+function select(id,fly=true){sel=id;hlApply(id);if(fly==='ov'){setView('ov');fly=false}   // 'ov' = รีเซ็ตมุมกล้องเป็นภาพรวม (เลือกจากรายการ)                                                         // ไม่แสดงกรอบสีแดงรอบอาคารที่เลือก
 
  const zn=ZONES[id];
  if(zn){if(fly){const d=Math.max(zn.s*2.2,zn.s<5?8:26);const sx=zn.dir||(zn.x<0?-1:1);goal={p:V(zn.x+sx*d*.75,zn.y+d*.55,zn.z+d*.35),t:V(zn.x,zn.y,zn.z)}}opts.onSelect&&opts.onSelect(id);return}
@@ -3999,6 +4007,25 @@ const skyDome=new THREE.Mesh(new THREE.SphereGeometry(12000,48,24),new THREE.Sha
    #include <colorspace_fragment>
   }`}));
 skyDome.renderOrder=-1;skyDome.frustumCulled=false;scene.add(skyDome);
+// ===== ก้อนเมฆ 3 มิติ (cumulus แบบ low-poly เข้ากับเมือง): ก้อนกลมหลายก้อนรวมเป็นเมฆ 1 ก้อน ฐานแบน ท้องเมฆเทาอ่อน ยอดขาว
+//   InstancedMesh เดียว (1 draw call) ไม่ทอด/รับเงา ; ลอยเป็นวงรอบโรงงาน (รัศมี ≥ 1.1 กม. ไม่บังโรงงานตอนซูมออก) หมุนช้า ๆ ทั้งกลุ่ม
+//   สีตามแสงในฉาก (กลางวันขาว เย็นส้มอมชมพู กลางคืนมืด) และจางในหมอกไกล ๆ เหมือนท้องฟ้าจริง
+const CLOUDS=(()=>{let sd=9137;const rn=()=>(sd=(sd*16807)%2147483647)/2147483647;
+ const g=new THREE.IcosahedronGeometry(1,2),pa=g.attributes.position,col=new Float32Array(pa.count*3);
+ for(let i=0;i<pa.count;i++){const y=pa.getY(i),k=.74+.26*Math.min(1,Math.max(0,y*.5+.5))**.8;col[i*3]=k;col[i*3+1]=k;col[i*3+2]=Math.min(1,k*1.03)}   // ท้องเมฆเทาอมฟ้า → ยอดขาว
+ g.setAttribute('color',new THREE.BufferAttribute(col,3));
+ const P=[];for(let n=0;n<80;n++){const a=rn()*Math.PI*2,r=1400+Math.sqrt(rn())*3700,cx=Math.sin(a)*r,cz=C+Math.cos(a)*r,base=250+rn()*170+r*.02,W=150+rn()*260,np=5+(rn()*6|0);
+  for(let i=0;i<np;i++){const t=np>1?i/(np-1)-.5:0,R=W*(.2+.16*(1-Math.abs(t)*1.6)+rn()*.08),x=cx+t*W*1.5+(rn()-.5)*W*.25,z=cz+(rn()-.5)*W*.55;
+   P.push([x,base+R*.55+rn()*R*.35,z,R*(1+rn()*.2),R*.72,R*(.9+rn()*.25)])}   // ก้อนกลางใหญ่+สูง ปลายเล็ก ; ยุบแกน y = ฐานแบน
+  if(rn()<.6)P.push([cx+(rn()-.5)*W*.4,base+W*.42,cz,W*.26,W*.22,W*.26])}           // ยอดพองด้านบน
+ const m=new THREE.MeshLambertMaterial({vertexColors:true,emissive:0xffffff,emissiveIntensity:.32,fog:false});m.userData.noBao=1;
+ const im=new THREE.InstancedMesh(g,m,P.length),M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),T=new THREE.Vector3();
+ P.forEach(([x,y,z,sx,sy,sz],i)=>{M4.compose(T.set(x,y,z-C),Q,S.set(sx,sy,sz));im.setMatrixAt(i,M4)});
+ im.castShadow=im.receiveShadow=false;im.frustumCulled=false;
+ const grp=new THREE.Group();grp.position.set(0,0,C);grp.add(im);grp.userData.veh=1;scene.add(grp);
+ console.info(`[factoryScene3d] clouds: 80, puffs ${P.length}`);
+ return {grp,upd:now=>{grp.rotation.y=now*1.2e-6;const cc=skyU.uCloudCol.value;m.color.copy(cc);m.emissive.copy(cc);m.emissiveIntensity=.32+.55*Math.min(1,Math.max(0,(cc.r-cc.b)*3))}}})();   // สีเมฆตามเวลา (ขาว → ส้มอมชมพู → น้ำเงินมืด) = สีเมฆบนโดมท้องฟ้า ; กลางคืนไม่สว่างลอยเด่น ; ตอนเย็นเรืองแสงส้มอมชมพูมากขึ้น (แสงอาทิตย์ตกสะท้อนท้องเมฆ)   // หมุน ~1 รอบ / 90 นาที (เมฆไกล 3 กม. เลื่อน ~3.6 ม./วินาที)
+
 // ===== ดาวระยิบระยับ (เห็นเฉพาะกลางคืน): จุด 2,600 ดวงบนโดมรัศมี 11 กม. ตามกล้อง ; ขนาด/ความสว่างกะพริบตามเวลาแบบสุ่มเฟส ; สีขาว/ฟ้า/เหลืองอ่อนปนกัน ; จางลงใกล้ขอบฟ้า
 const STARS=(()=>{const N=2600,pos=new Float32Array(N*3),ph=new Float32Array(N),sz=new Float32Array(N),cc=new Float32Array(N*3);let sd=99;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
  for(let i=0;i<N;i++){const th=r()*Math.PI*2,y=Math.pow(.03+r()*.97,.8),rr=Math.sqrt(1-y*y),RS=11000;pos.set([Math.cos(th)*rr*RS,y*RS,Math.sin(th)*rr*RS],i*3);ph[i]=r()*6.283;sz[i]=1.3+Math.pow(r(),3)*3.4;const t=r();cc.set(t<.15?[.75,.85,1]:t<.3?[1,.9,.72]:[1,1,1],i*3)}
@@ -4052,8 +4079,8 @@ let dn=null;const rc=new THREE.Raycaster(),pt=new THREE.Vector2();
 const onDown=e=>{dn=[e.clientX,e.clientY]};
 const onUp=e=>{if(!dn)return;if(Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5){dn=null;userCam();return}dn=null;   // ลากหมุน/เลื่อนกล้องเอง → หยุดหมุนอัตโนมัติ
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
- const hs=rc.intersectObjects(iconTargets()),hi=hs.find(h=>h.object.userData.isIcon)||hs[0];if(hi){stopAuto();select(hi.object.userData.pickId);return}   // กดไอคอน/ป้ายตัวเลข: ตัวไอคอนได้ก่อนป้าย (ป้ายอีกตัวอาจบังอยู่)
- const h=rc.intersectObjects(pick.filter(o=>o.visible))[0];if(h){stopAuto();select(h.object.userData.id)}};           // คลิก object → หยุดหมุนอัตโนมัติ
+ const hs=rc.intersectObjects(iconTargets()),hi=hs.find(h=>h.object.userData.isIcon)||hs[0];if(hi){stopAuto();select(hi.object.userData.pickId,e.button!==2);return}   // กดไอคอน/ป้ายตัวเลข: ตัวไอคอนได้ก่อนป้าย (ป้ายอีกตัวอาจบังอยู่)
+ const h=rc.intersectObjects(pick.filter(o=>o.visible))[0];if(h){stopAuto();select(h.object.userData.id,e.button!==2)}};   // คลิกซ้าย = ซูมกล้องไปที่จุด + ป้ายรายละเอียด ; คลิกขวา (ไม่ลาก) = แสดงป้ายอย่างเดียว กล้องอยู่ที่เดิม           // คลิก object → หยุดหมุนอัตโนมัติ
 const iconTargets=()=>{const a=[];for(const o of ICONS)if(o.visible&&o.userData.pickId){a.push(o);if(o.userData.lb)a.push(o.userData.lb)}return a};
 let mvT=0;const onMove=e=>{if(e.buttons)return;const now=performance.now();if(now-mvT<60)return;mvT=now;              // เคอร์เซอร์รูปมือเมื่อชี้ไอคอน
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
@@ -4083,7 +4110,7 @@ function loop(){if(!alive||!running)return;raf=requestAnimationFrame(loop);
  {const t=ctl.target,TR=LAND==='factory'?420:4800;if(t.y<0){cam.position.y-=t.y;t.y=0}const tr=Math.hypot(t.x,t.z-C);if(tr>TR){const k=TR/tr,ox=t.x*(1-k),oz=(t.z-C)*(1-k);t.x-=ox;t.z-=oz;cam.position.x-=ox;cam.position.z-=oz}}   // จุดที่มองไม่ลงใต้ดิน และไม่หลุดออกนอกฉาก
  {const d=cam.position.distanceTo(ctl.target);{const nn=Math.min(60,Math.max(1,d*.015));if(Math.abs(cam.near-nn)>cam.near*.05){cam.near=nn;cam.updateProjectionMatrix()}}   // ระยะ near ตามระยะซูม: ซูมไกลแล้วความละเอียด depth พอ ไม่เกิดผิวซ้อนกระพริบเป็นลาย (z-fighting)
   if(LAND==="factory"){scene.fog.near=d*.7+140;scene.fog.far=d+1150}else{scene.fog.near=Math.max(450,d*.9);scene.fog.far=scene.fog.near+(SURR_BLD&&SURR_BLD.visible?5000:1050)}}   // เปิดธรรมชาติ: หมอกบางลงให้เห็นเทือกเขา
- skyDome.position.copy(cam.position);skyU.uT.value=now*.001;STARS.position.copy(cam.position);STARS.material.uniforms.uT.value=now*.001;STARS.material.uniforms.uN.value=Math.max(0,NIGHTK*1.15-.15);if(SEA_N)SEA_N.offset.set(now*1.2e-5,now*.8e-5);if(AP.upd)AP.upd(now);for(const w of WIND)w.rotation.x=now*.0011*w.userData.sp+w.userData.ph;if(WIND.avl)WIND.avl.color.setHex(NIGHTK>.3&&now%1600<350?0xff2a2a:0x3a0606);if(AVL2){const on=(now+700)%1600<350;AVL2.color.setHex(on?0xff2a2a:0x3a0606);AVLS.opacity=on?.2+.8*NIGHTK:0}   // ไฟเตือนอากาศยานกะพริบตอนกลางคืน   // คลื่นทะเลเลื่อนช้า ๆ
+ CLOUDS.upd(now);BAO.tick(now*.001);skyDome.position.copy(cam.position);skyU.uT.value=now*.001;STARS.position.copy(cam.position);STARS.material.uniforms.uT.value=now*.001;STARS.material.uniforms.uN.value=Math.max(0,NIGHTK*1.15-.15);if(SEA_N)SEA_N.offset.set(now*1.2e-5,now*.8e-5);if(AP.upd)AP.upd(now);for(const w of WIND)w.rotation.x=now*.0011*w.userData.sp+w.userData.ph;if(WIND.avl)WIND.avl.color.setHex(NIGHTK>.3&&now%1600<350?0xff2a2a:0x3a0606);if(AVL2){const on=(now+700)%1600<350;AVL2.color.setHex(on?0xff2a2a:0x3a0606);AVLS.opacity=on?.2+.8*NIGHTK:0}   // ไฟเตือนอากาศยานกะพริบตอนกลางคืน   // คลื่นทะเลเลื่อนช้า ๆ
  if(MOON.k>.01)MOON.s.forEach(o=>o.position.copy(cam.position).addScaledVector(MOON.dir,MOON.D));                                                       // โดมท้องฟ้าตามกล้อง + เมฆลอยช้า ๆ   // หมอกถอยตามระยะกล้อง (มุมด้านบนจอแคบ)
  renderer.render(scene,cam)}
 function startLoop(){if(running||!alive||!attached)return;running=true;loop.t=0;raf=requestAnimationFrame(loop)}   // loop.t=0 → เฟรมแรกหลังเริ่มใหม่ dt=0 (รถไม่กระโดด)
@@ -4095,12 +4122,12 @@ function detach(){attached=false;stopLoop();ro.disconnect();dn=null;
  if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);if(compassEl.parentNode)compassEl.parentNode.removeChild(compassEl)}
 function attach(h,o){if(!alive)return;if(attached)detach();if(o)Object.assign(opts,o);host=h;attached=true;
  host.appendChild(renderer.domElement);host.appendChild(compassEl);ro.observe(host);size();ready.then(startLoop)}
-function dispose(){alive=false;stopLoop();ro.disconnect();
+function dispose(){alive=false;stopLoop();clearTimeout(BAOT);BAO.dispose();ro.disconnect();
  renderer.domElement.removeEventListener('pointerdown',onDown);renderer.domElement.removeEventListener('pointerup',onUp);renderer.domElement.removeEventListener('pointermove',onMove);renderer.domElement.removeEventListener('wheel',onWheel);ctl.dispose();
  const seen=new Set();scene.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose()}
   const ms=Array.isArray(o.material)?o.material:o.material?[o.material]:[];ms.forEach(m=>{if(seen.has(m))return;seen.add(m);Object.values(m).forEach(v=>{if(v&&v.isTexture)v.dispose()});m.dispose()})});
  renderer.dispose();if(renderer.domElement.parentNode===host)host.removeChild(renderer.domElement);if(compassEl.parentNode===host)host.removeChild(compassEl)}
-function setSurroundings(on){if(SURR_BLD)SURR_BLD.visible=!!on&&LAND!=='factory'}
+function setSurroundings(on){if(SURR_BLD)SURR_BLD.visible=!!on&&LAND!=='factory';if(typeof BAO!=='undefined'&&BAOT&&alive)BAO.bake()}   // อบ AO ใหม่ (ตึก/ต้นไม้รอบนอกเปิด-ปิด)
 let ICONS_ON=true,ICON_HIDE=new Set();   // ICONS_ON = ปุ่มไอคอน/ตัวเลข, ICON_HIDE = key เซ็นเซอร์ที่ปิดใช้งาน (หน้าตั้งค่า)
 function applyIcons(){for(const sp of ICONS){const v=ICONS_ON&&!ICON_HIDE.has(sp.userData.key);sp.visible=v;if(sp.userData.lb)sp.userData.lb.visible=v;for(const o of sp.userData.st||[])o.visible=v;if(sp.userData.sh)sp.userData.sh.visible=v}}
 function setIcons(on){ICONS_ON=!!on;applyIcons()}
@@ -4129,6 +4156,9 @@ if(LAND==='factory'){   // เฉพาะโมเดลโรงงาน: ซ
   if(B.min.x>=FB.x0&&B.max.x<=FB.x1&&B.min.z>=FB.z0&&B.max.z<=FB.z1)continue;
   if(c.children.length&&!c.isMesh)walk(c);else trim(c)}};
  walk(scene)}
+// เงาแบบอบไว้ล่วงหน้า (baked AO): ซอกมุม ผนังจรดพื้น ใต้ต้นไม้/หลังคา มืดลงนุ่ม ๆ — อบครั้งเดียวหลังเริ่มฉาก 1.5 วินาที (รถที่วิ่งอยู่ไม่ถูกอบ) ต้นทุนต่อเฟรม ≈ อ่าน texture 2 ครั้ง
+const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:2048});BAO.patch(scene);let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
+ready.then(()=>{BAO.snapshot();BAOT=window.setTimeout(()=>{if(alive)console.info(`[factoryScene3d] baked AO: ${BAO.bake().toFixed(0)} ms`)},1500)});
 console.info(`[factoryScene3d] scene built: ${(performance.now()-T_BUILD).toFixed(0)} ms, objects ${scene.children.length}`);
 ready.then(()=>console.info(`[factoryScene3d] shaders ready: ${(performance.now()-T_BUILD).toFixed(0)} ms from start`));
 return {landscape:LAND,setSun,setRotateSpeed,setTone,select,setView,getCamera,setOverview,setLabels,setSolar,setAutoRotate,setTime,setMeter,setLevel,setAlarm,setIcons,setHiddenIcons,setSurroundings,ready,attach,detach,dispose}

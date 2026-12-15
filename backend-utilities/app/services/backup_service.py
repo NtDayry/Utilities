@@ -70,6 +70,8 @@ BACKUP_TABLES = [
     "bo_readings",
     "so_points",
     "so_readings",
+    "ch_points",
+    "ch_readings",
 ]
 assert all(t in TABLE_SCHEMA for t in BACKUP_TABLES), "every backup table needs a schema in app/db/schemas.py"
 # ไฟล์ backup เก็บชื่อตารางสั้น (ไม่มี schema) → backup เก่าก่อนแยก schema ยัง restore ได้
@@ -87,6 +89,7 @@ _CONFLICT_KEYS: dict[str, tuple[str, ...]] = {
     "ww_readings": ("time", "system_id", "metric"),
     "bo_readings": ("time", "system_id", "metric"),
     "so_readings": ("time", "system_id", "metric"),
+    "ch_readings": ("time", "system_id", "metric"),
 }
 _RESTORE_BATCH = 1000
 
@@ -1555,13 +1558,13 @@ class BackupService:
                             query_sql += ' WHERE created_at >= :cutoff OR (updated_at IS NOT NULL AND updated_at >= :cutoff)'
                             params["cutoff"] = cutoff_aware
                         # ส่วน Utilities (ระบบน้ำ)
-                        elif table_name in ("water_systems", "el_points", "ww_points", "bo_points", "so_points", "alarm_settings", "app_settings", "pw_mqtt_broker", "pw_mqtt_mappings"):
+                        elif table_name in ("water_systems", "el_points", "ww_points", "bo_points", "so_points", "ch_points", "alarm_settings", "app_settings", "pw_mqtt_broker", "pw_mqtt_mappings"):
                             query_sql += ' WHERE updated_at >= :cutoff'
                             params["cutoff"] = cutoff_aware
                         elif table_name == "alarm_events":
                             query_sql += ' WHERE started_at >= :cutoff OR (ended_at IS NOT NULL AND ended_at >= :cutoff) OR (ack_at IS NOT NULL AND ack_at >= :cutoff)'
                             params["cutoff"] = cutoff_aware
-                        elif table_name in ("readings", "el_readings", "ww_readings", "bo_readings", "so_readings"):
+                        elif table_name in ("readings", "el_readings", "ww_readings", "bo_readings", "so_readings", "ch_readings"):
                             query_sql += ' WHERE time >= :cutoff'
                             params["cutoff"] = cutoff_aware
                         elif table_name in ("roles", "permissions", "role_permissions"):

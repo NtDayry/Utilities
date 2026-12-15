@@ -46,7 +46,8 @@ log = logging.getLogger("utilities.ingest")
 FLUSH_SEC = 2.0
 QUEUE_MAX = 50_000
 READINGS_TABLE = {"water": ("water_supply", "readings"), "electrical": ("electrical", "el_readings"), "wastewater": ("wastewater", "ww_readings"),
-                 "boiler": ("boiler", "bo_readings"), "solar": ("solar", "so_readings")}
+                 "boiler": ("boiler", "bo_readings"), "solar": ("solar", "so_readings"),
+                 "chiller": ("chiller", "ch_readings")}
 Ref = tuple[str, str]  # (domain, id)
 # ผู้ฟังค่าล่าสุดของจุดวัด (WebSocket): (domain, id) = จุดนั้นเปลี่ยน ; (domain, None) = รายการจุดของ domain เปลี่ยน (ส่ง snapshot ใหม่)
 PointListener = Callable[[str, "str | None"], None]

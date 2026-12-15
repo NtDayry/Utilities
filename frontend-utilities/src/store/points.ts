@@ -24,8 +24,8 @@ interface PointsStore {
 }
 
 const EMPTY: DomainState = { loaded: false, loading: false, error: null, points: [] };
-const ENTITY: Record<PointDomain, string> = { electrical: 'electrical_point', wastewater: 'wastewater_unit', boiler: 'boiler_unit', solar: 'solar_unit' };
-const emptyDomains = (): Record<PointDomain, DomainState> => ({ electrical: EMPTY, wastewater: EMPTY, boiler: EMPTY, solar: EMPTY });
+const ENTITY: Record<PointDomain, string> = { electrical: 'electrical_point', wastewater: 'wastewater_unit', boiler: 'boiler_unit', solar: 'solar_unit', chiller: 'chiller_unit' };
+const emptyDomains = (): Record<PointDomain, DomainState> => ({ electrical: EMPTY, wastewater: EMPTY, boiler: EMPTY, solar: EMPTY, chiller: EMPTY });
 const forAudit = (p: PointConfig | undefined) =>
   p && p.broker ? { ...p, broker: { ...p.broker, password: p.broker.password ? BROKER_PASSWORD_MASK : '' } } : p;
 const inflight: Partial<Record<PointDomain, Promise<void>>> = {};

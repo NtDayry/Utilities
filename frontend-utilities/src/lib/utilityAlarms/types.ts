@@ -9,7 +9,7 @@
  * รายการเซนเซอร์ (catalog) backend สร้างจากระบบ/จุดในฐานข้อมูล และเป็นผู้ประเมินกฎทุกข้อความ MQTT
  */
 
-export type UtilitySystem = 'water' | 'electrical' | 'wastewater' | 'boiler' | 'solar';
+export type UtilitySystem = 'water' | 'electrical' | 'wastewater' | 'boiler' | 'solar' | 'chiller';
 export type AlarmSeverity = 'critical' | 'warning' | 'info';
 /** HH/H/L/LL = analog · STATE = digital ตรงสถานะแจ้งเตือน · COMM = ขาดการสื่อสาร */
 export type AlarmLevel = 'HH' | 'H' | 'L' | 'LL' | 'STATE' | 'COMM';
@@ -58,6 +58,10 @@ export interface AlarmSensorDef {
   stateEn?: string;
   /** digital ที่หมายถึงการขาดการสื่อสาร → level COMM */
   comm?: boolean;
+  /** หมวดย่อย (เช่น voltage / current / power) — หน้าตั้งค่าจัดกลุ่มย่อยตามนี้ */
+  category?: string;
+  /** ตรวจเฉพาะตอน metric นี้ = 1 (เช่น running ของเครื่องปั่นไฟ) */
+  whenOn?: string;
   /** ค่าตั้งต้นของกฎ */
   defaults: Partial<Omit<AlarmRule, 'sensorKey'>>;
 }

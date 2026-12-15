@@ -284,7 +284,7 @@ export default function SolarDashboardView() {
 }
 
 // ---------------------------------------------------------------- KPI
-function Stat({ label, value, unit, icon, hint, progress }: { label: string; value: string; unit: string; icon: ReactNode; hint?: string; progress?: number | null }) {
+export function Stat({ label, value, unit, icon, hint, progress }: { label: string; value: string; unit: string; icon: ReactNode; hint?: string; progress?: number | null }) {
   return (
     <div className="bg-white px-5 py-4 dark:bg-gray-900">
       <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400">
@@ -305,7 +305,7 @@ function Stat({ label, value, unit, icon, hint, progress }: { label: string; val
   );
 }
 
-function MiniStat({ icon, label, value, unit }: { icon: ReactNode; label: string; value: string; unit: string }) {
+export function MiniStat({ icon, label, value, unit }: { icon: ReactNode; label: string; value: string; unit: string }) {
   return (
     <div>
       <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
@@ -320,12 +320,27 @@ function MiniStat({ icon, label, value, unit }: { icon: ReactNode; label: string
   );
 }
 
-function Card({ title, icon, action, className = '', children }: { title: string; icon: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
+export function Card({
+  title,
+  icon,
+  action,
+  className = '',
+  accentText = ACCENT.text,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  /** สีไอคอนหัวการ์ด (ค่าเริ่มต้น = สีระบบโซลาร์) */
+  accentText?: string;
+  children: ReactNode;
+}) {
   return (
     <section className={`flex flex-col rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${className}`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
-          <span className={ACCENT.text}>{icon}</span>
+          <span className={accentText}>{icon}</span>
           {title}
         </h2>
         {action}
@@ -344,7 +359,7 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 const weekStart = (d: Date) => addDays(d, -((d.getDay() + 6) % 7)); // วันจันทร์
 
 /** ปุ่มเลือกช่วง วัน / สัปดาห์ / เดือน / ปี */
-function PeriodPicker({ value, onChange }: { value: ChartPeriod; onChange: (p: ChartPeriod) => void }) {
+export function PeriodPicker({ value, onChange }: { value: ChartPeriod; onChange: (p: ChartPeriod) => void }) {
   const { t } = useTranslation();
   return (
     <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-gray-700 dark:bg-gray-800">

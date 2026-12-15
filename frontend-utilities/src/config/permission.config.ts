@@ -50,8 +50,16 @@ export const PermissionConfig = {
     solar_alarms: [PM.Solar.Alarms],
     solar_alarm_settings: [PM.Solar.AlarmSettings],
 
+    // ระบบชิลเลอร์
+    chiller_view: [PM.Chiller.View],
+    chiller_reports: [PM.Chiller.Reports],
+    chiller_alarms: [PM.Chiller.Alarms],
+    chiller_alarm_settings: [PM.Chiller.AlarmSettings],
+    chiller_settings: [PM.Chiller.Settings],
+    chiller_control: [PM.Chiller.Control],
+
     // Alarm รวมทุกระบบ (/alarms): มีสิทธิ์ดู alarm อย่างน้อยหนึ่งระบบ — แต่ละระบบในหน้ากรองตามสิทธิ์ของระบบนั้น
-    alarm_center: [PM.PurifiedWater.Alarms, PM.Water.Alarms, PM.Electrical.Alarms, PM.Wastewater.Alarms, PM.Boiler.Alarms, PM.Solar.Alarms],
+    alarm_center: [PM.PurifiedWater.Alarms, PM.Water.Alarms, PM.Electrical.Alarms, PM.Wastewater.Alarms, PM.Boiler.Alarms, PM.Solar.Alarms, PM.Chiller.Alarms],
     solar_settings: [PM.Solar.Settings],
 
     // ระบบส่วนกลาง

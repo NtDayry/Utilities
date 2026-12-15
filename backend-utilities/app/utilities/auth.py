@@ -76,6 +76,7 @@ ANY_SETTINGS_PERMS = (
     "wastewater:settings",
     "boiler:settings",
     "solar:settings",
+    "chiller:settings",
 )
 
 

@@ -29,6 +29,8 @@ import { useHasPermission } from '@/hooks/usePermission';
 type LimitKey = 'll' | 'l' | 'h' | 'hh';
 const LIMIT_KEYS: LimitKey[] = ['ll', 'l', 'h', 'hh'];
 type ChannelKey = 'notifyWeb' | 'notifyLine' | 'notifyEmail';
+const CATEGORY_ORDER = ['voltage', 'current', 'power', 'quality', 'gen_status', 'engine', 'mains', 'ats', 'comm'];
+const catIndex = (c: string) => (CATEGORY_ORDER.includes(c) ? CATEGORY_ORDER.indexOf(c) : CATEGORY_ORDER.length - 0.5);
 const CHANNELS: { key: ChannelKey; icon: React.ReactNode }[] = [
   { key: 'notifyWeb', icon: <Monitor className="size-3.5" /> },
   { key: 'notifyLine', icon: <MessageCircle className="size-3.5" /> },
@@ -138,7 +140,9 @@ export default function UtilityAlarmSettings({ system }: { system: UtilitySystem
     const m = new Map<string, { v: number | null; state: ReturnType<typeof evaluate> }>();
     for (const s of catalog.sensors) {
       const v = catalog.values[s.key] ?? null;
-      m.set(s.key, { v, state: rules[s.key] ? evaluate(s, rules[s.key], v) : { level: null, severity: null } });
+      // ตรวจเฉพาะตอนเครื่องเดิน (whenOn) — เครื่องหยุดอยู่ = ไม่ประเมิน (ตรงกับ backend)
+      const gated = !!s.whenOn && (catalog.values[`${s.ref}.${s.whenOn}`] ?? 0) < 0.5;
+      m.set(s.key, { v, state: rules[s.key] && !gated ? evaluate(s, rules[s.key], v) : { level: null, severity: null } });
     }
     return m;
   }, [catalog, rules]);
@@ -393,72 +397,28 @@ function GroupCard({ group, sensors, shown, rules, live, errors, isOpen, canEdit
   const groupErr = sensors.some((s) => errors.has(s.key));
   const allOn = (c: ChannelKey) => sensors.every((s) => rules[s.key][c]);
 
-  return (
-    <div className={`${card} overflow-hidden ${groupErr ? 'border-error-300 dark:border-error-500/40' : ''}`}>
-      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
-        <button type="button" onClick={onToggleOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <span className="rounded-xl bg-brand-50 p-2.5 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">{groupIcon(group)}</span>
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-gray-800 dark:text-white/90">{isEn ? group.en : group.th}</span>
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300">
-                {t('utility_alarms.settings.enabled_of', { a: enabled, b: sensors.length })}
-              </span>
-              {alarming > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-error-50 px-2 py-0.5 text-[11px] font-semibold text-error-600 dark:bg-error-500/15 dark:text-error-400">
-                  <span className="size-1.5 animate-pulse rounded-full bg-error-500" /> {t('utility_alarms.settings.alarming_n', { n: alarming })}
-                </span>
-              )}
-            </span>
-            <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{isEn ? group.descEn : group.descTh}</span>
-          </span>
-        </button>
+  // ---- กลุ่มย่อย: อุปกรณ์ (ref) → หมวด (category)
+  const forced = isOpen && shown.length !== sensors.length; // ค้นหา / เฉพาะที่แจ้งเตือน → เปิดทุกอุปกรณ์
+  const devices = useMemo(() => {
+    const m = new Map<string, AlarmSensorDef[]>();
+    for (const s of sensors) {
+      const a = m.get(s.ref);
+      if (a) a.push(s);
+      else m.set(s.ref, [s]);
+    }
+    return [...m.entries()];
+  }, [sensors]);
+  const multiDevice = devices.length > 1;
+  const [openDev, setOpenDev] = useState<Set<string>>(() => new Set(devices.length <= 1 ? devices.map(([ref]) => ref) : []));
+  const toggleDev = (ref: string) => setOpenDev((o) => {
+    const n = new Set(o);
+    if (n.has(ref)) n.delete(ref);
+    else n.add(ref);
+    return n;
+  });
+  const shownSet = new Set(shown.map((s) => s.key));
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1 rounded-lg bg-gray-100 p-0.5 dark:bg-white/5" title={t('utility_alarms.settings.group_channels')}>
-            {CHANNELS.map((c) => {
-              const on = allOn(c.key);
-              return (
-                <button
-                  key={c.key}
-                  type="button"
-                  disabled={!canEdit}
-                  title={t(`utility_alarms.channel.${c.key}`)}
-                  onClick={() => updateMany(keys, { [c.key]: !on })}
-                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed ${on ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-800 dark:text-brand-400' : 'text-gray-400'}`}
-                >
-                  {c.icon}
-                  <span className="hidden sm:inline">{t(`utility_alarms.channel_short.${c.key}`)}</span>
-                </button>
-              );
-            })}
-          </div>
-          <Toggle checked={enabled === sensors.length} disabled={!canEdit} title={t('utility_alarms.settings.group_toggle')} onChange={(v) => updateMany(keys, { enabled: v })} />
-          <button type="button" onClick={onToggleOpen} className="rounded-md p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
-            <ChevronDown className={`size-5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {isOpen && (
-        <div className="custom-scrollbar overflow-x-auto border-t border-gray-100 dark:border-gray-700">
-          <table className="w-full min-w-[980px] text-sm">
-            <thead className="bg-gray-50 text-xs font-semibold text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
-              <tr>
-                <th className="w-14 px-4 py-2.5 text-left">{t('utility_alarms.settings.col.on')}</th>
-                <th className="px-3 py-2.5 text-left">{t('utility_alarms.settings.col.sensor')}</th>
-                <th className="w-32 px-3 py-2.5 text-right">{t('utility_alarms.settings.col.now')}</th>
-                <th className="w-24 px-2 py-2.5 text-center text-error-600 dark:text-error-400">LL</th>
-                <th className="w-24 px-2 py-2.5 text-center text-warning-600 dark:text-warning-400">L</th>
-                <th className="w-24 px-2 py-2.5 text-center text-warning-600 dark:text-warning-400">H</th>
-                <th className="w-24 px-2 py-2.5 text-center text-error-600 dark:text-error-400">HH</th>
-                <th className="w-24 px-2 py-2.5 text-center">{t('utility_alarms.settings.col.delay')}</th>
-                <th className="w-32 px-2 py-2.5 text-center">{t('utility_alarms.settings.col.channels')}</th>
-                <th className="w-12 px-2 py-2.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-              {shown.map((s) => {
+  const renderRow = (s: AlarmSensorDef) => {
                 const r = rules[s.key];
                 const lv = live.get(s.key);
                 const bad = errors.get(s.key) ?? [];
@@ -474,7 +434,7 @@ function GroupCard({ group, sensors, shown, rules, live, errors, isOpen, canEdit
                         {isEn ? s.en : s.th}
                         {s.unit && <span className="ml-1 text-xs font-normal text-gray-400">({s.unit})</span>}
                       </span>
-                      <span className="block text-xs text-gray-500 dark:text-gray-400">{isEn ? s.deviceEn : s.deviceTh}</span>
+                      {!multiDevice && <span className="block text-xs text-gray-500 dark:text-gray-400">{isEn ? s.deviceEn : s.deviceTh}</span>}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <span className="inline-flex items-center justify-end gap-1.5">
@@ -540,7 +500,158 @@ function GroupCard({ group, sensors, shown, rules, live, errors, isOpen, canEdit
                     </td>
                   </tr>
                 );
+  };
+
+  const catRows = (list: AlarmSensorDef[]) => {
+    const cats = new Map<string, AlarmSensorDef[]>();
+    for (const s of list) {
+      const c = s.category ?? '';
+      const a = cats.get(c);
+      if (a) a.push(s);
+      else cats.set(c, [s]);
+    }
+    const ordered = [...cats.entries()].sort((a, b) => catIndex(a[0]) - catIndex(b[0]));
+    if (ordered.length === 1 && !ordered[0][0]) return ordered[0][1].map(renderRow);
+    return ordered.flatMap(([c, items]) => {
+      const vis = items.filter((s) => shownSet.has(s.key));
+      if (!vis.length) return [];
+      const on = items.filter((s) => rules[s.key].enabled).length;
+      return [
+        <tr key={`cat:${items[0].ref}:${c}`} className="bg-gray-50/60 dark:bg-white/[0.015]">
+          <td className="px-4 py-1.5">
+            <Toggle size="sm" checked={on === items.length} disabled={!canEdit} title={t('utility_alarms.settings.category_toggle')} onChange={(v) => updateMany(items.map((s) => s.key), { enabled: v })} />
+          </td>
+          <td colSpan={9} className="px-3 py-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{t(`utility_alarms.category.${c || 'other'}`)}</span>
+            <span className="ml-2 text-[11px] text-gray-400">{on}/{items.length}</span>
+          </td>
+        </tr>,
+        ...vis.map(renderRow),
+      ];
+    });
+  };
+
+  const renderBody = () => {
+    if (!multiDevice) return catRows(shown.length === sensors.length ? sensors : shown);
+    return devices.flatMap(([ref, items]) => {
+      const vis = items.filter((s) => shownSet.has(s.key));
+      if (!vis.length) return [];
+      const devOpen = forced || openDev.has(ref);
+      const on = items.filter((s) => rules[s.key].enabled).length;
+      const alarm = items.filter((s) => live.get(s.key)?.state.level).length;
+      const keysDev = items.map((s) => s.key);
+      const first = items[0];
+      return [
+        <tr key={`dev:${ref}`} className="border-t-2 border-gray-200 bg-brand-50/40 dark:border-gray-700 dark:bg-brand-500/[0.04]">
+          <td className="px-4 py-2">
+            <Toggle size="sm" checked={on === items.length} disabled={!canEdit} title={t('utility_alarms.settings.device_toggle')} onChange={(v) => updateMany(keysDev, { enabled: v })} />
+          </td>
+          <td colSpan={7} className="px-3 py-2">
+            <button type="button" onClick={() => toggleDev(ref)} className="flex items-center gap-2 text-left">
+              <ChevronDown className={`size-4 text-gray-500 transition-transform ${devOpen ? 'rotate-180' : ''}`} />
+              <span className="font-semibold text-gray-800 dark:text-white/90">{isEn ? first.deviceEn : first.deviceTh}</span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] text-gray-600 shadow-theme-xs dark:bg-white/10 dark:text-gray-300">
+                {t('utility_alarms.settings.enabled_of', { a: on, b: items.length })}
+              </span>
+              {alarm > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-error-50 px-2 py-0.5 text-[11px] font-semibold text-error-600 dark:bg-error-500/15 dark:text-error-400">
+                  <span className="size-1.5 animate-pulse rounded-full bg-error-500" /> {t('utility_alarms.settings.alarming_n', { n: alarm })}
+                </span>
+              )}
+            </button>
+          </td>
+          <td className="px-2 py-2">
+            <div className="flex justify-center gap-1">
+              {CHANNELS.map((c) => {
+                const all = items.every((s) => rules[s.key][c.key]);
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    disabled={!canEdit}
+                    title={t(`utility_alarms.channel.${c.key}`)}
+                    onClick={() => updateMany(keysDev, { [c.key]: !all })}
+                    className={`rounded-md p-1.5 transition disabled:cursor-not-allowed ${all ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400' : 'text-gray-300 hover:text-gray-500 dark:text-gray-600'}`}
+                  >
+                    {c.icon}
+                  </button>
+                );
               })}
+            </div>
+          </td>
+          <td />
+        </tr>,
+        ...(devOpen ? catRows(vis.length === items.length ? items : vis) : []),
+      ];
+    });
+  };
+
+  return (
+    <div className={`${card} overflow-hidden ${groupErr ? 'border-error-300 dark:border-error-500/40' : ''}`}>
+      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+        <button type="button" onClick={onToggleOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <span className="rounded-xl bg-brand-50 p-2.5 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400">{groupIcon(group)}</span>
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-gray-800 dark:text-white/90">{isEn ? group.en : group.th}</span>
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                {t('utility_alarms.settings.enabled_of', { a: enabled, b: sensors.length })}
+              </span>
+              {alarming > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-error-50 px-2 py-0.5 text-[11px] font-semibold text-error-600 dark:bg-error-500/15 dark:text-error-400">
+                  <span className="size-1.5 animate-pulse rounded-full bg-error-500" /> {t('utility_alarms.settings.alarming_n', { n: alarming })}
+                </span>
+              )}
+            </span>
+            <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{isEn ? group.descEn : group.descTh}</span>
+          </span>
+        </button>
+
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 rounded-lg bg-gray-100 p-0.5 dark:bg-white/5" title={t('utility_alarms.settings.group_channels')}>
+            {CHANNELS.map((c) => {
+              const on = allOn(c.key);
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  disabled={!canEdit}
+                  title={t(`utility_alarms.channel.${c.key}`)}
+                  onClick={() => updateMany(keys, { [c.key]: !on })}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed ${on ? 'bg-white text-brand-600 shadow-theme-xs dark:bg-gray-800 dark:text-brand-400' : 'text-gray-400'}`}
+                >
+                  {c.icon}
+                  <span className="hidden sm:inline">{t(`utility_alarms.channel_short.${c.key}`)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Toggle checked={enabled === sensors.length} disabled={!canEdit} title={t('utility_alarms.settings.group_toggle')} onChange={(v) => updateMany(keys, { enabled: v })} />
+          <button type="button" onClick={onToggleOpen} className="rounded-md p-1 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">
+            <ChevronDown className={`size-5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {isOpen && (
+        <div className="custom-scrollbar overflow-x-auto border-t border-gray-100 dark:border-gray-700">
+          <table className="w-full min-w-[980px] text-sm">
+            <thead className="bg-gray-50 text-xs font-semibold text-gray-500 dark:bg-white/[0.02] dark:text-gray-400">
+              <tr>
+                <th className="w-14 px-4 py-2.5 text-left">{t('utility_alarms.settings.col.on')}</th>
+                <th className="px-3 py-2.5 text-left">{t('utility_alarms.settings.col.sensor')}</th>
+                <th className="w-32 px-3 py-2.5 text-right">{t('utility_alarms.settings.col.now')}</th>
+                <th className="w-24 px-2 py-2.5 text-center text-error-600 dark:text-error-400">LL</th>
+                <th className="w-24 px-2 py-2.5 text-center text-warning-600 dark:text-warning-400">L</th>
+                <th className="w-24 px-2 py-2.5 text-center text-warning-600 dark:text-warning-400">H</th>
+                <th className="w-24 px-2 py-2.5 text-center text-error-600 dark:text-error-400">HH</th>
+                <th className="w-24 px-2 py-2.5 text-center">{t('utility_alarms.settings.col.delay')}</th>
+                <th className="w-32 px-2 py-2.5 text-center">{t('utility_alarms.settings.col.channels')}</th>
+                <th className="w-12 px-2 py-2.5" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+              {renderBody()}
             </tbody>
           </table>
           {sensors.some((s) => errors.has(s.key)) && <p className="px-5 py-2 text-xs text-error-600 dark:text-error-400">{t('utility_alarms.settings.order_hint')}</p>}

@@ -42,7 +42,7 @@ export interface BridgeHealth {
   /** เวลาที่ได้รับข้อความล่าสุดจาก backend (ms) ; null = ยังไม่เคย */
   lastRxAt: number | null;
 }
-export type PointsDomain = 'water' | 'electrical' | 'wastewater' | 'boiler' | 'solar';
+export type PointsDomain = 'water' | 'electrical' | 'wastewater' | 'boiler' | 'solar' | 'chiller';
 export type PointsMap = Record<string, PointLatest>;
 type PointsFn = (items: PointsMap) => void;
 

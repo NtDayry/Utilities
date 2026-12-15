@@ -2,7 +2,7 @@
  * จุดวัดไฟฟ้า / หน่วยบำบัดน้ำเสีย — ตรรกะฝั่งหน้าเว็บ (ตรงกับ backend app/utilities/points/model.py)
  * ค่าที่แสดงทั้งหมดมาจาก backend (ค่าล่าสุด / ข้อมูลย้อนหลัง) — ไม่มีข้อมูลจำลอง
  */
-import type { BoilerType, ElectricalType, FieldKind, FreeDomain, ModbusConfig, ModbusRegType, PointConfig, PointDomain, PointField, SolarType, WastewaterType, WwIcon } from '@/types/point.types';
+import type { BoilerType, ElectricalType, FieldKind, FreeDomain, ModbusConfig, ModbusRegType, PointConfig, PointDomain, PointField, SolarType, WastewaterType, WwIcon, ChillerType } from '@/types/point.types';
 import { ID_PATTERN, isValidBrokerUrl, isValidPath, isValidTopic } from '@/lib/waterSystems/model';
 import { defaultRecording } from '@/lib/recording';
 import { ALL_REG_TYPES } from '@/lib/modbus/types';
@@ -11,10 +11,11 @@ export const EL_TYPES: ElectricalType[] = ['main', 'transformer', 'chiller', 'ut
 export const WW_TYPES: WastewaterType[] = ['process', 'effluent', 'equipment'];
 export const BO_TYPES: BoilerType[] = ['boiler', 'fuel', 'water', 'equipment'];
 export const SO_TYPES: SolarType[] = ['array', 'inverter', 'equipment'];
-export const POINT_TYPES: Record<PointDomain, string[]> = { electrical: EL_TYPES, wastewater: WW_TYPES, boiler: BO_TYPES, solar: SO_TYPES };
-const DEFAULT_TYPE: Record<PointDomain, PointConfig['type']> = { electrical: 'transformer', wastewater: 'process', boiler: 'boiler', solar: 'array' };
+export const CH_TYPES: ChillerType[] = ['chiller', 'equipment'];
+export const POINT_TYPES: Record<PointDomain, string[]> = { electrical: EL_TYPES, wastewater: WW_TYPES, boiler: BO_TYPES, solar: SO_TYPES, chiller: CH_TYPES };
+const DEFAULT_TYPE: Record<PointDomain, PointConfig['type']> = { electrical: 'transformer', wastewater: 'process', boiler: 'boiler', solar: 'array', chiller: 'chiller' };
 export const WW_ICONS: WwIcon[] = ['eq', 'eqpump', 'aer', 'anae', 'sand', 'pool', 'panel', 'boiler', 'fuel', 'solar', 'generic'];
-export const FREE_DOMAINS: FreeDomain[] = ['wastewater', 'boiler', 'solar'];
+export const FREE_DOMAINS: FreeDomain[] = ['wastewater', 'boiler', 'solar', 'chiller'];
 export const isFreeDomain = (d: PointDomain): d is FreeDomain => d !== 'electrical';
 export const FIELD_KINDS: FieldKind[] = ['value', 'onoff', 'counter'];
 export const FIELD_KEY = /^[a-z][a-z0-9_]{0,31}$/;

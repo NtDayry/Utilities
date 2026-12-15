@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Cpu, Download, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Copy, Cpu, Download, Droplets, Flame, Fuel, Gauge, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Search, Snowflake, Sun, Trash2, Upload, X, type LucideIcon } from 'lucide-react';
 import { axios } from '@/api';
 import { Modal } from '@/components/ui/modal';
 import Button from '@/components/ui/button/Button';
@@ -25,7 +25,7 @@ import type { FieldKind, ModbusReg, ModbusTemplate, PointDomain, PointField } fr
  *   แก้ / ลบชุดของระบบไหนต้องมีสิทธิ์ตั้งค่าของระบบนั้น (<domain>:settings) — backend ตรวจซ้ำ
  */
 
-const DOMAINS: PointDomain[] = ['electrical', 'wastewater', 'boiler', 'solar'];
+const DOMAINS: PointDomain[] = ['electrical', 'wastewater', 'boiler', 'solar', 'chiller'];
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 const input =
@@ -55,6 +55,37 @@ function Field({ label, required, hint, error, className = '', children }: { lab
       {error ? <span className="mt-1 block text-xs text-red-500">{error}</span> : hint ? <span className="mt-1 block text-xs text-gray-400">{hint}</span> : null}
     </label>
   );
+}
+
+/** กลุ่มที่แสดงในรายการ — แยกตามชนิดอุปกรณ์ (ไฟฟ้าแตกเป็น มิเตอร์ / เครื่องปั่นไฟ / ATS จาก id + ชื่อ) */
+type GroupKey = 'meter' | 'generator' | 'ats' | 'solar' | 'wastewater' | 'boiler' | 'chiller';
+const GROUPS: { key: GroupKey; icon: LucideIcon; tone: string }[] = [
+  { key: 'meter', icon: Gauge, tone: 'bg-brand-50 text-brand-500 dark:bg-brand-500/10' },
+  { key: 'generator', icon: Fuel, tone: 'bg-orange-50 text-orange-500 dark:bg-orange-500/10' },
+  { key: 'ats', icon: ArrowLeftRight, tone: 'bg-violet-50 text-violet-500 dark:bg-violet-500/10' },
+  { key: 'solar', icon: Sun, tone: 'bg-amber-50 text-amber-500 dark:bg-amber-500/10' },
+  { key: 'wastewater', icon: Droplets, tone: 'bg-sky-50 text-sky-500 dark:bg-sky-500/10' },
+  { key: 'boiler', icon: Flame, tone: 'bg-red-50 text-red-500 dark:bg-red-500/10' },
+  { key: 'chiller', icon: Snowflake, tone: 'bg-cyan-50 text-cyan-500 dark:bg-cyan-500/10' },
+];
+const GEN_RE = /(^|[^a-z])(dse|genset|generator|gen_)|เครื่องปั่นไฟ|เครื่องกำเนิด/i;
+const ATS_RE = /(^|[^a-z])ats|transfer switch|สวิตช์สลับ/i;
+function groupOf(tpl: ModbusTemplate): GroupKey {
+  const d = tpl.domains[0];
+  if (d !== 'electrical') return d;
+  const text = `${tpl.id} ${tpl.name} ${tpl.nameEn ?? ''}`;
+  if (GEN_RE.test(text)) return 'generator';
+  if (ATS_RE.test(text)) return 'ats';
+  return 'meter';
+}
+const COLLAPSE_KEY = 'modbus-templates:collapsed';
+function loadCollapsed(): Set<GroupKey> {
+  try {
+    const x = JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]');
+    return new Set(Array.isArray(x) ? x : []);
+  } catch {
+    return new Set();
+  }
 }
 
 const regCount = (tpl: ModbusTemplate) => tpl.fields.filter((f) => f.reg).length;
@@ -98,6 +129,21 @@ export default function ModbusTemplatesSettingsPanel() {
   const [domainFilter, setDomainFilter] = useState<PointDomain | ''>('');
   const [editing, setEditing] = useState<{ tpl: ModbusTemplate; isNew: boolean } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<GroupKey>>(loadCollapsed);
+  const saveCollapsed = (next: Set<GroupKey>) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...next]));
+    } catch {
+      /* ignore */
+    }
+  };
+  const toggleGroup = (g: GroupKey) => {
+    const next = new Set(collapsed);
+    if (next.has(g)) next.delete(g);
+    else next.add(g);
+    saveCollapsed(next);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,6 +169,19 @@ export default function ModbusTemplatesSettingsPanel() {
       (x) => (!domainFilter || x.domains.includes(domainFilter)) && (!q || [x.id, x.name, x.nameEn ?? '', x.notes ?? ''].some((v) => v.toLowerCase().includes(q))),
     );
   }, [items, query, domainFilter]);
+  const grouped = useMemo(
+    () =>
+      GROUPS.map((g) => ({
+        ...g,
+        items: filtered.filter((x) => groupOf(x) === g.key).sort((a, b) => name(a).localeCompare(name(b), isEn ? 'en' : 'th')),
+      })).filter((g) => g.items.length > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filtered, isEn],
+  );
+  /** กำลังค้นหา → เปิดทุกกลุ่มที่มีผล ไม่สนสถานะพับ */
+  const searching = query.trim() !== '';
+  const isOpen = (g: GroupKey) => searching || !collapsed.has(g);
+  const allOpen = grouped.every((g) => isOpen(g.key));
 
   const openNew = () => setEditing({ tpl: blankTemplate(domainFilter || 'electrical'), isNew: true });
   const openEdit = (tpl: ModbusTemplate) =>
@@ -233,6 +292,16 @@ export default function ModbusTemplatesSettingsPanel() {
               </option>
             ))}
           </select>
+          {grouped.length > 1 && !searching && (
+            <Button
+              size="sm"
+              variant="neutral-outline"
+              onClick={() => saveCollapsed(allOpen ? new Set(grouped.map((g) => g.key)) : new Set())}
+              startIcon={allOpen ? <ChevronsDownUp className="h-4 w-4" /> : <ChevronsUpDown className="h-4 w-4" />}
+            >
+              {allOpen ? t('modbus_templates.collapse_all') : t('modbus_templates.expand_all')}
+            </Button>
+          )}
           <Button size="sm" variant="neutral-outline" onClick={load} startIcon={<RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />}>
             {t('modbus_templates.reload')}
           </Button>
@@ -246,8 +315,33 @@ export default function ModbusTemplatesSettingsPanel() {
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-300 p-10 text-center text-sm text-gray-500 dark:border-gray-700">{t('modbus_templates.empty')}</div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {filtered.map((tpl) => {
+        <div className="space-y-3">
+          {grouped.map((g) => {
+            const open = isOpen(g.key);
+            const Icon = g.icon;
+            return (
+              <section key={g.key} className="rounded-2xl border border-gray-200 bg-gray-50/60 dark:border-gray-800 dark:bg-white/[0.02]" data-template-group={g.key}>
+                <button
+                  type="button"
+                  onClick={() => !searching && toggleGroup(g.key)}
+                  aria-expanded={open}
+                  className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left hover:bg-gray-100/70 dark:hover:bg-white/[0.03]"
+                >
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${g.tone}`}>
+                    <Icon className="h-[18px] w-[18px]" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-gray-800 dark:text-white/90">{t(`modbus_templates.group.${g.key}`)}</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-gray-500 ring-1 ring-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:ring-gray-700">{g.items.length}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">{t(`modbus_templates.group_hint.${g.key}`)}</span>
+                  </span>
+                  {!searching && <ChevronDown className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />}
+                </button>
+                {open && (
+        <div className="grid gap-3 px-3 pb-3 lg:grid-cols-2">
+          {g.items.map((tpl) => {
             const d = tpl.domains[0];
             const editable = canDomain(d);
             return (
@@ -301,6 +395,11 @@ export default function ModbusTemplatesSettingsPanel() {
                   )}
                 </div>
               </div>
+            );
+          })}
+        </div>
+                )}
+              </section>
             );
           })}
         </div>

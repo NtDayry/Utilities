@@ -55,6 +55,14 @@ export const SYSTEM_META: Record<UtilitySystem, SystemMeta> = {
     settingsPath: URL.SOLAR_SETTINGS,
     dashboardPath: URL.SOLAR_DASHBOARD,
   },
+  chiller: {
+    icon: <Snowflake className="size-6" />,
+    accent: 'text-cyan-600 dark:text-cyan-400',
+    accentBg: 'bg-cyan-50 dark:bg-cyan-500/10',
+    alarmsPath: URL.CHILLER_ALARMS,
+    settingsPath: URL.CHILLER_SETTINGS,
+    dashboardPath: URL.CHILLER,
+  },
 };
 
 const GROUP_ICONS: Record<AlarmGroupDef['icon'], ReactNode> = {

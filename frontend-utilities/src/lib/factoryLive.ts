@@ -3,9 +3,10 @@
  *
  * แหล่งข้อมูล
  *   ระบบน้ำประปา      GET /points/water/latest      ถัง/บ่อ/มิเตอร์ (water_systems) + บ่อประปา+ปั๊ม (__water_supply__)
- *   ระบบไฟฟ้า         GET /points/electrical/latest  มิเตอร์ / หม้อแปลง / Chiller / CDA / เครื่องปั่นไฟ
+ *   ระบบไฟฟ้า         GET /points/electrical/latest  มิเตอร์ / หม้อแปลง / CDA / เครื่องปั่นไฟ
  *   บำบัดน้ำเสีย       GET /points/wastewater/latest
  *   Boiler / โซลาร์    GET /points/{boiler,solar}/latest (+ summary ของโซลาร์ = พลังงานวันนี้)
+ *   ชิลเลอร์          GET /points/chiller/latest (o_chiller / o_b5chiller — objectId ของจุดชิลเลอร์)
  *   Purified Water    MQTT ผ่าน backend (usePwTankLevel / usePwSensors) + สถานะเซนเซอร์ของระบบ PW
  *                     ช่องรายละเอียด = ค่าทุกตัวของระบบ PW ตามรายการเซนเซอร์ (store/pwFactoryFields)
  *   Alarm             lib/alarmCenter.ts (ร่วมกับกระดิ่ง header): เหตุการณ์จาก alarm engine ของ backend ทุกระบบ + Purified Water
@@ -26,8 +27,9 @@ import { useWaterSystems } from '@/store/waterSystems';
 import { useFactorySensorSettings, type LocName } from '@/store/factorySensorSettings';
 import { capacityM3, findMainMeter } from '@/lib/waterSystems/model';
 import { METER_OF } from '@/lib/factoryDetailLinks';
-import { EL_KEYS, SENSORS, TR_KVA, TR_PF, sensorKeys, type DetailId, type ExtraField, type MeterKey } from '@/lib/factorySensors';
+import { CH_KEYS, EL_KEYS, SENSORS, TR_KVA, TR_PF, sensorKeys, type DetailId, type ExtraField, type MeterKey } from '@/lib/factorySensors';
 import { locEn, locTh } from '@/lib/locText';
+import { chillerReadingOf, meterReadingOf, moduleCount } from '@/lib/chiller';
 import type { PointConfig, PointDomain, PointLatest } from '@/types/point.types';
 import type { AlarmSeverity, UtilitySystem } from '@/lib/utilityAlarms/types';
 import type { PwSensorStatus } from '@/hooks/usePwSensors';
@@ -55,6 +57,8 @@ export interface LiveValue {
   sev: { main?: AlarmSeverity; comm?: AlarmSeverity; field: Partial<Record<DetailId, AlarmSeverity>> };
   /** ทิศของ alarm: hi = สูงกว่าค่าที่กำหนด (H/HH), lo = ต่ำกว่า (L/LL) — ใช้แสดงลูกศร ▲/▼ หน้าค่าในป้ายรายละเอียด */
   dir: { main?: AlarmDir; field: Partial<Record<DetailId, AlarmDir>> };
+  /** alarm ที่ไปติดช่องข้างเคียง (เช่น กระแสไม่สมดุล → ช่องกระแส) — ชื่อ/ค่าของ alarm จริง ใช้แสดงแทนในรายการ alarm */
+  fieldNote?: Partial<Record<DetailId, { th: string; en: string; v: string; u: string; sev: AlarmSeverity }>>;
 }
 
 export type AlarmDir = 'hi' | 'lo';
@@ -133,6 +137,10 @@ function applyAlarms(k: MeterKey, v: LiveValue, events: CenterAlarm[] | undefine
       v.dir.main ??= alarmDir(ev);
     }
     for (const id of full[m] ?? []) {
+      if (!(b.fields[id] ?? []).includes(m) && (!v.fieldNote?.[id] || maxSev(v.fieldNote[id]!.sev, ev.severity) !== v.fieldNote[id]!.sev)) {
+        const val = ev.value === null ? '–' : ev.value.toLocaleString('en-US', { maximumFractionDigits: Math.max(0, ev.dp ?? 1) });
+        (v.fieldNote ??= {})[id] = { th: ev.nameTh, en: ev.nameEn, v: val, u: ev.unit, sev: ev.severity };
+      }
       v.fieldAlarm[id] = true;
       v.sev.field[id] = maxSev(v.sev.field[id], ev.severity);
       v.dir.field[id] ??= alarmDir(ev);
@@ -147,7 +155,7 @@ const PW_COMM: PwSensorStatus[] = ['no_signal'];
 type Source = { system: UtilitySystem; ref: string; point?: PointConfig };
 function factorySources(pts: Record<PointDomain, PointConfig[]>, systems: { id: string; kind: Parameters<typeof findMainMeter>[0][number]['kind'] }[]) {
   const out: Partial<Record<MeterKey, Source>> = {};
-  for (const d of ['electrical', 'wastewater', 'boiler', 'solar'] as PointDomain[])
+  for (const d of ['electrical', 'wastewater', 'boiler', 'solar', 'chiller'] as PointDomain[])
     for (const [k, p] of Object.entries(byKey(pts[d])) as [MeterKey, PointConfig][]) out[k] ??= { system: d, ref: p.id, point: p };
   out.pump = { system: 'water', ref: WATER_SUPPLY_SYSTEM_ID };
   for (const k of WATER_TANK_KEYS) if (systems.some((x) => x.id === k)) out[k] = { system: 'water', ref: k };
@@ -171,6 +179,21 @@ const EL_DETAIL: [DetailId, string, number][] = [
 /** alarm ของค่าที่ชื่อช่อง = ชื่อ metric (เช่น v_l1, a_l2, kvar) */
 const EL_ALARM_DIRECT: Record<string, DetailId> = Object.fromEntries(EL_DETAIL.filter(([id, metric]) => id === metric && id !== 'kw' && id !== 'kwh').map(([id]) => [id, id]));
 const EL_BUILTIN: Partial<Record<DetailId, string[]>> = Object.fromEntries(EL_DETAIL.map(([id, metric]) => [id, [metric]]));
+/**
+ * alarm ของระบบไฟฟ้า (ตามกฎในหน้าตั้งค่าการแจ้งเตือนไฟฟ้า) → ช่องบนป้ายรายละเอียด
+ * metric ที่ไม่มีช่องของตัวเอง ไปติดที่ช่องที่ใกล้ที่สุด (เช่น แรงดันไม่สมดุล → แรงดัน, โหลด % → kVA/ขนาด)
+ */
+const EL_ALARM_MAP: Record<string, DetailId | DetailId[]> = {
+  v_ll: 'v', v_l12: 'v', v_l23: 'v', v_l31: 'v', v_unbalance_pct: 'v', phase_loss: 'v',
+  a_avg: 'a', unbalance_pct: 'a',
+  load_pct: ['kva', 'size'], pf: 'pf', hz: 'hz',
+};
+const GEN_ALARM_MAP: Record<string, DetailId | DetailId[]> = {
+  ...EL_ALARM_MAP,
+  v_l1: 'v', v_l2: 'v', v_l3: 'v', a_l1: 'a', a_l2: 'a', a_l3: 'a', load_pct: 'kw', gen_load_pct: 'kw', kva: 'kw', kvar: 'kw',
+  gen_fault: 'gen_state', gen_trip: 'gen_state', gen_warning: 'gen_state', running: 'gen_state', oil_bar: 'gen_state', rpm: 'gen_state',
+  mains_v: 'gen_state', mains_hz: 'gen_state', coolant_c: 'coolant', battery_v: 'battery', fuel_l: 'fuel',
+};
 export function builtinMetrics(k: MeterKey, pwDefs: { id: DetailId; metric: string }[] = []): { main: string[]; fields: Partial<Record<DetailId, string[]>> } {
   if (k === 'gen')
     return {
@@ -182,6 +205,11 @@ export function builtinMetrics(k: MeterKey, pwDefs: { id: DetailId; metric: stri
     return {
       main: ['steam_bar'],
       fields: { fuel: ['fuel_pct'], feed: ['feed_tank_pct'], drum: ['water_level_pct'], burner: ['running', 'fault'], stack: ['stack_c'], steam_flow: ['steam_flow'], fuel_rate: ['fuel_rate'] },
+    };
+  if (CH_KEYS.includes(k))
+    return {
+      main: ['total_owt_c'],
+      fields: { ch_state: ['unit_on'], ch_iwt: ['total_iwt_c'], ch_sp: ['sp_cool_owt'] },
     };
   if (k === 'solar_fac' || k === 'solar_wh')
     return {
@@ -213,11 +241,13 @@ export function useFactoryMetricCatalog(): Partial<Record<MeterKey, MetricOption
   const ww = usePoints('wastewater').points;
   const bo = usePoints('boiler').points;
   const so = usePoints('solar').points;
+  const ch = usePoints('chiller').points;
   const lWater = usePointsLatest('water');
   const lEl = usePointsLatest('electrical');
   const lWw = usePointsLatest('wastewater');
   const lBo = usePointsLatest('boiler');
   const lSo = usePointsLatest('solar');
+  const lCh = usePointsLatest('chiller');
   const systems = useWaterSystems((s) => s.systems);
   const pwDefs = usePwFactoryFields((s) => s.defs);
   const pwFields = usePwFactoryFields((s) => s.fields);
@@ -226,9 +256,9 @@ export function useFactoryMetricCatalog(): Partial<Record<MeterKey, MetricOption
     void loadPw();
   }, [loadPw]);
   return useMemo(() => {
-    const latest: Record<UtilitySystem, Record<string, PointLatest>> = { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo };
+    const latest: Record<UtilitySystem, Record<string, PointLatest>> = { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo, chiller: lCh };
     const out: Partial<Record<MeterKey, MetricOption[]>> = {};
-    for (const [k, src] of Object.entries(factorySources({ electrical: el, wastewater: ww, boiler: bo, solar: so }, systems)) as [MeterKey, Source][]) {
+    for (const [k, src] of Object.entries(factorySources({ electrical: el, wastewater: ww, boiler: bo, solar: so, chiller: ch }, systems)) as [MeterKey, Source][]) {
       const list: MetricOption[] = [];
       for (const fd of src.point?.fields ?? []) {
         if (!fd.enabled) continue;
@@ -244,7 +274,7 @@ export function useFactoryMetricCatalog(): Partial<Record<MeterKey, MetricOption
       ...pwDefs.map((d, i) => ({ metric: d.metric, th: pwFields[i]?.th ?? d.metric, en: pwFields[i]?.en ?? d.metric, u: pwFields[i]?.u ?? '', dp: d.dp })),
     ];
     return out;
-  }, [el, ww, bo, so, lWater, lEl, lWw, lBo, lSo, systems, pwDefs, pwFields]);
+  }, [el, ww, bo, so, ch, lWater, lEl, lWw, lBo, lSo, lCh, systems, pwDefs, pwFields]);
 }
 
 export function useFactoryLive(): LiveValues {
@@ -252,11 +282,13 @@ export function useFactoryLive(): LiveValues {
   const ww = usePoints('wastewater');
   const bo = usePoints('boiler');
   const so = usePoints('solar');
+  const ch = usePoints('chiller');
   const lWater = usePointsLatest('water');
   const lEl = usePointsLatest('electrical');
   const lWw = usePointsLatest('wastewater');
   const lBo = usePointsLatest('boiler');
   const lSo = usePointsLatest('solar');
+  const lCh = usePointsLatest('chiller');
   const solarSummary = usePointsSummary('solar');
   const systems = useWaterSystems((s) => s.systems);
   const loadSystems = useWaterSystems((s) => s.load);
@@ -299,12 +331,12 @@ export function useFactoryLive(): LiveValues {
   const { percent: pwPercent, volumeM3: pwVol, capacityM3: pwCap, level: pwLevel, unit: pwUnit, status: pwStatus } = pw;
   const { value: pwValue, has: pwHas, sensorStatus: pwSensorStatus } = pw.sensors;
   return useMemo(() => {
-  const latest: Record<PointDomain | 'water', Record<string, PointLatest>> = { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo };
+  const latest: Record<PointDomain | 'water', Record<string, PointLatest>> = { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo, chiller: lCh };
   const out = {} as LiveValues;
   for (const k of ALL_KEYS) out[k] = { ...EMPTY, details: {}, fieldAlarm: {}, alarmKeys: [], sev: { field: {} }, dir: { field: {} }, unit: SENSORS.find((s) => s.key === k)?.unit ?? '' };
   const stale = (l: PointLatest | undefined) => !!l?.at && l.stale;
 
-  // ---------------- ระบบไฟฟ้า (มิเตอร์ / หม้อแปลง / Chiller / CDA / เครื่องปั่นไฟ)
+  // ---------------- ระบบไฟฟ้า (มิเตอร์ / หม้อแปลง / CDA / เครื่องปั่นไฟ)
   const elBy = byKey(el.points);
   for (const k of [...EL_KEYS, 'gen'] as MeterKey[]) {
     const p = elBy[k];
@@ -315,7 +347,8 @@ export function useFactoryLive(): LiveValues {
     v.stale = stale(l);
     v.details = Object.fromEntries(EL_DETAIL.map(([id, metric, dp]) => [id, f(m(metric), dp)]));
     // ค่าที่ไม่ได้เปิดในการตั้งค่าการรับข้อมูลของมิเตอร์ (หน้า electricity/meters/<id>) → ไม่แสดงบนแผนผังด้วย
-    if (k !== 'gen') v.off = EL_DETAIL.filter(([, metric]) => !fieldOf(p, metric)).map(([id]) => id);
+    // ค่าที่คำนวณได้ (เช่น แรงดันเฉลี่ยจาก L1-L3, kVA จาก kW/PF) แสดงด้วย ถึงจะไม่ได้เปิด field นั้นตรง ๆ
+    if (k !== 'gen') v.off = EL_DETAIL.filter(([, metric]) => !fieldOf(p, metric) && m(metric) === null).map(([id]) => id);
     const evs = alarmIdx.get(refKey('electrical', p.id));
     if (k === 'gen') {
       Object.assign(v, { value: m('fuel_pct'), unit: '%', dp: 1 });
@@ -326,14 +359,14 @@ export function useFactoryLive(): LiveValues {
         battery: f(m('battery_v'), 1),
         coolant: f(m('coolant_c'), 1),
       });
-      applyAlarms(k, v, evs, { gen_fault: 'gen_state', coolant_c: 'coolant', battery_v: 'battery', v_ll: 'v', hz: 'hz', unbalance_pct: 'a', pf: 'pf' }, ['gen_fault']);
+      applyAlarms(k, v, evs, GEN_ALARM_MAP, ['gen_fault', 'gen_trip']);
     } else {
       const hasKwh = !!fieldOf(p, 'kwh');
       Object.assign(v, hasKwh ? { value: m('kwh'), unit: 'kWh', dp: 0 } : { value: m('kw'), unit: 'kW', dp: 1 });
       // ขนาดหม้อแปลง = พิกัดของจุดวัดในฐานข้อมูล (ตั้งได้ทั้งหน้ามิเตอร์และหน้าตั้งค่าแผนผัง — ค่าเดียวกัน)
       const kva = p.ratingKva > 0 ? p.ratingKva : TR_KVA[k];
       if (kva) v.details.size = `${kva.toLocaleString('en-US')} kVA (≈ ${(kva * TR_PF).toLocaleString('en-US')} kW)`;
-      applyAlarms(k, v, evs, { ...EL_ALARM_DIRECT, v_ll: 'v', unbalance_pct: 'a', pf: 'pf', hz: 'hz' }, hasKwh ? [] : ['kw']);
+      applyAlarms(k, v, evs, { ...EL_ALARM_DIRECT, ...EL_ALARM_MAP }, hasKwh ? [] : ['kw']);
     }
   }
 
@@ -371,6 +404,35 @@ export function useFactoryLive(): LiveValues {
       };
       applyAlarms('boiler', v, alarmIdx.get(refKey('boiler', p.id)), { fuel_pct: 'fuel', feed_tank_pct: 'feed', water_level_pct: 'drum', stack_c: 'stack', fault: 'burner', running: 'burner' }, ['fault']);
     }
+  }
+
+  // ---------------- ชิลเลอร์ (ระบบชิลเลอร์ — ค่าจากตัวควบคุม Modbus ; o_chiller / o_b5chiller)
+  const chBy = byKey(ch.points);
+  for (const k of CH_KEYS) {
+    const p = chBy[k];
+    if (!p) continue;
+    const l = latest.chiller[p.id];
+    const r = chillerReadingOf(l, moduleCount(p.fields));
+    const v = out[k];
+    const dt = r.totalIwt !== null && r.totalOwt !== null ? r.totalIwt - r.totalOwt : null;
+    const amb = r.modules.map((x) => x.ambient).filter((x): x is number => x !== null);
+    Object.assign(v, { value: r.totalOwt, unit: '°C', dp: 1, stale: stale(l) });
+    v.details = {
+      ch_state: onOff(num(l, 'unit_on')),
+      ch_iwt: f(r.totalIwt, 1),
+      ch_dt: f(dt, 1),
+      ch_sp: f(r.sp.sp_cool_owt, 0),
+      ch_comp: r.at ? `${r.running} / ${r.modules.length * 2}` : '–',
+      ch_ambient: f(amb.length ? amb.reduce((s, x) => s + x, 0) / amb.length : null, 1),
+    };
+    // ค่าไฟจากมิเตอร์ที่ผูกกับชิลเลอร์ (meterId — จุดในระบบไฟฟ้า) ; ไม่ผูก → ไม่แสดง 2 ช่องนี้
+    const meter = p.meterId ? el.points.find((x) => x.id === p.meterId) : undefined;
+    if (meter) {
+      const mr = meterReadingOf(latest.electrical[meter.id]);
+      v.details.ch_kw = f(mr.kw, 1);
+      v.details.ch_a = f(mr.aAvg, 1);
+    } else v.off = ['ch_kw', 'ch_a'];
+    applyAlarms(k, v, alarmIdx.get(refKey('chiller', p.id)), { total_iwt_c: 'ch_iwt', sp_cool_owt: 'ch_sp', unit_on: 'ch_state' });
   }
 
   // ---------------- โซลาร์เซลล์ (2 จุดบนหลังคา)
@@ -501,7 +563,7 @@ export function useFactoryLive(): LiveValues {
 
   // ---------------- รายการที่ super admin เพิ่มเอง (ทุกระบบยกเว้น PW): ค่าจากข้อมูลล่าสุดของจุดนั้นตาม metric + alarm ของ metric นั้น
   {
-    const sources = factorySources({ electrical: el.points, wastewater: ww.points, boiler: bo.points, solar: so.points }, systems);
+    const sources = factorySources({ electrical: el.points, wastewater: ww.points, boiler: bo.points, solar: so.points, chiller: ch.points }, systems);
     for (const [k, list] of Object.entries(extraFields) as [MeterKey, ExtraField[]][]) {
       const v = out[k];
       const src = sources[k];
@@ -521,7 +583,7 @@ export function useFactoryLive(): LiveValues {
   }
 
   return out;
-  }, [el.points, ww.points, bo.points, so.points, lWater, lEl, lWw, lBo, lSo, solarSummary, systems, alarmIdx, alarms, pwPercent, pwVol, pwCap, pwLevel, pwUnit, pwStatus, pwValue, pwHas, pwSensorStatus, pwDefs, extraFields, pwRules]);
+  }, [el.points, ww.points, bo.points, so.points, ch.points, lWater, lEl, lWw, lBo, lSo, lCh, solarSummary, systems, alarmIdx, alarms, pwPercent, pwVol, pwCap, pwLevel, pwUnit, pwStatus, pwValue, pwHas, pwSensorStatus, pwDefs, extraFields, pwRules]);
 }
 
 /** มี alarm ที่จุดนี้ (ค่าหลัก / ขาดการสื่อสาร / ช่องใดช่องหนึ่ง) — ไม่กรองตามช่องที่แสดง ; แผนผังใช้ alarm เฉพาะช่องที่เลือกแสดง (FactoryLayout3D) */
@@ -534,13 +596,16 @@ export const hasAlarm = (v: LiveValue) => v.alarm || v.comm || Object.values(v.f
 export function useSensorNames(): Partial<Record<MeterKey, LocName>> {
   const names = useFactorySensorSettings((s) => s.names);
   const el = usePoints('electrical').points;
+  const ch = usePoints('chiller').points;
   return useMemo(() => {
     const out: Partial<Record<MeterKey, LocName>> = { ...names };
-    const by = byKey(el);
-    for (const k of [...EL_KEYS, 'gen'] as MeterKey[]) {
-      const p = by[k];
-      if (p && !names[k] && (p.name || p.nameEn)) out[k] = { th: p.name || undefined, en: p.nameEn || undefined };
+    for (const [keys, pts] of [[[...EL_KEYS, 'gen'], el], [CH_KEYS, ch]] as [MeterKey[], PointConfig[]][]) {
+      const by = byKey(pts);
+      for (const k of keys) {
+        const p = by[k];
+        if (p && !names[k] && (p.name || p.nameEn)) out[k] = { th: p.name || undefined, en: p.nameEn || undefined };
+      }
     }
     return out;
-  }, [names, el]);
+  }, [names, el, ch]);
 }

@@ -87,7 +87,7 @@ const endOf = (start: Date, p: Period) => (p === 'lifetime' ? new Date(new Date(
 const pad = (n: number) => String(n).padStart(2, '0');
 
 // ---------------------------------------------------------------- ข้อมูลย้อนหลังตามช่วงที่เลือก
-export function useRangeHistory(series: { id: string; metric: string }[], aggregate: HistoryAggregate, start: Date, stop: Date) {
+export function useRangeHistory(series: { id: string; metric: string }[], aggregate: HistoryAggregate, start: Date, stop: Date, domain: 'solar' | 'chiller' | 'electrical' = 'solar') {
   const [data, setData] = useState<AggregateResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const key = JSON.stringify(series);
@@ -102,9 +102,9 @@ export function useRangeHistory(series: { id: string; metric: string }[], aggreg
     let timer: ReturnType<typeof setTimeout>;
     const run = () => {
       setLoading(true);
-      getHistoryAggregate({ domain: 'solar', series: JSON.parse(key), aggregate, start: new Date(s).toISOString(), stop: new Date(e).toISOString() })
+      getHistoryAggregate({ domain, series: JSON.parse(key), aggregate, start: new Date(s).toISOString(), stop: new Date(e).toISOString() })
         .then((d) => alive && setData(d))
-        .catch((err) => console.warn('[solar] history failed:', err))
+        .catch((err) => console.warn(`[${domain}] history failed:`, err))
         .finally(() => {
           if (!alive) return;
           setLoading(false);
@@ -119,7 +119,7 @@ export function useRangeHistory(series: { id: string; metric: string }[], aggreg
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, aggregate, s, e]);
+  }, [key, aggregate, s, e, domain]);
   return { data, loading };
 }
 
@@ -369,14 +369,16 @@ function Stat({ label, value, unit, icon, hint }: { label: string; value: string
 
 // ---------------------------------------------------------------- การแจ้งเตือนที่ยังไม่จบของจุดนี้
 /** การแจ้งเตือนที่ยังไม่จบ แยกตามระดับ — unitId ว่าง = ทุกจุดของระบบโซลาร์ */
-export function AlarmTiles({ unitId, gridCls = 'grid-cols-2 lg:grid-cols-4' }: { unitId?: string; gridCls?: string }) {
+/** system: ระบบของการแจ้งเตือน (ค่าเริ่มต้น solar ; หน้า /chiller ใช้ chiller) */
+const ALARM_GROUP: Record<'solar' | 'chiller', string> = { solar: 'so_', chiller: 'ch_' };
+export function AlarmTiles({ unitId, gridCls = 'grid-cols-2 lg:grid-cols-4', system = 'solar' }: { unitId?: string; gridCls?: string; system?: 'solar' | 'chiller' }) {
   const { t } = useTranslation();
   const [events, setEvents] = useState<UtilityAlarmEvent[] | null>(null);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const run = () =>
-      getUtilityAlarmEvents({ system: 'solar', ...(unitId ? { group_id: `so_${unitId}` } : {}), active: true, limit: 500 })
+      getUtilityAlarmEvents({ system, ...(unitId ? { group_id: `${ALARM_GROUP[system]}${unitId}` } : {}), active: true, limit: 500 })
         .then((r) => alive && setEvents(r.items))
         .catch((e) => console.warn('[solar] alarms failed:', e))
         .finally(() => {
@@ -387,7 +389,7 @@ export function AlarmTiles({ unitId, gridCls = 'grid-cols-2 lg:grid-cols-4' }: {
       alive = false;
       clearTimeout(timer);
     };
-  }, [unitId]);
+  }, [unitId, system]);
   const count = (fn: (e: UtilityAlarmEvent) => boolean) => (events ? events.filter(fn).length : null);
   const tiles: { key: string; label: string; n: number | null; icon: ReactNode; cls: string }[] = [
     {
@@ -424,7 +426,7 @@ export function AlarmTiles({ unitId, gridCls = 'grid-cols-2 lg:grid-cols-4' }: {
       {tiles.map((x) => (
         <Link
           key={x.key}
-          to={FREE_SYSTEMS.solar.alarms}
+          to={FREE_SYSTEMS[system].alarms}
           className={`flex items-center gap-2.5 rounded-xl px-3.5 py-3 transition hover:ring-2 hover:ring-brand-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
             x.n ? 'bg-red-50 dark:bg-red-500/10' : 'bg-gray-50 dark:bg-white/[0.04]'
           }`}

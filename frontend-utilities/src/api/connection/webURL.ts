@@ -38,6 +38,13 @@ export const URL = {
   ELECTRICAL_DASHBOARD: '/electricity/dashboard',
   /** ระบบเครื่องปั่นไฟ + ATS (ข้อมูลจากจุดวัดไฟฟ้าชนิด generator / ats) */
   GENERATOR: '/generator',
+  /** ระบบชิลเลอร์ (จุดของ domain chiller — Carrier / TICA modular chiller ผ่าน Modbus) */
+  CHILLER: '/chiller',
+  CHILLER_REPORTS: '/chiller/reports',
+  CHILLER_MQTT: '/chiller/mqtt',
+  CHILLER_UNIT_ROUTE: '/chiller?id=:unitKey',
+  CHILLER_ALARMS: '/chiller/alarms',
+  CHILLER_SETTINGS: '/chiller/settings',
   ELECTRICAL_REPORTS: '/electricity/reports',
   ELECTRICAL_MQTT: '/electricity/mqtt',
   ELECTRICAL_POINT_ROUTE: '/electricity/meters/:pointKey',

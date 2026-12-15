@@ -42,7 +42,7 @@ router = APIRouter()
 
 QUEUE_SIZE = 500
 POINTS_PUSH_SEC = 1.0  # รวมค่าที่เปลี่ยนแล้วส่งทุกกี่วินาที (เซนเซอร์ที่ส่งถี่ไม่ทำให้หน้าเว็บรับไม่ทัน)
-POINT_DOMAINS = frozenset({"water", "electrical", "wastewater", "boiler", "solar"})
+POINT_DOMAINS = frozenset({"water", "electrical", "wastewater", "boiler", "solar", "chiller"})
 
 
 @router.websocket(f"{settings.WS_PREFIX}/mqtt")

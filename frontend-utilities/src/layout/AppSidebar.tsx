@@ -10,7 +10,7 @@ import { checkPermission } from '@/hooks/usePermission';
 
 // Assume these icons are imported from an icon library
 import { ChevronDownIcon, IxDashboardIcon, UiSetting, GridIcon, HorizontalDotsIcon, PlugInIcon, UserLineIcon } from '@/icons';
-import { FileClock, Activity, Bell, HardDriveDownload, Droplets, Waves, Zap, Box, Recycle, RadioTower, Flame, Sun } from 'lucide-react';
+import { FileClock, Activity, Bell, HardDriveDownload, Droplets, Waves, Zap, Box, Recycle, RadioTower, Flame, Sun, Snowflake } from 'lucide-react';
 import { useSidebar } from '@/context/SidebarContext';
 
 const PROJECT_NAME = import.meta.env.VITE_PROJECT_NAME;
@@ -225,6 +225,18 @@ const AppSidebar: React.FC<AppSidebarProps> = ({ presentation = 'default', onNav
         ],
       };
     }),
+    {
+      id: 'chiller-system',
+      name: t('navbar.chiller'),
+      icon: <Snowflake className="size-5" />,
+      subItems: [
+        { name: t('navbar.chiller_dashboard'), path: URL.CHILLER, icon: <GridIcon />, permission: PermissionConfig.Routes.chiller_view[0] },
+        { name: t('navbar.chiller_reports'), path: URL.CHILLER_REPORTS, icon: <IxDashboardIcon />, permission: PermissionConfig.Routes.chiller_reports[0] },
+        { name: t('navbar.chiller_alarms'), path: URL.CHILLER_ALARMS, icon: <Bell className="size-4" />, permission: PermissionConfig.Routes.chiller_alarms[0] },
+        { name: t('navbar.chiller_settings'), path: URL.CHILLER_SETTINGS, icon: <UiSetting />, permission: PermissionConfig.Routes.chiller_alarm_settings[0] },
+        { name: t('navbar.chiller_mqtt'), path: URL.CHILLER_MQTT, icon: <RadioTower className="size-4" />, permission: PermissionConfig.Routes.chiller_settings[0] },
+      ],
+    },
   ];
 
   // 2. เมนูระบบส่วนกลาง / เมนูที่ใช้ร่วมกัน

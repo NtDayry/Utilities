@@ -4,7 +4,7 @@ config 1 จุด (เก็บเป็น JSONB ในตาราง el_poin
 
     id, name, nameEn, location, locationEn
     type        electrical: main | transformer | chiller | utility | generator | ats (สวิตช์สลับแหล่งจ่ายอัตโนมัติ)
-                boiler: boiler | fuel | water | equipment ; solar: array | inverter | equipment
+                boiler: boiler | fuel | water | equipment ; solar: array | inverter | equipment ; chiller: chiller | equipment
                 wastewater: process | effluent | equipment
     objectId    id วัตถุบนแผนผังโรงงาน ('' = ไม่มี)
     stage       wastewater: ลำดับในกระบวนการ (0 = อุปกรณ์/ตู้ควบคุม)
@@ -38,21 +38,22 @@ from app.utilities.recording import default_recording, normalize_recording
 from app.utilities.water.model import ID_PATTERN, _text, is_valid_broker_url, is_valid_path, is_valid_topic, is_obj, read_path, to_bool, to_num
 from app.utilities.modbus.datatypes import ALL_TYPES, is_type, valid_fn
 
-DOMAINS = ("electrical", "wastewater", "boiler", "solar")
+DOMAINS = ("electrical", "wastewater", "boiler", "solar", "chiller")
 # domain ที่ใช้ field อิสระ (key / ชื่อ / หน่วย / ช่วงเหมาะสม / ค่ามาตรฐาน ตั้งเอง) — electrical ใช้ชุด EL_FIELDS
-FREE_DOMAINS = ("wastewater", "boiler", "solar")
+FREE_DOMAINS = ("wastewater", "boiler", "solar", "chiller")
 EL_TYPES = ("main", "transformer", "chiller", "utility", "generator", "ats")
 WW_TYPES = ("process", "effluent", "equipment")
 BO_TYPES = ("boiler", "fuel", "water", "equipment")
 SO_TYPES = ("array", "inverter", "equipment")
-TYPES = {"electrical": EL_TYPES, "wastewater": WW_TYPES, "boiler": BO_TYPES, "solar": SO_TYPES}
-DEFAULT_TYPE = {"electrical": "transformer", "wastewater": "process", "boiler": "boiler", "solar": "array"}
+CH_TYPES = ("chiller", "equipment")
+TYPES = {"electrical": EL_TYPES, "wastewater": WW_TYPES, "boiler": BO_TYPES, "solar": SO_TYPES, "chiller": CH_TYPES}
+DEFAULT_TYPE = {"electrical": "transformer", "wastewater": "process", "boiler": "boiler", "solar": "array", "chiller": "chiller"}
 WW_ICONS = ("eq", "eqpump", "aer", "anae", "sand", "pool", "panel", "boiler", "fuel", "solar", "generic")
 FIELD_KINDS = ("value", "onoff", "counter")
 FIELD_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 MAX_FIELDS = 256  # SmartLogger + อินเวอร์เตอร์ 3 เครื่อง × สตริง PV 20 สตริง ≈ 190
 # metric ที่ backend คำนวณเอง — ห้ามใช้เป็น key ของ field
-RESERVED = {"unbalance_pct", "load_pct", "load_kw"}
+RESERVED = {"unbalance_pct", "v_unbalance_pct", "load_pct", "load_kw", "cb1_trip", "cb2_trip"}
 SOURCES = ("mqtt", "modbus")
 # ชนิดข้อมูล / Function code ของ register: ชุดเดียวกับทุกระบบ (app/utilities/modbus/datatypes.py)
 REG_TYPES = ALL_TYPES
@@ -122,7 +123,8 @@ EL_DEFAULT_ON = ("kw", "pf", "hz", "v_l1", "v_l2", "v_l3", "a_l1", "a_l2", "a_l3
 # ค่าที่เปิดเพิ่มเมื่อเป็นเครื่องปั่นไฟ
 EL_GENERATOR_ON = ("running", "fuel_pct", "run_hours", "battery_v", "coolant_c", "gen_fault")
 # metric ที่คำนวณได้ (ถ้าไม่ได้อ่านมาตรง) + หน่วย/ทศนิยม
-EL_DERIVED: dict[str, tuple[str, int]] = {"unbalance_pct": ("%", 1), "load_pct": ("%", 1)}
+EL_DERIVED: dict[str, tuple[str, int]] = {"unbalance_pct": ("%", 1), "v_unbalance_pct": ("%", 2), "load_pct": ("%", 1),
+                                           "cb1_trip": ("", 0), "cb2_trip": ("", 0)}
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -312,6 +314,8 @@ def normalize_point(domain: str, inp: Any) -> dict | None:
         "recording": normalize_recording(inp.get("recording")),
         # สั่งงานจากหน้าเว็บ (เครื่องปั่นไฟ) — ปิดไว้ตั้งแต่ต้น ; เปิดได้ที่หน้าระบบเครื่องปั่นไฟ (routes/generator.py)
         "control": {"enabled": is_obj(inp.get("control")) and inp["control"].get("enabled") is True},
+        # ชิลเลอร์: id ของจุดในระบบไฟฟ้า (มิเตอร์ของเครื่อง) ; "" = อัตโนมัติตามตำแหน่ง ; "-" = ไม่ผูก
+        **({"meterId": _text(inp.get("meterId"))[:64]} if domain == "chiller" else {}),
         "createdAt": _text(inp.get("createdAt")) or base["createdAt"],
         "updatedAt": _text(inp.get("updatedAt")) or base["updatedAt"],
     }
@@ -389,6 +393,18 @@ def _derive_electrical(cfg: dict, m: dict[str, float]) -> None:
             m["unbalance_pct"] = max(abs(a - avg) for a in amps) / avg * 100
     if cfg.get("ratingKva") and "kva" in m:
         m["load_pct"] = m["kva"] / cfg["ratingKva"] * 100
+    # แรงดันไม่สมดุล (NEMA: ผลต่างมากสุดจากค่าเฉลี่ย / ค่าเฉลี่ย) — ใช้ L-L ถ้ามีครบ ไม่งั้น L-N
+    for keys in (("v_l12", "v_l23", "v_l31"), ("v_l1", "v_l2", "v_l3")):
+        vs = [m[k] for k in keys if k in m]
+        if len(vs) == 3:
+            avg = sum(vs) / 3
+            if avg > 0:
+                m["v_unbalance_pct"] = max(abs(v - avg) for v in vs) / avg * 100
+            break
+    # ATS022: bitfield ของเบรกเกอร์ b2 = trip
+    for cb in ("cb1", "cb2"):
+        if f"{cb}_state" in m:
+            m[f"{cb}_trip"] = 1.0 if int(m[f"{cb}_state"]) & 4 else 0.0
 
 
 def point_metrics(domain: str, cfg: dict, raw: Any) -> dict[str, float]:

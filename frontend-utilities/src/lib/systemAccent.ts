@@ -4,7 +4,7 @@
  *  - tile: กล่องไอคอนทึบ (KpiCard / StatusCard)
  *  - text: ไอคอนเส้นบนหัว Panel / Card
  */
-export type SystemAccentKey = 'electrical' | 'wastewater' | 'water_supply' | 'purified_water' | 'solar' | 'boiler';
+export type SystemAccentKey = 'electrical' | 'wastewater' | 'water_supply' | 'purified_water' | 'solar' | 'boiler' | 'chiller';
 
 export const SYSTEM_ACCENT: Record<SystemAccentKey, { tile: string; text: string }> = {
   electrical: { tile: 'bg-amber-500 text-white', text: 'text-amber-500' },
@@ -13,4 +13,5 @@ export const SYSTEM_ACCENT: Record<SystemAccentKey, { tile: string; text: string
   purified_water: { tile: 'bg-emerald-500 text-white', text: 'text-emerald-500' },
   solar: { tile: 'bg-yellow-500 text-white', text: 'text-yellow-500' },
   boiler: { tile: 'bg-orange-500 text-white', text: 'text-orange-500' },
+  chiller: { tile: 'bg-cyan-500 text-white', text: 'text-cyan-500' },
 };

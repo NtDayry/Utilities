@@ -7,6 +7,7 @@
     electrical      ระบบไฟฟ้า: จุดวัด (el_points), ค่าที่อ่านตาม path (MQTT)
     boiler          ระบบ Boiler / น้ำมันดีเซล: หน่วย (bo_points), ค่าที่อ่านตาม path (MQTT)
     solar           ระบบโซลาร์เซลล์: แผง/อินเวอร์เตอร์ (so_points), ค่าที่อ่านตาม path (MQTT)
+    chiller         ระบบชิลเลอร์: เครื่องทำน้ำเย็น (ch_points), ค่าที่อ่าน (Modbus)
 
 ทุก connection ตั้ง search_path = SEARCH_PATH จึงอ้างชื่อตารางสั้นๆ ได้ (ชื่อตารางต้องไม่ซ้ำกันข้าม schema)
 ตารางใหม่: เพิ่มใน TABLE_SCHEMA และใส่ schema ใน model / SQL ที่สร้างตาราง
@@ -22,8 +23,9 @@ WASTEWATER = "wastewater"
 ELECTRICAL = "electrical"
 BOILER = "boiler"
 SOLAR = "solar"
+CHILLER = "chiller"
 
-ALL_SCHEMAS = [CORE, PURIFIED_WATER, WATER_SUPPLY, WASTEWATER, ELECTRICAL, BOILER, SOLAR]
+ALL_SCHEMAS = [CORE, PURIFIED_WATER, WATER_SUPPLY, WASTEWATER, ELECTRICAL, BOILER, SOLAR, CHILLER]
 SEARCH_PATH = ", ".join(ALL_SCHEMAS + ["public"])
 
 # ตาราง / continuous aggregate ทั้งหมด → schema (ใช้ย้ายจาก public, backup/restore, เอกสาร)
@@ -76,11 +78,17 @@ TABLE_SCHEMA: dict[str, str] = {
     "so_readings": SOLAR,
     "so_readings_1m": SOLAR,
     "so_readings_1h": SOLAR,
+    # ---- ชิลเลอร์ ----
+    "ch_points": CHILLER,
+    "ch_readings": CHILLER,
+    "ch_readings_1m": CHILLER,
+    "ch_readings_1h": CHILLER,
 }
 
 # continuous aggregate (ย้ายด้วย ALTER MATERIALIZED VIEW)
 _MATVIEWS = {"sensor_readings_1hour", "readings_1m", "readings_1h", "el_readings_1m", "el_readings_1h", "ww_readings_1m", "ww_readings_1h",
-             "bo_readings_1m", "bo_readings_1h", "so_readings_1m", "so_readings_1h"}
+             "bo_readings_1m", "bo_readings_1h", "so_readings_1m", "so_readings_1h",
+             "ch_readings_1m", "ch_readings_1h"}
 
 
 def qualified(table: str) -> str:

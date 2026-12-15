@@ -268,7 +268,13 @@
     "solar_alarms": "Solar Alarms",
     "solar_settings": "Solar Alarm Settings",
     "solar_mqtt": "Solar Data Sources",
-    "water_supply_mqtt": "Water Supply Data Sources"
+    "water_supply_mqtt": "Water Supply Data Sources",
+    "chiller": "Chiller System",
+    "chiller_dashboard": "Chiller Dashboard",
+    "chiller_alarms": "Chiller Alarms",
+    "chiller_settings": "Chiller Alarm Settings",
+    "chiller_reports": "Chiller Reports",
+    "chiller_mqtt": "Chiller Data Sources"
   },
   "auth": {
     "login": {
@@ -2254,6 +2260,9 @@
         },
         "solar": {
           "name": "Solar"
+        },
+        "chiller": {
+          "name": "Chiller system"
         }
       },
       "sensors": {
@@ -2276,10 +2285,10 @@
           "name": "Transformer 5"
         },
         "b5chiller": {
-          "name": "Chiller – Bldg 5 roof"
+          "name": "Chiller – Bldg 5 Roof"
         },
         "chiller": {
-          "name": "Chiller – warehouse yard"
+          "name": "Chiller – Warehouse Yard"
         },
         "cda": {
           "name": "CDA room"
@@ -2354,6 +2363,9 @@
         },
         "solar_kw": {
           "name": "Output power"
+        },
+        "chiller_owt": {
+          "name": "Supply water temperature"
         }
       },
       "water_fields": {
@@ -2495,6 +2507,30 @@
       },
       "panel_temp": {
         "name": "Panel temperature"
+      },
+      "ch_state": {
+        "name": "Unit status"
+      },
+      "ch_iwt": {
+        "name": "Return water"
+      },
+      "ch_dt": {
+        "name": "ΔT"
+      },
+      "ch_sp": {
+        "name": "Supply setpoint"
+      },
+      "ch_comp": {
+        "name": "Compressors running"
+      },
+      "ch_ambient": {
+        "name": "Ambient"
+      },
+      "ch_kw": {
+        "name": "Power (meter)"
+      },
+      "ch_a": {
+        "name": "Avg. current (meter)"
       }
     },
     "wastewater_units": {
@@ -3132,6 +3168,10 @@
       "solar": {
         "report_title": "Alarm Report — Solar System",
         "settings_title": "Alarm Settings — Solar System"
+      },
+      "chiller": {
+        "report_title": "Alarm Report — Chiller System",
+        "settings_title": "Alarm Settings — Chiller System"
       }
     },
     "report": {
@@ -3258,7 +3298,21 @@
       "done": "Done",
       "save_failed": "Could not save settings — server unreachable or no permission",
       "load_failed": "Could not load settings from the server — editing is disabled until it loads",
-      "no_sensors": "No sensors yet — add or configure the system's MQTT first"
+      "no_sensors": "No sensors yet — add or configure the system's MQTT first",
+      "device_toggle": "Enable/disable all items of this device",
+      "category_toggle": "Enable/disable all items in this category"
+    },
+    "category": {
+      "voltage": "Voltage",
+      "current": "Current",
+      "power": "Power / load",
+      "quality": "Power quality (PF / frequency)",
+      "gen_status": "Generator status",
+      "engine": "Engine",
+      "mains": "Mains (measured by controller)",
+      "ats": "ATS / transfer switch",
+      "comm": "Communication",
+      "other": "Other"
     }
   },
   "points": {
@@ -3416,7 +3470,9 @@
       "subtitle_solar": "Data source (MQTT / Modbus TCP) and value table of SmartLogger / inverters / meters — stored in the database",
       "source": "Source",
       "address": "Topic / address",
-      "poll_every": "Every {{n}} s"
+      "poll_every": "Every {{n}} s",
+      "title_chiller": "Chiller Data Sources",
+      "subtitle_chiller": "Data source (Modbus TCP) and value table of each chiller"
     },
     "editor": {
       "add_title_electrical": "Add power meter",
@@ -3462,7 +3518,10 @@
       "intro_solar": "Choose the data source (MQTT or Modbus TCP) and define the value table (output, energy, grid power …) — SmartLogger 3000 has a ready-made register set",
       "fields_hint_solar": "One row = one value; use keys kw = output, kwh_today / kwh_total = energy today / total, grid_kw = grid power (+ = import), grid_import_kwh / grid_export_kwh = import / export meters so the solar page can compute everything",
       "step_source": "2. Data source",
-      "scale_offset_short": "value = raw × scale + offset"
+      "scale_offset_short": "value = raw × scale + offset",
+      "add_title_chiller": "Add chiller",
+      "intro_chiller": "Set the data source (Modbus TCP via an RS-485 gateway), then pick the chiller register template",
+      "fields_hint_chiller": "One row = one value; used value = raw × scale + offset"
     },
     "error": {
       "save_failed": "Save failed",
@@ -3497,7 +3556,8 @@
       "added": "Created {{n}} point(s)",
       "none": "All points already exist",
       "confirm_title_boiler": "Create boiler units from the factory layout?",
-      "confirm_title_solar": "Create solar points from the factory layout?"
+      "confirm_title_solar": "Create solar points from the factory layout?",
+      "confirm_title_chiller": "Create the default chiller point?"
     },
     "el_section": {
       "power": "Power and power quality",
@@ -3600,7 +3660,12 @@
     "string_kwp_total": "Total plant string capacity",
     "string_kwp_hint": "DC module capacity connected to each inverter (same as FusionSolar's Set String Capacity tab) — the sum is used as Total string capacity and for kWh/kWp; blank/0 = not set",
     "grid_date": "Grid connection date",
-    "grid_date_hint": "Shown in the plant table on the overview"
+    "grid_date_hint": "Shown in the plant table on the overview",
+    "add_chiller": "Add chiller",
+    "type_chiller": {
+      "chiller": "Chiller",
+      "equipment": "Equipment / panel"
+    }
   },
   "free_system": {
     "normal": "Normal",
@@ -3638,6 +3703,13 @@
       "units": "Solar arrays",
       "report_title": "Solar Report",
       "report_subtitle": "Output power and energy produced per array from the database"
+    },
+    "chiller": {
+      "title": "Chiller Dashboard",
+      "subtitle": "Chillers ({{count}} units)",
+      "units": "Chillers",
+      "report_title": "Chiller Report",
+      "report_subtitle": "Inlet/outlet water, setpoints, compressor status and per-module temperatures from the database"
     }
   },
   "water_supply_mqtt_page": {
@@ -4055,6 +4127,26 @@
     "desktop_test_body": "This device will receive alarm notifications as configured"
   },
   "modbus_templates": {
+    "group": {
+      "meter": "Power meters",
+      "generator": "Generator controllers",
+      "ats": "Automatic transfer switches (ATS)",
+      "solar": "Solar (SmartLogger / inverters)",
+      "wastewater": "Wastewater",
+      "boiler": "Boiler",
+      "chiller": "Chillers"
+    },
+    "group_hint": {
+      "meter": "3-phase energy meters: Schneider, ENTES, Lovato …",
+      "generator": "Generator controllers such as Deep Sea DSE",
+      "ats": "Source transfer switches such as ABB ATS022",
+      "solar": "Huawei SmartLogger with inverters, grid meter and EMI",
+      "wastewater": "Wastewater treatment devices",
+      "boiler": "Boiler devices",
+      "chiller": "Chillers such as the Carrier / TICA modular chiller"
+    },
+    "expand_all": "Expand all",
+    "collapse_all": "Collapse all",
     "title": "Register templates (Modbus)",
     "subtitle": "Register sets used by the \"Use this set\" button on the data-source settings pages — add, edit, delete, duplicate, or import/export as JSON",
     "add": "New template",
@@ -4069,7 +4161,8 @@
       "electrical": "Electrical",
       "wastewater": "Wastewater",
       "boiler": "Boiler",
-      "solar": "Solar"
+      "solar": "Solar",
+      "chiller": "Chiller"
     },
     "builtin": "Built-in",
     "registers": "{{used}} of {{count}} registers in use",
@@ -4397,5 +4490,297 @@
         "gen_warning": "Warning"
       }
     }
+  },
+  "chiller_page": {
+    "title": "Chiller System",
+    "gateway": "Gateway",
+    "empty": "No chiller yet — click \"Restore built-in\" to create the TICA chiller (3 modules), then set the gateway IP",
+    "restore": "Restore built-in",
+    "offline": "Offline",
+    "offline_desc": "No data from the chiller (last {{time}}) — check the RS-485 gateway / wiring",
+    "no_data_yet": "No data received from the chiller yet — check the gateway IP / port / slave ID",
+    "not_connected_desc": "Not connected yet — click \"Connection settings\" and enter the IP / port of the RS-485 → Modbus TCP gateway (chiller is set to Slave 1, 19200 8N1)",
+    "state_on": "Unit ON",
+    "state_off": "Unit OFF",
+    "module": "Module {{n}}",
+    "iwt": "Inlet water",
+    "owt": "Outlet water",
+    "discharge": "Discharge",
+    "coil_in": "Inner coil",
+    "coil_out": "Outlet coil",
+    "exv": "EXV",
+    "ambient": "Ambient",
+    "antifreeze": "Antifreeze",
+    "kpi": {
+      "total_owt": "Total outlet water",
+      "total_iwt": "Total return water",
+      "delta_t": "ΔT",
+      "sp_cool": "Cooling OWT setpoint",
+      "compressors": "Compressors running",
+      "mode": "Mode"
+    },
+    "mode": {
+      "1": "Cooling"
+    },
+    "comp": {
+      "run": "Run",
+      "standby": "Standby",
+      "none": "—",
+      "other": "Code {{v}}"
+    },
+    "sp": {
+      "title": "Setpoints",
+      "sp_cool_owt": "Outlet water (cooling)",
+      "sp_cool_rwt": "Return water (cooling)",
+      "sp_heat_owt": "Outlet water (heating)",
+      "sp_heat_rwt": "Return water (heating)",
+      "range": "Range {{min}}–{{max}} °C",
+      "edit": "Change setpoint",
+      "current": "Current",
+      "note": "1 °C steps; written with FC16 and read back to confirm (only the cooling outlet setpoint has been tested on the real unit)",
+      "confirm_title": "Confirm setpoint change",
+      "apply": "Apply",
+      "control_basis": "Controls on return water (Control Basis = Inlet Water) — change \"Return (cooling)\" to change chilled-water temperature",
+      "controls": "controls",
+      "range_u": "Range {{min}}–{{max}} {{u}}",
+      "control_basis_owt": "Controls on outlet water (Control Basis = Outlet Water) — change \"Outlet (cooling)\" to change chilled-water temperature"
+    },
+    "series": {
+      "total_owt_c": "Total outlet water (°C)",
+      "total_iwt_c": "Total return water (°C)",
+      "sp_cool_owt": "Cooling OWT setpoint (°C)"
+    },
+    "cmd": {
+      "on": "Turn ON",
+      "off": "Turn OFF"
+    },
+    "cmd_desc": {
+      "on": "Turn the chiller on (writes 1 to register 0) — the controller starts compressors in its own sequence",
+      "off": "Turn the chiller off (writes 0 to register 0) — chilled water stops cooling; make sure no process depends on it",
+      "setpoint": "Change a chiller setpoint — written with FC16 and read back to confirm"
+    },
+    "ctl": {
+      "title": "Chiller control",
+      "remote_on": "Remote control allowed",
+      "remote_off": "Remote control off",
+      "confirm_enable": "Allow controlling the chiller from the web (on/off and setpoints)?",
+      "confirm_disable": "Turn off remote control of the chiller?",
+      "enabled_msg": "Remote control enabled",
+      "disabled_msg": "Remote control disabled",
+      "toggle_failed": "Save failed",
+      "no_permission": "No permission to control the chiller (chiller:control)",
+      "state": "Unit state",
+      "safety": "Check on site before every command; every command is recorded in the Audit Log (who, what, when, result)",
+      "cancel": "Cancel",
+      "next": "Next",
+      "step": "Step {{n}} / 2",
+      "check_site": "I have checked on site and understand the effect of this command",
+      "type_word": "Type {{word}} to confirm",
+      "audit_note": "This command will be recorded in the Audit Log",
+      "send": "Send",
+      "sending": "Sending…",
+      "sent_verified": "{{cmd}} — done (read-back matches)",
+      "sent_unverified": "{{cmd}} — sent, but read back {{v}} (not confirmed; check at the unit)",
+      "send_failed": "Command failed"
+    },
+    "blocked": {
+      "control_disabled": "\"Remote control allowed\" is not turned on",
+      "not_modbus": "Modbus connection is not set",
+      "no_data": "No recent data from the chiller (offline)",
+      "already_on": "The unit is already on",
+      "already_off": "The unit is already off",
+      "value_invalid": "Must be a whole number",
+      "out_of_range": "Must be within {{min}}–{{max}} °C",
+      "same_value": "Same as the current value",
+      "setpoint_order": "Cooling: outlet must be below return; heating: outlet must be above return",
+      "too_fast": "Too many commands — wait a moment",
+      "unknown_command": "Invalid command",
+      "unknown_setpoint": "Invalid setpoint",
+      "no_register": "This point has no holding register (FC03) for this value",
+      "write_failed": "Write failed (gateway / chiller did not answer)",
+      "not_verified": "This parameter's register is not verified — not editable from the web yet",
+      "register_unexpected": "Register value not in a known format — nothing written"
+    },
+    "settings": {
+      "button": "Connection settings",
+      "title": "Chiller connection",
+      "subtitle": "RS-485 → Modbus TCP gateway (set 19200 8N1 on the gateway)",
+      "host": "Gateway IP / host",
+      "host_required": "Enter a valid IP or host",
+      "unit": "Slave ID",
+      "use_template": "Use the built-in register set: {{name}}",
+      "hint": "Replaces this point's value table when saving",
+      "test": "Test read",
+      "test_ok": "Read {{ok}}/{{total}} values ({{ms}} ms)",
+      "test_none": "Nothing read",
+      "test_failed": "Test failed",
+      "advanced": "Advanced settings",
+      "save": "Save",
+      "saved": "Connection saved",
+      "footer": "Saving starts polling the chiller right away",
+      "name": "Name (Thai)",
+      "name_en": "Name (English)",
+      "location": "Location"
+    },
+    "overview": "Chiller overview",
+    "overview_sub": "{{n}} unit(s) · {{online}} online · {{running}} running",
+    "add": "Add chiller",
+    "added": "Chiller added",
+    "alarm_count": "{{n}} alarm(s)",
+    "not_found": "Chiller \"{{id}}\" not found — showing the overview",
+    "modules": "Modules",
+    "updated": "Updated {{time}}",
+    "no_data_short": "No data yet",
+    "open": "Details",
+    "svc": {
+      "title": "Unit parameters (Service)",
+      "unverified": "register not verified",
+      "unverified_hint": "Register not verified yet — editable after verification (change it on the HMI and watch this value follow)",
+      "note": "Values from the unit's Service page — verified ones (HMI change reflected here) are editable from the web; Temp-diff RWT/OWT (5 / 10) register not found yet",
+      "svc_owt_high": "Too high outlet water temp",
+      "svc_low_limit_21": "Too low outlet water temp",
+      "svc_low_limit_30": "Cooling low temp limit",
+      "svc_rwt_owt_diff": "Return–outlet temp diff",
+      "svc_defrost_start": "Fin temp defrost start",
+      "svc_defrost_end": "Fin temp defrost end",
+      "svc_defrost_interval": "Defrost interval",
+      "svc_elec_ambient": "Electric ambient temp",
+      "svc_amb_fin_diff": "Ambient–fin temp diff",
+      "basis_rwt": "Return (Inlet Water)",
+      "basis_owt": "Outlet (Outlet Water)",
+      "enable": "Enable",
+      "disable": "Disable",
+      "svc_control_basis": "Control basis",
+      "svc_power_memory": "Power down memory",
+      "basis_warn_rwt": "The chiller will control on return water (setpoint {{rwt}} °C) instead of outlet",
+      "basis_warn_owt": "The chiller will control on outlet water (setpoint {{owt}} °C) instead of return — chilled water may get colder",
+      "memory_hint": "Enable = after a power cut the chiller restarts in its previous state"
+    },
+    "run_hours": "Run hours (unverified)",
+    "history_day": "Water temperature today",
+    "history_week": "Water temperature this week",
+    "history_month": "Daily avg. water temperature · this month",
+    "history_year": "Yearly avg. water temperature · 5 years",
+    "scene": {
+      "title": "Chiller 3D",
+      "rotate": "Auto-rotate",
+      "stop_rotate": "Stop rotating",
+      "reset": "Reset view",
+      "run": "Compressor running",
+      "standby": "Standby",
+      "alarm": "Alarm",
+      "offline": "Offline",
+      "supply": "Supply water",
+      "return": "Return water",
+      "hint": "Left-drag = rotate · right-drag = pan · wheel = zoom"
+    },
+    "info": {
+      "title": "Unit status",
+      "sp_in_use": "Controlling setpoint",
+      "ambient_avg": "Ambient (avg)",
+      "alarms": "Active alarms",
+      "alarms_none": "None",
+      "meter_kw": "Power (meter)",
+      "meter_a": "Avg current",
+      "kwh_today": "Energy today",
+      "no_meter": "no meter linked",
+      "module_col": "Module",
+      "comms": "Comms",
+      "comms_ok": "OK"
+    },
+    "charts_title": "Charts",
+    "temp_sum": {
+      "owt_avg": "Avg outlet",
+      "iwt_avg": "Avg return",
+      "dt_avg": "Avg ΔT"
+    }
+  },
+  "chiller_dash": {
+    "kpi_online": "Chillers online",
+    "kpi_running": "Chillers running",
+    "kpi_owt": "Avg. supply water",
+    "kpi_iwt": "Avg. return water",
+    "kpi_dt": "Avg. ΔT",
+    "kpi_comp": "Compressors running",
+    "of_units": "of {{n}} units",
+    "sp_avg": "Avg. setpoint {{v}} °C",
+    "live_avg": "Average of {{n}} online units",
+    "no_live": "No unit online yet",
+    "dt_hint": "Return − supply water",
+    "comp_hint": "All modules of online units",
+    "status": "Chiller status",
+    "health": {
+      "normal": "Normal",
+      "faulty": "Alarm",
+      "offline": "Offline"
+    },
+    "active_alarms": "Active alarms",
+    "ambient": "Avg. ambient",
+    "sp_cool": "Avg. cooling setpoint",
+    "supply": "Supply",
+    "return": "Return",
+    "temp_day": "Water temperature today (all units)",
+    "temp_week": "Water temperature this week (all units)",
+    "temp_month": "Daily avg. water temperature · this month (all units)",
+    "temp_year": "Yearly avg. water temperature · 5 years",
+    "dt_day": "ΔT today",
+    "dt_week": "ΔT this week",
+    "dt_month": "Daily avg. ΔT · this month",
+    "dt_year": "Yearly avg. ΔT · 5 years"
+  },
+  "chiller_meter": {
+    "title": "Electrical (unit meter)",
+    "kpi_kw": "Total power",
+    "kpi_kwh_today": "Energy today",
+    "of_meters": "From {{n}}/{{total}} meters with data",
+    "no_data": "No meter data yet",
+    "no_data_desc": "No meter data yet — values appear once this unit's meter reports to the electrical system",
+    "stale": "Meter offline (last value {{time}})",
+    "a_avg": "Avg. current",
+    "a_l1": "Phase A current",
+    "a_l2": "Phase B current",
+    "a_l3": "Phase C current",
+    "kw": "Power",
+    "kwh_today": "Energy today",
+    "kwh": "Energy total",
+    "select": "Power meter",
+    "none": "No meter",
+    "select_hint": "Used for the unit's current, power and energy — the chiller controller does not provide them",
+    "history_day": "Power and current today",
+    "history_week": "Power and current this week",
+    "history_month": "Daily peak power and current · this month",
+    "history_year": "Yearly peak power and current · 5 years"
+  },
+  "chiller_eff": {
+    "running": "Running compressors",
+    "comp_unit": "comp.",
+    "owt": "Supply water",
+    "ambient": "Ambient",
+    "avg_running": "Avg. running compressors",
+    "kw_per_comp": "kW per running comp.",
+    "indicator": "indicator, not kW/TR",
+    "avg_ambient": "Avg. ambient",
+    "load_day": "Chiller load today",
+    "load_week": "Chiller load this week",
+    "load_month": "Daily avg. load · this month",
+    "load_year": "Yearly avg. load · 5 years",
+    "load_note": "Average number of running compressors per bucket (from run/standby state). Rising kW per running compressor at similar ambient = lower efficiency (e.g. dirty condenser coil).",
+    "energy_day": "Hourly energy · today",
+    "energy_week": "Daily energy · this week",
+    "energy_month": "Daily energy · this month",
+    "energy_year": "Monthly energy · this year",
+    "energy_total": "Total this period",
+    "discharge_day": "Compressor discharge temperature · today",
+    "discharge_week": "Compressor discharge temperature · this week",
+    "discharge_month": "Daily max discharge · this month",
+    "discharge_year": "Yearly max discharge · 5 years",
+    "discharge_note": "Running compressors are normally ~60–85 °C; idle ones sit near ambient. Steadily rising or >~100 °C → have refrigerant charge / condenser checked.",
+    "energy_peak": "Peak",
+    "energy_avg_h": "Avg per hour",
+    "energy_avg_d": "Avg per day",
+    "energy_avg_mo": "Avg per month",
+    "dis_max": "Max discharge",
+    "dis_which": "Hottest comp.",
+    "dis_avg": "Avg discharge"
   }
 }

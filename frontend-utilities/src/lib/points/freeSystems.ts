@@ -6,7 +6,7 @@ import { URL } from '@/api';
 import type { PointConfig, PointLatest } from '@/types/point.types';
 import { valueOf } from '@/lib/points/wastewater';
 
-export type FreeSystem = 'boiler' | 'solar';
+export type FreeSystem = 'boiler' | 'solar' | 'chiller';
 
 export interface FreeSystemDef {
   domain: FreeSystem;
@@ -45,6 +45,18 @@ export const FREE_SYSTEMS: Record<FreeSystem, FreeSystemDef> = {
     mqtt: URL.SOLAR_MQTT,
     alarms: URL.SOLAR_ALARMS,
     unitRoute: URL.SOLAR_UNIT_ROUTE,
+  },
+  chiller: {
+    domain: 'chiller',
+    gradient: 'from-cyan-500 to-brand-500',
+    tile: 'bg-cyan-500 text-white',
+    chart: ['#06b6d4', '#f97316', '#6366f1', '#22c55e'],
+    dashboard: URL.CHILLER,
+    reports: URL.CHILLER_REPORTS,
+    mqtt: URL.CHILLER_MQTT,
+    alarms: URL.CHILLER_ALARMS,
+    // หน้ารายละเอียดชิลเลอร์ = /chiller?id=<จุด> (หน้าระบบชิลเลอร์)
+    unitRoute: URL.CHILLER_UNIT_ROUTE,
   },
 };
 

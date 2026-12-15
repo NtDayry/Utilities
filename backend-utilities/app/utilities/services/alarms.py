@@ -24,6 +24,9 @@ from app.utilities.db import pool
 from app.utilities.services.alarm_catalog import merge_rules
 
 log = logging.getLogger("utilities.alarms")
+# ค่าที่หายไปจากข้อความ (เช่น PF / กระแสไม่สมดุลตอนโหลด = 0) นานเกินนี้ → ปิด alarm ระดับเตือน (H / L / STATE warning) ให้เอง
+# ระดับวิกฤต (HH / LL / STATE critical) ค้างไว้จนกว่าค่าจะกลับมาปกติ
+METRIC_STALE_SEC = 300
 
 
 
@@ -63,7 +66,7 @@ def event_row_to_dict(r: Any) -> dict:
 
 HI_LEVELS = (("HH", "hh", "critical"), ("H", "h", "warning"))
 LO_LEVELS = (("LL", "ll", "critical"), ("L", "l", "warning"))
-SYSTEMS = ("water", "electrical", "wastewater", "boiler", "solar")
+SYSTEMS = ("water", "electrical", "wastewater", "boiler", "solar", "chiller")
 ActiveKey = tuple[str, str, str]  # (system, sensorKey, level)
 
 
@@ -85,6 +88,8 @@ class AlarmEngine:
         self._started = time.time()
         # (system, ref, metric สัญญาณเดินเครื่อง) → เวลาที่เริ่มเป็น 1 ; None = ไม่ได้เดิน — ใช้กับ sensor ที่มี whenOn
         self._gate_since: dict[tuple[str, str, str], float | None] = {}
+        # (system, sensorKey) → เวลาล่าสุดที่ได้ค่าของ metric นี้
+        self._metric_seen: dict[tuple[str, str], float] = {}
 
     async def start(self) -> None:
         rows = await pool().fetch("SELECT id, system, sensor_key, level FROM alarm_events WHERE ended_at IS NULL")
@@ -164,7 +169,9 @@ class AlarmEngine:
                 continue
             v = metrics.get(s["metricName"])
             if v is None:
+                self._stale_warning(system, s, r, at)
                 continue
+            self._metric_seen[(system, s["key"])] = at
             if s["kind"] == "digital":
                 self._digital(system, s, r, v, at)
             else:
@@ -183,6 +190,22 @@ class AlarmEngine:
                 last = last_msg.get(ref, self._started)
                 if now - last > timeout:
                     self._digital(system, s, r, 1.0, now, value=round(now - last), limit=timeout, started=last)
+
+    def _stale_warning(self, system: str, s: dict, r: dict, at: float) -> None:
+        """metric ไม่มาในข้อความนานเกิน METRIC_STALE_SEC → ปิด alarm ระดับเตือนที่ค้าง (ระดับวิกฤตคงไว้)"""
+        if at - self._metric_seen.get((system, s["key"]), self._started) < METRIC_STALE_SEC:
+            return
+        if s["kind"] == "analog":
+            levels = ["H", "L"]
+        elif (r.get("stateSeverity") or "critical") != "critical":
+            levels = ["STATE"]
+        else:
+            return
+        for level in levels:
+            key = (system, s["key"], level)
+            self.pending.pop(key, None)
+            self._suppressed.discard(key)
+            self._clear(key, at, None)
 
     def _gate_open(self, system: str, ref: str, s: dict, at: float) -> bool:
         since = self._gate_since.get((system, ref, s["whenOn"]))

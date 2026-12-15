@@ -107,6 +107,8 @@ class ModbusPoller:
         poll = max(MIN_POLL_SEC, float(dev.get("pollSec") or 10))
         client = self._client(dev["host"], int(dev.get("port") or 502), float(dev.get("timeoutSec") or 3))
         specs = specs_of(cfg)
+        # ชิลเลอร์ TICA ใช้ทั้ง 32767 และ 32768 (int16 = −32768) แทน "ไม่มีเซนเซอร์" — 32767 ตัดใน datatypes อยู่แล้ว ; −32768 ตัดเฉพาะระบบนี้
+        na_min16 = {s.key for s in specs if s.dtype == "i16"} if ref[0] == "chiller" else set()
         split: set = set()
         failures = 0
         st = self.status[ref] = {"ok": None, "error": None, "at": None, "fieldErrors": {}}
@@ -119,7 +121,7 @@ class ModbusPoller:
                 if failures:
                     log.info("modbus %s:%s back online (%s:%s)", *ref, client.host, client.port)
                 failures = 0
-                data = {k: v for k, v in values.items() if v is not None}
+                data = {k: v for k, v in values.items() if v is not None and not (k in na_min16 and v == -32768)}
                 if data and self._handler is not None:
                     await self._handler(ref, data, at)
             except asyncio.CancelledError:

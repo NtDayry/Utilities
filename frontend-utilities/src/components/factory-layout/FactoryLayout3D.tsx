@@ -266,7 +266,11 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
           add({ label: thLang ? mn.th : mn.en, v: fmtMain(m), u: m.unit, sev: m.sev.main ?? 'critical', dir: m.dir.main });
         }
       }
-      for (const r of rowsOf(k)) if (r.al) add({ label: thLang ? r.th : r.en, v: r.v, u: r.u, sev: r.sev ?? 'critical', dir: r.dir });
+      for (const r of rowsOf(k)) {
+        if (!r.al) continue;
+        const n = m.fieldNote?.[r.id];
+        add(n ? { label: thLang ? n.th : n.en, v: n.v, u: n.u, sev: r.sev ?? 'critical', dir: r.dir } : { label: thLang ? r.th : r.en, v: r.v, u: r.u, sev: r.sev ?? 'critical', dir: r.dir });
+      }
       if (m.comm) add({ label: t('factory_layout3d.comm_lost'), v: '', u: '', sev: m.sev.comm ?? 'warning' });
     }
     if (rows.length) alarmList.push({ key: sn.key, name: locNameOf(customNames[sn.key], i18n.language) ?? (thLang ? sn.th : sn.en), rows });
@@ -566,7 +570,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             className={`custom-scrollbar ${selectCls}`}
             value={selected}
             onChange={(e) => {
-              sceneRef.current?.select(e.target.value);
+              sceneRef.current?.select(e.target.value, 'ov'); // เลือกจุดจากรายการ → รีเซ็ตมุมกล้องเป็นภาพรวม
               const el = e.currentTarget;
               requestAnimationFrame(() => el.blur()); // เลือกแล้วปล่อยโฟกัส (หลังเบราว์เซอร์คืนโฟกัสให้ select) → แถบหายเองเมื่อ unhover
             }}
@@ -723,7 +727,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                     <button
                       type="button"
                       disabled={!objId}
-                      onClick={() => objId && sceneRef.current?.select(objId)}
+                      onClick={() => objId && sceneRef.current?.select(objId, 'ov')}
                       className="text-left text-sm font-bold leading-tight underline-offset-2 hover:underline disabled:no-underline"
                     >
                       {p.name}

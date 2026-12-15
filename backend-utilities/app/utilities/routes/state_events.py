@@ -4,7 +4,7 @@
 (recording.logStateChange) และบันทึกตามรอบปกติด้วย
 
 POST body:
-  domain   water | electrical | wastewater | boiler | solar
+  domain   water | electrical | wastewater | boiler | solar | chiller
   series   [{id, metric}]  เช่น {"id": "__water_supply__", "metric": "pump1_running"}
   start/stop ISO 8601 (ช่วงไม่เกิน MAX_RANGE_DAYS วัน)
 
@@ -42,7 +42,7 @@ class SeriesIn(BaseModel):
 
 
 class StateEventsIn(BaseModel):
-    domain: Literal["water", "electrical", "wastewater", "boiler", "solar"]
+    domain: Literal["water", "electrical", "wastewater", "boiler", "solar", "chiller"]
     series: list[SeriesIn] = Field(..., min_length=1, max_length=20)
     start: datetime
     stop: datetime

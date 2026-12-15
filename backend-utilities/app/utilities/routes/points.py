@@ -42,8 +42,8 @@ from app.utilities.water.supply_source import SYSTEM_ID as SUPPLY_ID
 
 router = APIRouter(prefix="/points", tags=["points"])
 
-PointDomain = Literal["electrical", "wastewater", "boiler", "solar"]
-AnyDomain = Literal["water", "electrical", "wastewater", "boiler", "solar"]
+PointDomain = Literal["electrical", "wastewater", "boiler", "solar", "chiller"]
+AnyDomain = Literal["water", "electrical", "wastewater", "boiler", "solar", "chiller"]
 
 
 def _clean(domain: str, item: object) -> dict:

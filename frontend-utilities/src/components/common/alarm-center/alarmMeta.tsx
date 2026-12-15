@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Droplets, Flame, Recycle, Sun, Waves, Zap } from 'lucide-react';
+import { Droplets, Flame, Recycle, Snowflake, Sun, Waves, Zap } from 'lucide-react';
 import { fmtNum } from '@/components/common/utility-alarms/meta';
 import { URL } from '@/api';
 import type { AlarmSource, CenterAlarm } from '@/lib/alarmCenter';
@@ -14,6 +14,7 @@ export const SOURCE_ICON: Record<AlarmSource, { icon: ReactNode; tone: string }>
   wastewater: { icon: <Recycle className="size-4" />, tone: 'text-teal-600 bg-teal-50 dark:text-teal-400 dark:bg-teal-500/10' },
   boiler: { icon: <Flame className="size-4" />, tone: 'text-orange-600 bg-orange-50 dark:text-orange-400 dark:bg-orange-500/10' },
   solar: { icon: <Sun className="size-4" />, tone: 'text-yellow-600 bg-yellow-50 dark:text-yellow-400 dark:bg-yellow-500/10' },
+  chiller: { icon: <Snowflake className="size-4" />, tone: 'text-cyan-600 bg-cyan-50 dark:text-cyan-400 dark:bg-cyan-500/10' },
 };
 
 /** ชื่อระบบ (ใช้คำเดียวกับเมนู) */
@@ -26,6 +27,7 @@ export function useSourceName() {
     wastewater: 'navbar.wastewater',
     boiler: 'navbar.boiler',
     solar: 'navbar.solar',
+    chiller: 'navbar.chiller',
   };
   return (s: AlarmSource) => t(KEY[s]);
 }

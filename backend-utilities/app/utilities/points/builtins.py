@@ -23,8 +23,9 @@ ELECTRICAL_BUILTINS: list[dict] = [
     _el("tr3", "o_tr3", "transformer", "หม้อแปลงไฟฟ้า 3", "Transformer 3", "แนวหม้อแปลง", "Transformer row", 1000),
     _el("tr4", "o_tr4", "transformer", "หม้อแปลงไฟฟ้า 4", "Transformer 4", "แนวหม้อแปลง", "Transformer row", 630),
     _el("tr5", "o_tr5", "transformer", "หม้อแปลงไฟฟ้า 5", "Transformer 5", "แนวหม้อแปลง (ด้านใน)", "Transformer row (inner)", 800),
-    _el("b5chiller", "o_b5chiller", "chiller", "Chiller ดาดฟ้าอาคาร 5", "Chiller – Bldg 5 Roof", "ดาดฟ้าอาคาร 5", "Building 5 rooftop"),
-    _el("chiller", "o_chiller", "chiller", "Chiller ลานโหลดโกดัง", "Chiller – Warehouse Yard", "ข้างอาคารโกดัง", "Beside the warehouse"),
+    # มิเตอร์ไฟของชิลเลอร์ 2 เครื่อง (ตัวชิลเลอร์อยู่ในระบบชิลเลอร์ ผูกด้วย meterId ; วัตถุบนผัง o_chiller / o_b5chiller เป็นของระบบชิลเลอร์)
+    _el("b5chiller", "", "chiller", "Chiller ดาดฟ้าอาคาร 5", "Chiller – Bldg 5 Roof", "ดาดฟ้าอาคาร 5", "Building 5 rooftop"),
+    _el("chiller", "", "chiller", "Chiller ลานโหลดโกดัง", "Chiller – Warehouse Yard", "ข้างอาคารโกดัง", "Beside the warehouse"),
     _el("cda", "r_cda", "utility", "ห้อง CDA", "CDA Room", "อาคารโรงงาน (ห้องงานระบบ)", "Factory building (utility room)"),
     _el("gen", "o_gen", "generator", "เครื่องปั่นไฟ", "Generator", "ข้างอาคาร 5", "Beside Building 5"),
 ]
@@ -143,4 +144,18 @@ SOLAR_BUILTINS: list[dict] = [
     _solar_modbus("huawei_smartlogger3000_wh", "solar_wh", "o_solar_wh", "โซลาร์เซลล์หลังคาโกดัง", "Solar – Warehouse Roof", ("หลังคาอาคารโกดัง", "Warehouse roof")),
 ]
 
-BUILTINS = {"electrical": ELECTRICAL_BUILTINS, "wastewater": WASTEWATER_BUILTINS, "boiler": BOILER_BUILTINS, "solar": SOLAR_BUILTINS}
+# ชิลเลอร์ Carrier / TICA (Modbus ผ่าน gateway RS-485 — host ว่าง = ยังไม่เชื่อมต่อ ; ตั้ง IP ที่หน้าระบบชิลเลอร์)
+# (ชิลเลอร์ 2 เครื่องบนผัง: o_chiller = ลานโหลดโกดัง, o_b5chiller = ดาดฟ้าอาคาร 5 — เดิมเป็นจุดมิเตอร์ในระบบไฟฟ้า)
+def _chiller_modbus(tpl_id: str, pid: str, obj: str, th: str, en: str, loc: tuple[str, str], modules: int = 3) -> dict:
+    tpl = TEMPLATES[tpl_id]
+    fields = [dict(f) for f in tpl["fields"] if not (f["key"][0] == "m" and f["key"][1:].split("_")[0].isdigit() and int(f["key"][1:].split("_")[0]) > modules)]
+    return {**_unit(pid, obj, "chiller", "generic", th, en, loc, fields), "source": "modbus", "modbus": dict(tpl["modbus"])}
+
+
+CHILLER_BUILTINS: list[dict] = [
+    _chiller_modbus("tica_modular_chiller", "chiller1", "o_chiller", "ชิลเลอร์โรงงาน (3 โมดูล)", "Factory chiller (3 modules)", ("ข้างอาคารโกดัง", "Beside warehouse building")),
+    _chiller_modbus("tica_modular_chiller", "chiller2", "o_b5chiller", "ชิลเลอร์อาคาร (2 โมดูล)", "Building chiller (2 modules)", ("ดาดฟ้าอาคาร 5", "Building 5 rooftop"), modules=2),
+]
+
+BUILTINS = {"electrical": ELECTRICAL_BUILTINS, "wastewater": WASTEWATER_BUILTINS, "boiler": BOILER_BUILTINS, "solar": SOLAR_BUILTINS,
+            "chiller": CHILLER_BUILTINS}

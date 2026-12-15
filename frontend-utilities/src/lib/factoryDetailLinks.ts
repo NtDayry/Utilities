@@ -4,6 +4,7 @@ import { TANK_SITES } from '@/lib/waterTanks';
 import { WW_UNITS, wwUnitPath } from '@/lib/wastewaterUnits';
 import { ELECTRICAL_POINTS, electricalDetailPath } from '@/lib/electricalPoints';
 import { boilerUnitPath, solarUnitPath } from '@/lib/points/freeSystems';
+import { chillerUnitPath } from '@/lib/chiller';
 
 // วัตถุบนแผนผังที่มีเซ็นเซอร์ -> key ของมิเตอร์ (ใช้ร่วมกันระหว่างหน้าแผนผังและหน้าตั้งค่า)
 export const METER_OF: Record<string, MeterKey[]> = {
@@ -34,7 +35,7 @@ export const METER_OF: Record<string, MeterKey[]> = {
 };
 
 // ปลายทางเริ่มต้นของปุ่ม "ดูรายละเอียด" (id วัตถุ -> หน้า) — หน้าตั้งค่าแผนผังเปลี่ยนเองได้รายจุด (detailLinks)
-// ถัง/บ่อน้ำใช้ปลายทางเดียวกับการ์ดในหน้าภาพรวมระบบน้ำ · มิเตอร์ไฟ/หม้อแปลง/ชิลเลอร์/CDA → หน้ารายละเอียดจุดวัดไฟฟ้า
+// ถัง/บ่อน้ำใช้ปลายทางเดียวกับการ์ดในหน้าภาพรวมระบบน้ำ · มิเตอร์ไฟ/หม้อแปลง/CDA → หน้ารายละเอียดจุดวัดไฟฟ้า · ชิลเลอร์ → หน้าระบบชิลเลอร์
 export const DEFAULT_DETAIL_PATH_OF: Record<string, string> = {
   ...Object.fromEntries(TANK_SITES.map((s) => [s.objectId, s.detailPath])),
   ...Object.fromEntries(ELECTRICAL_POINTS.map((p) => [p.objectId, electricalDetailPath(p.key)])),
@@ -46,6 +47,8 @@ export const DEFAULT_DETAIL_PATH_OF: Record<string, string> = {
   r_boiler: boilerUnitPath('boiler1'),
   o_solar_fac: solarUnitPath('solar_fac'),
   o_solar_wh: solarUnitPath('solar_wh'),
+  o_chiller: chillerUnitPath('chiller1'),
+  o_b5chiller: chillerUnitPath('chiller2'),
 };
 
 /** id วัตถุบนแผนผังของแถวเซ็นเซอร์ (key หลัก) */

@@ -37,6 +37,16 @@ ENTES MPR-60S (ระบบไฟฟ้าและมิเตอร์)
     ไม่มีกระแสเฉลี่ย (มีแต่ Total Current = ผลรวม) → ไม่ใส่ a_avg
     MPR-60S มีแต่ RS-485 (Modbus RTU) → ต่อผ่าน gateway RS-485 → Modbus TCP ; Unit ID = Address ของมิเตอร์ (ค่าที่ใช้ตั้งต้น 1)
 
+Lovato Electric DMG610 (ระบบไฟฟ้าและมิเตอร์)
+    เอกสาร: Lovato "DMG Series — Modbus communication protocol" (I317 I GB) ตารางค่าทันที 0002H… และตารางพลังงานสะสม 1B20H…
+    DMG610 มีพอร์ต RS-485 ในตัว (DMG600 ไม่มี ต้องใส่โมดูล EXP10 12) → ต่อผ่าน gateway RS-485 → Modbus TCP
+        ค่าจากโรงงาน: Address 01, 9600 bps, 8N1 — ตั้งที่มิเตอร์ เมนู M07 Communication
+    เอกสารเขียน address นับจาก 1 → address ที่ส่ง = เลขในเอกสาร − 1 (เช่น L1 Phase Voltage 0002H → 1)
+    อ่านด้วย FC04 (Read Input Register ตามเอกสาร) ; ทุกค่า 2 word (Unsigned / Signed long) ลำดับ Hi:Lo (ABCD) ; พลังงาน 4 word (Unsigned long-long)
+    หน่วยในมิเตอร์: V/100, A/10000, W / var / VA /100 (→ kW คูณ 0.00001), PF /10000 (มีเครื่องหมาย), Hz /1000, kWh /100
+    ค่ากำลังเป็น 1/100 W เมื่อกำลังสูงสุดต่อเฟส ≤ 5 MW (register 2F70H = 0) — เกินกว่านั้นมิเตอร์เปลี่ยนเป็น 1/10 W
+    a_avg = Equivalent current (0038H), v_ll = Equivalent line voltage (0036H), pf = Equivalent power factor (0040H)
+
 Deep Sea Electronics DSE7320 MKII (เครื่องปั่นไฟ — ระบบไฟฟ้า จุดชนิด generator)
     เอกสาร: DSE "GenComm" Modbus standard (ชุดเดียวกับ DSE73xx / 7xxx / 8xxx) — address = หน้า × 256 + offset (นับจาก 0) อ่านด้วย FC03
     หน้า 3 สถานะ, หน้า 4 ค่าพื้นฐาน (เครื่องยนต์ + ไฟฟ้าฝั่งปั่นไฟ / ไฟหลัก), หน้า 6 ค่าคำนวณ (W / VA / var / PF รวม), หน้า 7 ค่าสะสม
@@ -59,6 +69,20 @@ ABB ATS022 (สวิตช์สลับแหล่งจ่ายอัต�
     150/152/154 แรงดัน LN1 L1-N/L2-N/L3-N, 158/160/162 LN1 L-L ; 164/166/168 LN2 L-N, 172/174/176 LN2 L-L (V ×10)
     250 / 252 ความถี่ LN1 / LN2 (Hz ×10) ; 600 Operating mode (ความหมาย 0/1 ยังไม่ได้ยืนยันกับหน้าจอ — ยังไม่ใช้)
     0 = register คำสั่ง (FC06): 1 reset, 7/8 เปิด/ปิด CB1, 14/15 เปิด/ปิด CB2, 30/31 สั่งติด/ดับเครื่องปั่นไฟ — ต้องอยู่โหมด Remote
+
+Carrier / TICA modular air-cooled scroll chiller (ระบบชิลเลอร์ — field อิสระ ; หน้า "ระบบชิลเลอร์" + สั่งงาน routes/chiller.py)
+    Modbus RTU Slave 1, 19200 8N1 → ต่อผ่าน gateway RS-485 → Modbus TCP (ยังไม่ได้เลือก gateway) ; ตรวจกับเครื่องจริง + หน้าจอ HMI 2026-12-15
+    FC04 input register นับจาก 0 : 3 โมดูล × 50 register → address = (โมดูล − 1) × 50 + offset ; int16, อุณหภูมิ × 0.1 °C
+        ไม่มีเซนเซอร์ = 32767 / 32768 → ไม่มีข้อมูล (32768 ตัดเฉพาะจุดของระบบชิลเลอร์ — modbus/poller.py)
+        10 สถานะคอมเพรสเซอร์: byte สูง — nibble บน (b12–15) = Sys1, nibble ล่าง (b8–11) = Sys2 ; 1 = standby, 2 = run (ค่าอื่นยังไม่รู้)
+        11 อุณหภูมิอากาศภายนอก, 12/13 discharge Sys1/2, 14/15 inner coil Sys1/2, 16/17 outlet coil Sys1/2,
+        18/19 น้ำเข้า/ออกของโมดูล, 20/21 น้ำเข้า/ออกรวม (เฉพาะโมดูล 1), 32/33 EXV1/2 (step), 46 antifreeze
+    FC03 holding: 0 ON/OFF (1 = เปิด), 1 โหมด (1 = cooling — ยังไม่ยืนยัน), 5/6 setpoint น้ำออก/น้ำกลับ cooling (°C × 1),
+        7/8 setpoint น้ำออก/น้ำกลับ heating
+    การเขียน: ได้เฉพาะ FC16 (1 register) — FC06 เครื่องตอบ CRC ผิด ; ทดสอบเขียน reg 5 แล้ว (7 → 8 → 7) ; reg 0 และ 6–8 ยังไม่ได้ทดสอบ
+    ไม่มี: กระแสคอมเพรสเซอร์ (สแกน FC04 0–9999 / FC03 0–49 / slave 2–8 อ่านอย่างเดียว 2026-12-15 ไม่พบ), รหัส fault (ยังไม่รู้ register)
+    FC04 offset 38/39 ต่อโมดูล ≈ ชั่วโมงเดินคอมเพรสเซอร์ Sys1/2 ; FC03 15–48 = พารามิเตอร์หน้า Service (ดู svc_* ด้านล่าง) — ยังไม่ยืนยัน
+    หน้า Service ตั้ง Control Basis = Inlet Water → เครื่องคุมตาม setpoint น้ำกลับ (reg 6)
 """
 from __future__ import annotations
 
@@ -218,6 +242,30 @@ MPR60S_REGS: dict[str, tuple] = {
     "kwh": (0x4078, "u32", True, 1),         # Import Active Energy (kWh เมื่อ Energy Counter Unit = kilo)
 }
 
+# Lovato DMG610: address ตามเอกสาร (นับจาก 1, ฐาน 16) ; อ่าน FC04
+DMG610_REGS: dict[str, tuple] = {
+    "kw": (0x003A, "i32", True, _KW),        # Equivalent active power (W/100)
+    "kva": (0x003E, "u32", True, _KW),       # Equivalent apparent power (VA/100)
+    "kvar": (0x003C, "i32", True, _KW),      # Equivalent reactive power (var/100)
+    "pf": (0x0040, "i32", True, 0.0001),     # Equivalent power factor (/10000)
+    "hz": (0x0032, "u32", True, 0.001),      # Frequency (Hz/1000)
+    "v_ll": (0x0036, "u32", True, 0.01),     # Equivalent line voltage
+    "v_l1": (0x0002, "u32", True, 0.01),     # L1 Phase voltage
+    "v_l2": (0x0004, "u32", True, 0.01),
+    "v_l3": (0x0006, "u32", True, 0.01),
+    "v_l12": (0x000E, "u32", True, 0.01),    # L1-L2 voltage
+    "v_l23": (0x0010, "u32", True, 0.01),
+    "v_l31": (0x0012, "u32", True, 0.01),
+    "a_avg": (0x0038, "u32", True, 0.0001),  # Equivalent current (A/10000)
+    "a_l1": (0x0008, "u32", True, 0.0001),   # L1 current
+    "a_l2": (0x000A, "u32", True, 0.0001),
+    "a_l3": (0x000C, "u32", True, 0.0001),
+    "kw_l1": (0x0014, "i32", True, _KW),     # L1 active power
+    "kw_l2": (0x0016, "i32", True, _KW),
+    "kw_l3": (0x0018, "i32", True, _KW),
+    "kwh": (0x1B20, "u64", True, 0.01),      # Total imported active energy (kWh/100, unsigned long-long)
+}
+
 
 # Deep Sea DSE7320 MKII (GenComm) — key → (address, ชนิด, เปิดใช้, scale)
 _P3, _P4, _P6, _P7 = 3 * 256, 4 * 256, 6 * 256, 7 * 256
@@ -279,10 +327,11 @@ ATS022_REGS: dict[str, tuple] = {
 }
 
 
-def el_meter_fields(regs: dict[str, tuple], unit: int, one_based: bool = True) -> list[dict]:
+def el_meter_fields(regs: dict[str, tuple], unit: int, one_based: bool = True, fn: int = 3) -> list[dict]:
     """field ครบทุก key ของมิเตอร์ไฟฟ้า (เรียงตาม EL_FIELDS) — key ที่มิเตอร์ไม่มี = ปิด ไม่มี register
     regs[key] = (เลขในเอกสาร, ชนิด, เปิดใช้) หรือ (เลขในเอกสาร, ชนิด, เปิดใช้, scale)
-    one_based = เอกสารนับ register จาก 1 (Schneider) → address = เลขในเอกสาร − 1 ; False = ใช้เลขในเอกสารตรง ๆ (ENTES)"""
+    one_based = เอกสารนับ register จาก 1 (Schneider) → address = เลขในเอกสาร − 1 ; False = ใช้เลขในเอกสารตรง ๆ (ENTES)
+    fn = function code ที่ใช้อ่าน (3 Holding, 4 Input)"""
     out: list[dict] = []
     for key, *_ in EL_FIELDS:
         f = el_field(key)
@@ -292,8 +341,73 @@ def el_meter_fields(regs: dict[str, tuple], unit: int, one_based: bool = True) -
             f["enabled"] = on
             if rest:
                 f["scale"] = rest[0]
-            f["reg"] = {"unit": unit, "addr": doc_no - 1 if one_based else doc_no, "type": typ, "fn": 3}
+            f["reg"] = {"unit": unit, "addr": doc_no - 1 if one_based else doc_no, "type": typ, "fn": fn}
         out.append(f)
+    return out
+
+
+# ---------------------------------------------------------------- Carrier / TICA modular chiller (domain chiller — field อิสระ)
+TICA_MODULES = 3
+TICA_BLOCK = 50  # register ต่อโมดูล (FC04)
+
+
+def _cf(key: str, th: str, en: str, unit: str, dp: int, addr: int, typ: str, scale: float, fn: int, kind: str = "value", **kw) -> dict:
+    f = ww_field(key, th, en, unit, dp, kind, **kw)
+    f["scale"] = scale
+    f["path"] = ""
+    f["reg"] = {"unit": 1, "addr": addr, "type": typ, "fn": fn}
+    return f
+
+
+def tica_chiller_fields(modules: int = TICA_MODULES) -> list[dict]:
+    out: list[dict] = [
+        _cf("unit_on", "เปิด/ปิดเครื่อง", "Unit ON/OFF", "", 0, 0, "u16", 1, 3, "onoff", featured=True),
+        _cf("mode", "โหมด (1 = cooling)", "Mode (1 = cooling)", "", 0, 1, "u16", 1, 3, chart=False),
+        _cf("sp_cool_owt", "Setpoint น้ำเย็นออก (cooling)", "Cooling outlet water setpoint", "°C", 1, 5, "i16", 1, 3, featured=True),
+        _cf("sp_cool_rwt", "Setpoint น้ำกลับ (cooling)", "Cooling return water setpoint", "°C", 1, 6, "i16", 1, 3),
+        _cf("sp_heat_owt", "Setpoint น้ำออก (heating)", "Heating outlet water setpoint", "°C", 1, 7, "i16", 1, 3, chart=False),
+        _cf("sp_heat_rwt", "Setpoint น้ำกลับ (heating)", "Heating return water setpoint", "°C", 1, 8, "i16", 1, 3, chart=False),
+        # พารามิเตอร์หน้า Service (FC03) — ยืนยันแล้ว = เจ้าของเปลี่ยนค่าที่ HMI แล้วค่าตรงนี้เปลี่ยนตาม (2026-12-15) ; ดู SERVICE ใน routes/chiller.py
+        _cf("svc_elec_ambient", "Electric Ambient Temp (ยังไม่ยืนยัน)", "Electric ambient temp (unverified)", "°C", 0, 15, "i16", 1, 3, chart=False),
+        _cf("svc_amb_fin_diff", "Ambient Temp Diff Fin Temp", "Ambient–fin temp diff", "°C", 0, 17, "i16", 1, 3, chart=False),
+        _cf("svc_owt_high", "Too High Outlet Water Temp", "Too high outlet water temp", "°C", 0, 19, "i16", 1, 3, chart=False),
+        _cf("svc_defrost_end", "Fin Temp Defrost End", "Fin temp defrost end", "°C", 0, 20, "i16", 1, 3, chart=False),
+        _cf("svc_low_limit_21", "Too Low Outlet Water Temp", "Too low outlet water temp", "°C", 0, 21, "i16", 1, 3, chart=False),
+        _cf("svc_defrost_start", "Fin Temp Defrost Start", "Fin temp defrost start", "°C", 0, 23, "i16", 1, 3, chart=False),
+        # Defrost Interval เก็บเป็นวินาที (40 นาที = 2400 ; ตั้ง 39 ที่ HMI → 2340) → scale 1/60 = นาที
+        _cf("svc_defrost_interval", "Defrost Interval", "Defrost interval", "min", 0, 24, "i16", 1 / 60, 3, chart=False),
+        # ยืนยันที่ HMI 17:19–17:23: reg 13 = Control Basis (0 = Inlet Water, 1 = Outlet Water) ; reg 12 = Power down memory (0 Disable, 1 Enable)
+        _cf("svc_control_basis", "Control Basis (0 = น้ำกลับ, 1 = น้ำออก)", "Control basis (0 = inlet, 1 = outlet)", "", 0, 13, "u16", 1, 3, chart=False),
+        _cf("svc_power_memory", "Power Down Memory (1 = Enable)", "Power down memory (1 = enable)", "", 0, 12, "u16", 1, 3, "onoff", chart=False),
+        _cf("svc_low_limit_30", "Cooling Low Temp Limit", "Cooling low temp limit", "°C", 0, 30, "i16", 1, 3, chart=False),
+        # Temp-diff RWT/OWT (ตัวเลือก 5 / 10 °C) = ไบต์สูงของ reg 39: 0 → 5 °C, 1 (= 256) → 10 °C → scale 5 + offset 5
+        {**_cf("svc_rwt_owt_diff", "Temp-diff RWT / OWT", "RWT–OWT temp diff", "°C", 0, 39, "b8_15", 5, 3, chart=False), "offset": 5},
+        _cf("total_iwt_c", "น้ำเข้ารวม", "Total inlet water temp", "°C", 1, 20, "i16", 0.1, 4, featured=True),
+        _cf("total_owt_c", "น้ำออกรวม", "Total outlet water temp", "°C", 1, 21, "i16", 0.1, 4, featured=True),
+    ]
+    t = "i16"
+    for m in range(1, modules + 1):
+        b = (m - 1) * TICA_BLOCK
+        p, th, en = f"m{m}_", f"โมดูล {m}: ", f"Module {m}: "
+        out += [
+            _cf(p + "sys1_state", th + "คอมเพรสเซอร์ Sys1 (1 standby, 2 run)", en + "Sys1 compressor (1 standby, 2 run)", "", 0, b + 10, "b12_15", 1, 4, chart=False),
+            _cf(p + "sys2_state", th + "คอมเพรสเซอร์ Sys2 (1 standby, 2 run)", en + "Sys2 compressor (1 standby, 2 run)", "", 0, b + 10, "b8_11", 1, 4, chart=False),
+            _cf(p + "ambient_c", th + "อากาศภายนอก", en + "Ambient temp", "°C", 1, b + 11, t, 0.1, 4),
+            _cf(p + "dis1_c", th + "Discharge Sys1", en + "Discharge temp Sys1", "°C", 1, b + 12, t, 0.1, 4),
+            _cf(p + "dis2_c", th + "Discharge Sys2", en + "Discharge temp Sys2", "°C", 1, b + 13, t, 0.1, 4),
+            _cf(p + "coil_in1_c", th + "Inner coil Sys1", en + "Inner coil temp Sys1", "°C", 1, b + 14, t, 0.1, 4),
+            _cf(p + "coil_in2_c", th + "Inner coil Sys2", en + "Inner coil temp Sys2", "°C", 1, b + 15, t, 0.1, 4),
+            _cf(p + "coil_out1_c", th + "Outlet coil Sys1", en + "Outlet coil temp Sys1", "°C", 1, b + 16, t, 0.1, 4),
+            _cf(p + "coil_out2_c", th + "Outlet coil Sys2", en + "Outlet coil temp Sys2", "°C", 1, b + 17, t, 0.1, 4),
+            _cf(p + "iwt_c", th + "น้ำเข้า", en + "Inlet water temp", "°C", 1, b + 18, t, 0.1, 4),
+            _cf(p + "owt_c", th + "น้ำออก", en + "Outlet water temp", "°C", 1, b + 19, t, 0.1, 4),
+            _cf(p + "exv1", th + "EXV1", en + "EXV1 opening", "step", 0, b + 32, t, 1, 4),
+            _cf(p + "exv2", th + "EXV2", en + "EXV2 opening", "step", 0, b + 33, t, 1, 4),
+            _cf(p + "antifreeze_c", th + "Antifreeze", en + "Antifreeze temp", "°C", 1, b + 46, t, 0.1, 4),
+            # offset 38/39: ค่าคงที่ ~18,900–19,700 ต่อคอมเพรสเซอร์ — น่าจะเป็นชั่วโมงเดินสะสม (ยังไม่ยืนยันกับ HMI)
+            _cf(p + "run1_h", th + "ชั่วโมงเดินคอมเพรสเซอร์ Sys1 (ยังไม่ยืนยัน)", en + "Sys1 compressor run hours (unverified)", "h", 0, b + 38, "u16", 1, 4, chart=False),
+            _cf(p + "run2_h", th + "ชั่วโมงเดินคอมเพรสเซอร์ Sys2 (ยังไม่ยืนยัน)", en + "Sys2 compressor run hours (unverified)", "h", 0, b + 39, "u16", 1, 4, chart=False),
+        ]
     return out
 
 
@@ -312,6 +426,16 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "fields": el_meter_fields(PM2230_REGS, unit=1),
     },
     {
+        # PM2200 series ใช้ register list เดียวกัน (PM2100_PM2200_Register_List) → ใช้ PM2230_REGS ; template PM2230 เดิมไม่แตะ
+        "id": "schneider_pm2200", "name": "Schneider Electric PM2200 series (PM2210 / PM2220 / PM2230) — มิเตอร์ไฟฟ้า 3 เฟส (ผ่าน gateway RS-485, Unit ID 1)",
+        "nameEn": "Schneider Electric PM2200 series (PM2210 / PM2220 / PM2230) — 3-phase power meter (via RS-485 gateway, Unit ID 1)",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": el_meter_fields(PM2230_REGS, unit=1),
+        "notes": "register ชุดเดียวกับ PM2230 (Float32 ABCD, FC03, เลขในเอกสาร − 1) ; ค่าจากโรงงาน Address 1, 19200 8E1 ; "
+                 "PM2210 เป็นรุ่นพื้นฐาน ค่าขั้นสูงบางตัว (เช่น THD) ไม่มี อาจอ่านได้ N/A — ปิด field นั้นได้ในหน้าแก้ไขจุด",
+    },
+    {
         "id": "schneider_pm5350", "name": "Schneider Electric PM5350 — มิเตอร์ไฟฟ้า 3 เฟส (ผ่าน gateway RS-485, Unit ID 1)",
         "nameEn": "Schneider Electric PM5350 — 3-phase power meter (via RS-485 gateway, Unit ID 1)",
         "domains": ["electrical"],
@@ -325,6 +449,14 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 1, **_POLL},
         "fields": el_meter_fields(MPR60S_REGS, unit=1, one_based=False),
+    },
+    {
+        "id": "lovato_dmg610", "name": "Lovato DMG610 — มิเตอร์ไฟฟ้า 3 เฟส (RS-485 ในตัว ผ่าน gateway, Address 1)",
+        "nameEn": "Lovato DMG610 — 3-phase power meter (built-in RS-485 via gateway, Address 1)",
+        "notes": "ตาม Lovato DMG Series Modbus protocol: address ในเอกสาร − 1, อ่าน FC04 ; ค่าจากโรงงาน Address 01, 9600 8N1 (เมนู M07) ; kWh = Total imported active energy (1B20H, kWh/100)",
+        "domains": ["electrical"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": el_meter_fields(DMG610_REGS, unit=1, fn=4),
     },
     {
         "id": "dse_7320_mkii", "name": "Deep Sea DSE7320 MKII — คอนโทรลเลอร์เครื่องปั่นไฟ (ผ่าน gateway RS-485, Slave ID 10)",
@@ -341,6 +473,14 @@ TEMPLATES: dict[str, dict] = {t["id"]: t for t in (
         "domains": ["electrical"],
         "modbus": {"host": "", "unitId": 1, **_POLL},
         "fields": el_meter_fields(ATS022_REGS, unit=1, one_based=False),
+    },
+    {
+        "id": "tica_modular_chiller", "name": "Carrier / TICA Modular Chiller — ชิลเลอร์ระบายความร้อนด้วยอากาศ 3 โมดูล (ผ่าน gateway RS-485, Slave 1)",
+        "nameEn": "Carrier / TICA modular air-cooled scroll chiller — 3 modules (via RS-485 gateway, Slave 1)",
+        "notes": "ตรวจกับเครื่องจริง 2026-12-15: RTU Slave 1, 19200 8N1 ; FC04 3 โมดูล × 50 register (address = (โมดูล−1)×50 + offset), อุณหภูมิ ×0.1 °C, 32767 = ไม่มีเซนเซอร์ ; FC03 0 ON/OFF, 1 โหมด, 5–8 setpoint (°C ×1) ; เขียนได้เฉพาะ FC16 (ปุ่มสั่งงานที่หน้าระบบชิลเลอร์) ; ไม่มีกระแสคอมเพรสเซอร์ / รหัส fault",
+        "domains": ["chiller"],
+        "modbus": {"host": "", "unitId": 1, **_POLL},
+        "fields": tica_chiller_fields(),
     },
 )}
 

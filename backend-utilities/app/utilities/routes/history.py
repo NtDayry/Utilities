@@ -1,7 +1,7 @@
 """/api/utilities/history/aggregate — ค่ารวมตามช่วงเวลา (รายงาน / กราฟย้อนหลัง) ของทุกระบบ
 
 POST body:
-  domain     water | electrical | wastewater | boiler | solar
+  domain     water | electrical | wastewater | boiler | solar | chiller
   series     [{id, metric}]  (id ของระบบ/จุด — บ่อประปา + ปั๊ม = "__water_supply__")
   start/stop ISO 8601
   aggregate  5m | 15m | 30m | 1h | 1d | 1mo | 1y   (ช่วงแบ่งตามเขตเวลา tz)
@@ -37,7 +37,7 @@ class SeriesIn(BaseModel):
 
 
 class AggregateIn(BaseModel):
-    domain: Literal["water", "electrical", "wastewater", "boiler", "solar"]
+    domain: Literal["water", "electrical", "wastewater", "boiler", "solar", "chiller"]
     series: list[SeriesIn] = Field(..., min_length=1, max_length=80)
     start: datetime
     stop: datetime

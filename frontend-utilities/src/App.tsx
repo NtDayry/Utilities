@@ -39,6 +39,9 @@ const WaterSupplyControl = lazy(() => import('@/pages/water-supply/WaterSupplyCo
 const ElectricalPointDetail = lazy(() => import('@/pages/electrical/ElectricalPointDetailPage'));
 const ElectricalDashboard = lazy(() => import('@/pages/electrical/ElectricalDashboardPage'));
 const GeneratorSystemPage = lazy(() => import('@/pages/generator/GeneratorSystemPage'));
+const ChillerSystemPage = lazy(() => import('@/pages/chiller/ChillerSystemPage'));
+const ChillerReportsPage = lazy(() => import('@/pages/chiller/ChillerReportsPage'));
+const ChillerMqttPage = lazy(() => import('@/pages/chiller/ChillerMqttPage'));
 const ElectricalReports = lazy(() => import('@/pages/electrical/ElectricalReportsPage'));
 const WastewaterDashboard = lazy(() => import('@/pages/wastewater/WastewaterDashboardPage'));
 const WastewaterUnitDetail = lazy(() => import('@/pages/wastewater/WastewaterUnitDetailPage'));
@@ -78,29 +81,17 @@ export default function App() {
 
   // Silent refresh on app mount: try to restore session from refresh token cookie
   useEffect(() => {
-    const authDataString = localStorage.getItem('ocr-auth');
-    if (!authDataString) return; // ไม่มีข้อมูล auth เลย ให้จบการทำงาน
-
-    try {
-      const authData = JSON.parse(authDataString);
-      if (!authData?.state?.id) return;
-    } catch (error) {
-      console.error('Failed to parse ocr-auth from localStorage', error);
-      return;
-    }
+    // ไม่เคย login ไว้ในเครื่องนี้ → ไม่ต้องลอง refresh (store โหลดค่าจาก localStorage แล้วตอนสร้าง)
+    if (!useAuthStore.getState().id) return;
 
     let mounted = true;
 
     const refresh = async () => {
       try {
         const res = await api.post(API_URL.REFRESH, {}, { _skipAuthRedirect: true });
-
-        // FIX: Change profile_image to profileImage to match your state
         const { id, fullname, profile_image, username, role, permissions } = res.data || {};
-        console.log('Refresh response:', res.data); // Debug log
 
         if (mounted && username && role) {
-          // Pass the correctly mapped variable here
           useAuthStore.getState().setAuth(id, fullname, profile_image, username, role, permissions || []);
           // session ยืนยันแล้ว → โหลดการตั้งค่าส่วนกลางจาก backend
           void syncSharedSettings();
@@ -225,6 +216,11 @@ export default function App() {
 
             {/* ระบบเครื่องปั่นไฟ + ATS */}
             <Route path={URL.GENERATOR} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.electrical_view}><GeneratorSystemPage /></PermissionGuard>} />
+            <Route path={URL.CHILLER} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.chiller_view}><ChillerSystemPage /></PermissionGuard>} />
+            <Route path={URL.CHILLER_REPORTS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.chiller_reports}><ChillerReportsPage /></PermissionGuard>} />
+            <Route path={URL.CHILLER_MQTT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.chiller_settings}><ChillerMqttPage /></PermissionGuard>} />
+            <Route path={URL.CHILLER_ALARMS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.chiller_alarms}><UtilityAlarmReportPage system="chiller" /></PermissionGuard>} />
+            <Route path={URL.CHILLER_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.chiller_alarm_settings}><UtilityAlarmSettingsPage system="chiller" /></PermissionGuard>} />
 
             {/* Wastewater */}
             <Route path={URL.WASTEWATER_DASHBOARD} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.wastewater_view}><WastewaterDashboard /></PermissionGuard>} />
