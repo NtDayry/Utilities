@@ -33,6 +33,7 @@ import { useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { exportAssetGlb, listAssets, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
 import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3 } from '@/lib/scene3d/sceneLayout';
 import type { ScenePieceInfo } from '@/lib/factoryScene3d';
+import { useSceneQuality } from '@/lib/scene3d/quality';
 import { PIECE, PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
 
 const CATS: { id: AssetCategory | 'all'; th: string; en: string }[] = [
@@ -67,6 +68,7 @@ export default function ScenePlacementPage() {
   const L = (t: string, e: string) => (th ? t : e);
   const navigate = useNavigate();
   const landscape = useFactorySensorSettings((s) => s.scene.landscape);
+  const quality = useSceneQuality((s) => s.q);
   const { layout, dirty, saving, error, loaded, save, revert, load } = useSceneLayout();
 
   const hostRef = useRef<HTMLDivElement>(null);
@@ -106,7 +108,7 @@ export default function ScenePlacementPage() {
     // ออกจาก host เดียวกันหลังรอบที่สองแสดงแล้ว (ฉากค้าง ไม่วาดภาพ — วางโมเดลแล้วไม่เห็น)
     const raf = requestAnimationFrame(() => {
       if (cancelled) return;
-      acquireFactoryScene(host, { landscape, initialLabels: false, initialAutoRotate: false })
+      acquireFactoryScene(host, { landscape, quality, initialLabels: false, initialAutoRotate: false })
         .then(({ scene }) => {
           if (cancelled) {
             releaseFactoryScene(host, scene);
@@ -136,7 +138,7 @@ export default function ScenePlacementPage() {
       edRef.current = null;
       releaseFactoryScene(host);
     };
-  }, [landscape]);
+  }, [landscape, quality]);
 
   useEffect(() => edRef.current?.setSnap({ grid, surface, road, angle }), [grid, surface, road, angle, ready]);
   useEffect(() => edRef.current?.setGizmo(gizmo), [gizmo, ready]);

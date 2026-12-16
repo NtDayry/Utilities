@@ -17,9 +17,11 @@ import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, OBJECTS, type FactoryBuil
 import { locTh } from './locText';
 import { createLayoutLayer, type LayoutLayer } from './scene3d/layoutLayer';
 import { useSceneLayout } from './scene3d/sceneLayout';
+import { QUALITY_PRESETS, getSceneQuality, type SceneQuality } from './scene3d/quality';
 export { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, type FactoryBuilding };
 
 export interface FactorySceneOptions {
+  quality?: SceneQuality;   // คุณภาพกราฟิก (ต่ำ/มาตรฐาน/สูง) — ค่าตั้งต้น = ค่าของเครื่องนี้ (scene3d/quality)
   onSelect?: (id: string) => void;
   onAutoRotateChange?: (on: boolean) => void;   // แจ้งเมื่อการหมุนอัตโนมัติถูกยกเลิกจากการคลิก object / หมุน-ซูมกล้องเอง
   /** ผู้ใช้ปรับมุมกล้องเองด้วยเมาส์/นิ้ว (ลากหมุน-เลื่อน / ซูม) → มุมกล้องสำเร็จรูปที่เลือกไว้ไม่ตรงแล้ว */
@@ -116,8 +118,9 @@ const LAND=['nature','factory','mixed'].includes(opts.landscape)?opts.landscape:
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const box=el=>el.getBoundingClientRect;
 const B=BUILDINGS_RAW;
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
+const QUAL=opts.quality&&QUALITY_PRESETS[opts.quality]?opts.quality:getSceneQuality(),QP=QUALITY_PRESETS[QUAL];   // คุณภาพกราฟิก (แยกต่อเครื่อง)
+const renderer=new THREE.WebGLRenderer({antialias:QP.antialias,powerPreference:QUAL==='low'?'default':'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,QP.dpr));renderer.shadowMap.enabled=QP.shadow>0;renderer.shadowMap.type=QP.softShadow?THREE.PCFSoftShadowMap:THREE.PCFShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.NeutralToneMapping;renderer.toneMappingExposure=1.15;
 /* โทนสี (ตั้งได้จากหน้าตั้งค่า): Neutral tone mapping + ความอิ่มสี (sat) + คอนทราสต์ S-curve (contrast) + ความสว่าง (exposure)
    ใช้ CustomToneMapping จึงไม่กระทบฉาก three.js อื่น ; เปลี่ยน sat/contrast = แก้ shader chunk แล้วคอมไพล์ material ใหม่ (exposure ไม่ต้องคอมไพล์) */
@@ -140,7 +143,7 @@ ctl.zoomToCursor=true;ctl.screenSpacePanning=false;ctl.panSpeed=1.2;ctl.zoomSpee
 const hemi=new THREE.HemisphereLight(0xe4f1ff,0x9a8f72,.55*Math.PI);scene.add(hemi);   // แสงสะท้อนจากพื้นโทนอุ่นอ่อน (เดิมเขียวเข้ม → เงาดูหม่น)
 // แสงรอบทิศ (IBL) ให้วัสดุมีแสงสะท้อนนุ่ม ๆ แบบกลางแจ้ง เงาไม่ดำทึบ ; ความแรงปรับตามเวลาใน setTime
 {const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();scene.environmentIntensity=.45}
-const sun=new THREE.DirectionalLight(0xfff2dd,Math.PI);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+const sun=new THREE.DirectionalLight(0xfff2dd,Math.PI);sun.castShadow=true;sun.shadow.mapSize.set(QP.shadow||512,QP.shadow||512);
 const sc=sun.shadow.camera;sc.left=-230;sc.right=230;sc.top=230;sc.bottom=-230;sc.near=10;sc.far=900;sun.shadow.bias=-.0005;sun.shadow.normalBias=.35;
 sun.target.position.set(0,0,C);scene.add(sun,sun.target);
 // วัสดุสีพื้น (ไม่มี texture) ใช้ร่วมกันเมื่อค่าเหมือนกัน → ลดจำนวนวัสดุ/การคอมไพล์ shader และรวม mesh ได้มากขึ้น
@@ -2705,6 +2708,8 @@ let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่ม
   if(rr()>p)continue;
   const coni=h>120?rr()<.5:rr()<.06,ht=coni?10+rr()*10:8+rr()*11;
   (coni?conif:broad).push([x,z,h,ht,Math.floor(rr()*5)])}
+ if(QP.trees<1){const keep=t=>dSite(t[0],t[1])<260||((Math.sin(t[0]*12.9898+t[1]*78.233)*43758.5453)%1+1)%1<QP.trees;   // คุณภาพต่ำ/มาตรฐาน: ลดต้นไม้ป่ารอบนอก (ใกล้โรงงานเก็บครบ)
+  for(const L of [broad,conif]){let j=0;for(const t of L)if(keep(t))L[j++]=t;L.length=j}}
  const trunkG=new THREE.CylinderGeometry(.16,.26,1,5).translate(0,.5,0),crownG=new THREE.IcosahedronGeometry(1,0),coneG=new THREE.ConeGeometry(1,1,7).translate(0,.5,0);
  const greens=[0x3f8f35,0x4fa63f,0x62b347,0x3a8a3c,0x74b84a],pines=[0x24502c,0x2c5e33,0x1f4a2a,0x33673a,0x28563a];
  const all=[...broad,...conif];
@@ -4054,7 +4059,7 @@ const CLOUDS=(()=>{let sd=9137;const rn=()=>(sd=(sd*16807)%2147483647)/214748364
  const g=new THREE.IcosahedronGeometry(1,2),pa=g.attributes.position,col=new Float32Array(pa.count*3);
  for(let i=0;i<pa.count;i++){const y=pa.getY(i),k=.74+.26*Math.min(1,Math.max(0,y*.5+.5))**.8;col[i*3]=k;col[i*3+1]=k;col[i*3+2]=Math.min(1,k*1.03)}   // ท้องเมฆเทาอมฟ้า → ยอดขาว
  g.setAttribute('color',new THREE.BufferAttribute(col,3));
- const P=[];for(let n=0;n<80;n++){const a=rn()*Math.PI*2,r=1400+Math.sqrt(rn())*3700,cx=Math.sin(a)*r,cz=C+Math.cos(a)*r,base=250+rn()*170+r*.02,W=150+rn()*260,np=5+(rn()*6|0);
+const P=[];for(let n=0;n<QP.clouds;n++){const a=rn()*Math.PI*2,r=1400+Math.sqrt(rn())*3700,cx=Math.sin(a)*r,cz=C+Math.cos(a)*r,base=250+rn()*170+r*.02,W=150+rn()*260,np=5+(rn()*6|0);
   for(let i=0;i<np;i++){const t=np>1?i/(np-1)-.5:0,R=W*(.2+.16*(1-Math.abs(t)*1.6)+rn()*.08),x=cx+t*W*1.5+(rn()-.5)*W*.25,z=cz+(rn()-.5)*W*.55;
    P.push([x,base+R*.55+rn()*R*.35,z,R*(1+rn()*.2),R*.72,R*(.9+rn()*.25)])}   // ก้อนกลางใหญ่+สูง ปลายเล็ก ; ยุบแกน y = ฐานแบน
   if(rn()<.6)P.push([cx+(rn()-.5)*W*.4,base+W*.42,cz,W*.26,W*.22,W*.26])}           // ยอดพองด้านบน
@@ -4063,11 +4068,11 @@ const CLOUDS=(()=>{let sd=9137;const rn=()=>(sd=(sd*16807)%2147483647)/214748364
  P.forEach(([x,y,z,sx,sy,sz],i)=>{M4.compose(T.set(x,y,z-C),Q,S.set(sx,sy,sz));im.setMatrixAt(i,M4)});
  im.castShadow=im.receiveShadow=false;im.frustumCulled=false;
  const grp=new THREE.Group();grp.position.set(0,0,C);grp.add(im);grp.userData.veh=1;scene.add(grp);
- console.info(`[factoryScene3d] clouds: 80, puffs ${P.length}`);
+ console.info(`[factoryScene3d] clouds: ${QP.clouds}, puffs ${P.length} (quality ${QUAL})`);
  return {grp,upd:now=>{grp.rotation.y=now*1.2e-6;const cc=skyU.uCloudCol.value;m.color.copy(cc);m.emissive.copy(cc);m.emissiveIntensity=.32+.55*Math.min(1,Math.max(0,(cc.r-cc.b)*3))}}})();   // สีเมฆตามเวลา (ขาว → ส้มอมชมพู → น้ำเงินมืด) = สีเมฆบนโดมท้องฟ้า ; กลางคืนไม่สว่างลอยเด่น ; ตอนเย็นเรืองแสงส้มอมชมพูมากขึ้น (แสงอาทิตย์ตกสะท้อนท้องเมฆ)   // หมุน ~1 รอบ / 90 นาที (เมฆไกล 3 กม. เลื่อน ~3.6 ม./วินาที)
 
 // ===== ดาวระยิบระยับ (เห็นเฉพาะกลางคืน): จุด 2,600 ดวงบนโดมรัศมี 11 กม. ตามกล้อง ; ขนาด/ความสว่างกะพริบตามเวลาแบบสุ่มเฟส ; สีขาว/ฟ้า/เหลืองอ่อนปนกัน ; จางลงใกล้ขอบฟ้า
-const STARS=(()=>{const N=2600,pos=new Float32Array(N*3),ph=new Float32Array(N),sz=new Float32Array(N),cc=new Float32Array(N*3);let sd=99;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
+const STARS=(()=>{const N=QP.stars,pos=new Float32Array(N*3),ph=new Float32Array(N),sz=new Float32Array(N),cc=new Float32Array(N*3);let sd=99;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
  for(let i=0;i<N;i++){const th=r()*Math.PI*2,y=Math.pow(.03+r()*.97,.8),rr=Math.sqrt(1-y*y),RS=11000;pos.set([Math.cos(th)*rr*RS,y*RS,Math.sin(th)*rr*RS],i*3);ph[i]=r()*6.283;sz[i]=1.3+Math.pow(r(),3)*3.4;const t=r();cc.set(t<.15?[.75,.85,1]:t<.3?[1,.9,.72]:[1,1,1],i*3)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('aPh',new THREE.BufferAttribute(ph,1));g.setAttribute('aSz',new THREE.BufferAttribute(sz,1));g.setAttribute('aC',new THREE.BufferAttribute(cc,3));
  const m=new THREE.ShaderMaterial({uniforms:{uT:{value:0},uN:{value:0},uPR:{value:Math.min(2,window.devicePixelRatio||1)}},transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending,
@@ -4136,6 +4141,7 @@ const ro=new ResizeObserver(size);ro.observe(host);size();
 setLabels(opts.initialLabels!==false);setAutoRotate(!!opts.initialAutoRotate);
 let raf=0,alive=true,running=false,attached=true;
 function loop(){if(!alive||!running)return;raf=requestAnimationFrame(loop);
+ if(QP.fps&&loop.t&&performance.now()-loop.t<1000/QP.fps-4)return;   // คุณภาพต่ำ: จำกัด ~30 fps ลดภาระการ์ดจอ
  const now=performance.now(),dt=Math.min((now-(loop.t||now))/1000,.25);loop.t=now;
  if(goal){const k=1-Math.pow(.93,dt*60);cam.position.lerp(goal.p,k);ctl.target.lerp(goal.t,k);   // เคลื่อนกล้องตามเวลา (ไม่ขึ้นกับ fps)
  if(cam.position.distanceTo(goal.p)<.05&&ctl.target.distanceTo(goal.t)<.05){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null}}  // จบที่ตำแหน่งตรงเป๊ะ
@@ -4198,7 +4204,7 @@ if(LAND==='factory'){   // เฉพาะโมเดลโรงงาน: ซ
   if(c.children.length&&!c.isMesh)walk(c);else trim(c)}};
  walk(scene)}
 // เงาแบบอบไว้ล่วงหน้า (baked AO): ซอกมุม ผนังจรดพื้น ใต้ต้นไม้/หลังคา มืดลงนุ่ม ๆ — อบครั้งเดียวหลังเริ่มฉาก 1.5 วินาที (รถที่วิ่งอยู่ไม่ถูกอบ) ต้นทุนต่อเฟรม ≈ อ่าน texture 2 ครั้ง
-const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:2048});BAO.patch(scene);let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
+const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:QP.ao});BAO.patch(scene);let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
 // ===== แยกชิ้นอาคาร/จุดของโรงงาน: ย้ายวัตถุที่เป็นส่วนของแต่ละอาคาร/จุดเข้ากลุ่ม (Group) ของชิ้นนั้น — ตำแหน่งเดิมไม่เปลี่ยน
 //   เครื่องมือจัดวางเลื่อน/หมุน/ซ่อนทั้งกลุ่มได้ (ค่าใน layout.pieces) ; จุดที่มี parent (เช่นถังบนดาดฟ้าอาคาร 5) อยู่ในกลุ่มของ parent
 {const objOf=id=>OBJECTS.find(o=>o.id===id);

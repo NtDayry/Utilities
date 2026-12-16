@@ -3,6 +3,7 @@
 // - acquireFactoryScene(): สร้างฉากครั้งแรก หรือคืนฉากเดิมแล้วย้ายมาแสดงใน host ใหม่ (กลับมาหน้าเดิมแทบทันที)
 // - releaseFactoryScene(): ถอดฉากออกจากหน้า + หยุด loop วาดภาพ (ไม่ทำลาย) ; disposeFactoryScene(): ทำลายจริง (เช่นตอน logout)
 import type { FactorySceneApi, FactorySceneOptions } from '@/lib/factoryScene3d';
+import { getSceneQuality } from '@/lib/scene3d/quality';
 
 type SceneModule = typeof import('@/lib/factoryScene3d');
 
@@ -10,6 +11,7 @@ let modP: Promise<SceneModule> | null = null;
 let scene: FactorySceneApi | null = null;
 let sceneP: Promise<FactorySceneApi> | null = null;
 let sceneLand: 'city' | 'nature' | 'factory' | 'mixed' = 'city'; // ภูมิทัศน์ของฉากที่สร้าง/กำลังสร้าง — เปลี่ยนในหน้าตั้งค่า = สร้างฉากใหม่
+let sceneQ = ''; // คุณภาพกราฟิกของฉากที่สร้าง — เปลี่ยนระดับ = สร้างฉากใหม่
 let currentHost: HTMLElement | null = null; // host ที่ฉากแสดงอยู่ตอนนี้
 
 export function loadFactorySceneModule(): Promise<SceneModule> {
@@ -40,7 +42,8 @@ export function preloadFactoryScene(): () => void {
 /** isNew = true เมื่อสร้างฉากใหม่ (ใช้ค่าเริ่มต้นจาก opts) ; false = ใช้ฉากเดิม (ผู้เรียกต้องส่งสถานะปัจจุบันเข้าไปเอง) */
 export async function acquireFactoryScene(host: HTMLElement, opts: FactorySceneOptions): Promise<{ scene: FactorySceneApi; isNew: boolean }> {
   const land = opts.landscape === 'nature' || opts.landscape === 'factory' || opts.landscape === 'mixed' ? opts.landscape : 'city';
-  if (sceneP && land !== sceneLand) {
+  const q = opts.quality || getSceneQuality();
+  if (sceneP && (land !== sceneLand || q !== sceneQ)) {
     // ฉากเดิมเป็นภูมิทัศน์อื่น → ทิ้ง (ถ้ากำลังสร้างอยู่ รอให้เสร็จก่อนแล้วค่อยทิ้ง)
     const old = sceneP, built = scene;
     disposeFactoryScene();
@@ -53,8 +56,9 @@ export async function acquireFactoryScene(host: HTMLElement, opts: FactorySceneO
   }
   if (!sceneP) {
     sceneLand = land;
+    sceneQ = q;
     sceneP = loadFactorySceneModule().then(({ createFactoryScene }) => {
-      const s = createFactoryScene(host, opts);
+      const s = createFactoryScene(host, { ...opts, quality: q });
       scene = s;
       currentHost = host;
       return s;

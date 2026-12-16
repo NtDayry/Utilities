@@ -24,6 +24,7 @@ import { useFactorySensorSettings, buildingDims, locNameOf, sceneToneOf, type Lo
 import { METER_OF, resolveDetailPath } from '@/lib/factoryDetailLinks';
 import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
+import { QLABEL, QUALITIES, useSceneQuality, type SceneQuality } from '@/lib/scene3d/quality';
 import { useHasPermission } from '@/hooks/usePermission';
 import { useSharedSettingsStatus } from '@/lib/sharedSettings';
 import { acknowledgeAlarms, SOURCE_ALARMS_PATH, useActiveAlarms } from '@/lib/alarmCenter';
@@ -415,6 +416,8 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   // ภูมิทัศน์ + แสงอาทิตย์จากหน้าตั้งค่า (ใช้ร่วมกันทุกเครื่อง)
   const sceneView = useFactorySensorSettings((s) => s.scene);
   const landscape = sceneView.landscape;
+  const quality = useSceneQuality((s) => s.q); // คุณภาพกราฟิก (แยกต่อเครื่อง) — เปลี่ยน = สร้างฉากใหม่
+  const setQuality = useSceneQuality((s) => s.set);
   const sun = useMemo(() => ({ intensity: sceneView.sun, sunrise: sceneView.sunrise, sunset: sceneView.sunset }), [sceneView.sun, sceneView.sunrise, sceneView.sunset]);
   const rotate = sceneView.rotate;
   const tone = useMemo(() => sceneToneOf(sceneView), [sceneView]);
@@ -455,6 +458,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             initialAutoRotate: st0.auto,
             initialOverview: st0.overviewCam,
             landscape,
+            quality,
             initialSun: st0.sun,
             initialRotateSpeed: st0.rotate,
             initialTone: st0.tone,
@@ -513,7 +517,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
       releaseFactoryScene(host); // ถอดฉากออกจากหน้า + หยุดวาดภาพ (ไม่ทำลาย — ใช้ซ้ำเมื่อกลับมา)
       sceneRef.current = null;
     };
-  }, [landscape]);
+  }, [landscape, quality]);
 
   const isTh = i18n.language?.startsWith('th');
   const room = ROOMS.find((x) => x.id === shownId);
@@ -678,6 +682,24 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             <Gauge className="h-3.5 w-3.5" />
             <span className="hidden md:inline">{t('factory_layout3d.icons')}</span>
           </button>
+          <label
+            className={`${iconBtn(false)} cursor-pointer`}
+            title={isTh ? 'คุณภาพกราฟิก (ตั้งแยกแต่ละเครื่อง) — เครื่องสเปคต่ำเลือก "ต่ำ"' : 'Graphics quality (per device) — choose "Low" on slower machines'}
+          >
+            <span className="hidden md:inline">{isTh ? 'คุณภาพ' : 'Quality'}</span>
+            <select
+              aria-label={isTh ? 'คุณภาพกราฟิก' : 'Graphics quality'}
+              className="cursor-pointer bg-transparent text-xs font-semibold outline-none [&>option]:text-gray-900"
+              value={quality}
+              onChange={(e) => setQuality(e.target.value as SceneQuality)}
+            >
+              {QUALITIES.map((q) => (
+                <option key={q} value={q}>
+                  {QLABEL[q][isTh ? 0 : 1]}
+                </option>
+              ))}
+            </select>
+          </label>
           {isAdmin && (
             <button
               type="button"
