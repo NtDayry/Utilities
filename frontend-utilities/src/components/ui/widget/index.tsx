@@ -35,7 +35,6 @@ export const MetricCard = ({ label, value, decimals = 2, unit, icon, small = fal
 
   return (
     <div className="text-gray-500 dark:text-gray-300" style={{ borderRadius: 10, padding: cardPadding, display: 'flex', flexDirection: 'column', gap: hmi ? 8 : 4, position: 'relative', overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, background: `linear-gradient(90deg, transparent, transparent)` }} />
       <div style={{ fontSize: labelSize, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
         {icon && <span style={{ marginRight: 4 }}>{icon}</span>}{label}
       </div>

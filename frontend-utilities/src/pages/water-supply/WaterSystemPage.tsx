@@ -592,7 +592,7 @@ export default function WaterSystemPage() {
                     <div className="relative mt-2 h-2.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
                       <div
                         className="h-full rounded-full transition-all duration-700"
-                        style={{ width: `${c?.percent ?? 0}%`, background: `linear-gradient(90deg, ${color}aa, ${color})` }}
+                        style={{ width: `${c?.percent ?? 0}%`, background: color }}
                       />
                       <span className="absolute inset-y-0 w-0.5 bg-red-500/80" style={{ left: `${cfg.lowPct}%` }} />
                       <span className="absolute inset-y-0 w-0.5 bg-amber-500/80" style={{ left: `${cfg.highPct}%` }} />

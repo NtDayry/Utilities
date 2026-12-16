@@ -80,7 +80,7 @@ export default function TankSummaryCards({ calculations, config, unit, onOpenSet
         {/* Progress Bar */}
         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 transition-all duration-700"
+            className="h-full rounded-full bg-sky-500 transition-all duration-700"
             style={{ width: barW(tank1.percent) }}
           />
         </div>
@@ -133,7 +133,7 @@ export default function TankSummaryCards({ calculations, config, unit, onOpenSet
         {/* Progress Bar */}
         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-blue-400 transition-all duration-700"
+            className="h-full rounded-full bg-indigo-500 transition-all duration-700"
             style={{ width: barW(tank2.percent) }}
           />
         </div>
@@ -183,7 +183,7 @@ export default function TankSummaryCards({ calculations, config, unit, onOpenSet
         {/* Progress Bar */}
         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-700"
+            className="h-full rounded-full bg-emerald-500 transition-all duration-700"
             style={{ width: barW(total.percent) }}
           />
         </div>

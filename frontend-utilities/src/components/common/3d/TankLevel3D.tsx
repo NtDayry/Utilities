@@ -114,7 +114,7 @@ export default function TankLevel3D({
     'flex h-8 w-8 items-center justify-center rounded-full border border-white/60 bg-white/70 text-gray-600 shadow-sm backdrop-blur-md transition hover:bg-white hover:text-gray-900 dark:border-white/10 dark:bg-gray-900/60 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white';
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_50%_30%,#ffffff_0%,#eef2f7_55%,#dfe5ee_100%)] dark:bg-[radial-gradient(ellipse_at_50%_0%,rgba(241,245,249,0.2)_0%,rgba(148,163,184,0.08)_34%,#111827_64%,#030712_100%)] ${className}`}
+      className={`relative overflow-hidden rounded-2xl bg-[#eef2f7] dark:bg-gray-950 ${className}`}
     >
       <div ref={hostRef} className="absolute inset-0" />
       {!ready && (

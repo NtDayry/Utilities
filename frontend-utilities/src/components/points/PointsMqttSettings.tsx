@@ -71,13 +71,13 @@ export default function PointsMqttSettings({ domain, detailPath }: { domain: Poi
       <PageMeta title={t(`points.settings.title_${domain}`)} description={t(`points.settings.subtitle_${domain}`)} />
       <PageHero
         icon={<RadioTower className="h-5 w-5" />}
-        gradientCls={
+        iconCls={
           {
-            electrical: 'from-amber-400 to-brand-500',
-            wastewater: 'from-teal-500 to-brand-500',
-            boiler: 'from-orange-500 to-brand-500',
-            solar: 'from-yellow-400 to-brand-500',
-            chiller: 'from-cyan-500 to-brand-500',
+            electrical: 'bg-amber-500',
+            wastewater: 'bg-teal-500',
+            boiler: 'bg-orange-500',
+            solar: 'bg-yellow-500',
+            chiller: 'bg-cyan-500',
           }[domain]
         }
         title={t(`points.settings.title_${domain}`)}

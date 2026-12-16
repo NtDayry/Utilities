@@ -75,7 +75,7 @@ export default function WaterSupplyMqttPage() {
       <PageMeta title={t('water_supply_mqtt_page.title')} description={t('water_supply_mqtt_page.subtitle')} />
       <PageHero
         icon={<RadioTower className="h-5 w-5" />}
-        gradientCls="from-sky-500 to-brand-500"
+        iconCls="bg-sky-500"
         title={t('water_supply_mqtt_page.title')}
         subtitle={t('water_supply_mqtt_page.subtitle')}
         actions={

@@ -169,7 +169,7 @@ export default function ElectricalDashboard() {
     dataLabels: { enabled: false },
     // monotoneCubic: เส้นโค้งไม่พุ่งเกินค่าจริง (smooth เดิมโค้งเลยยอด/ต่ำกว่า 0 ตอนโหลดเปลี่ยนเร็ว)
     stroke: { curve: 'monotoneCubic', width: 1.5 },
-    fill: { type: 'gradient', gradient: trm.stack ? { opacityFrom: 0.45, opacityTo: 0.05 } : { opacityFrom: 0.15, opacityTo: 0 } },
+    fill: { type: 'solid', opacity: trm.stack ? 0.35 : 0.12 },
     xaxis: { type: 'datetime', labels: { datetimeUTC: false, format: 'HH:mm', style: { colors: '#9ca3af' } } },
     yaxis: {
       ...(trFit ? { min: trFit.min - trPad, max: trFit.max + trPad } : trStackRange ? { min: trStackRange.min, max: trStackRange.max, forceNiceScale: false } : {}),
@@ -216,7 +216,7 @@ export default function ElectricalDashboard() {
 
       <PageHero
         icon={<LayoutDashboard className="h-5 w-5" />}
-        gradientCls="from-amber-400 to-brand-500"
+        iconCls="bg-amber-500"
         title={t('electrical.dashboard_title')}
         subtitle={
           <>
@@ -256,7 +256,7 @@ export default function ElectricalDashboard() {
           unit="kW"
           sub={loadPct !== null ? t('electrical.kpi_total_load_sub', { pct: fmtNum(loadPct, 1), rated: trRated.toLocaleString() }) : t('points.no_data_short')}
           progress={loadPct ?? 0}
-          progressCls="from-amber-500 to-orange-400"
+          progressCls="bg-amber-500"
         />
         <KpiCard
           icon={<PlugZap className="h-4.5 w-4.5" />}
@@ -419,7 +419,7 @@ function PointCard({ p, r, kwhToday, tone, statusText, isEn }: { p: PointConfig;
       {r.loadPct !== null && (
         <div className="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
           <div
-            className={`h-full rounded-full bg-gradient-to-r transition-all duration-700 ${r.loadPct >= 90 ? 'from-error-500 to-error-400' : r.loadPct >= 80 ? 'from-warning-500 to-warning-400' : 'from-emerald-500 to-teal-400'}`}
+            className={`h-full rounded-full transition-all duration-700 ${r.loadPct >= 90 ? 'bg-error-500' : r.loadPct >= 80 ? 'bg-warning-500' : 'bg-emerald-500'}`}
             style={{ width: `${Math.min(100, r.loadPct)}%` }}
           />
           <div className="absolute inset-y-0 border-l-2 border-dashed border-warning-500/70" style={{ left: '80%' }} />

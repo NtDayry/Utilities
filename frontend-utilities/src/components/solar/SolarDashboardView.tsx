@@ -176,7 +176,7 @@ export default function SolarDashboardView() {
       <PageMeta title={t('free_system.solar.title')} description="solar overview" />
       <PageHero
         icon={<LayoutDashboard className="h-5 w-5" />}
-        gradientCls={def.gradient}
+        iconCls={def.iconCls}
         title={t('free_system.solar.title')}
         subtitle={
           <>
@@ -297,7 +297,7 @@ export function Stat({ label, value, unit, icon, hint, progress }: { label: stri
       </div>
       {progress !== undefined && progress !== null && (
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-          <div className="h-full rounded-full bg-gradient-to-r from-yellow-400 to-orange-500" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+          <div className="h-full rounded-full bg-yellow-400" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
         </div>
       )}
       {hint && <div className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">{hint}</div>}
@@ -460,7 +460,7 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
   const common = {
     colors: FREE_SYSTEMS.solar.chart,
     stroke: { curve: 'smooth' as const, width: 1.5 },
-    fill: { type: 'gradient', gradient: { opacityFrom: 0.45, opacityTo: 0.05 } },
+    fill: { type: 'solid', opacity: 0.15 },
     yaxis: { min: 0, labels: { formatter: (v: number) => fmtNum(v, 0) }, title: { text: 'kW' } },
     legend: { position: 'top' as const, horizontalAlign: 'left' as const },
     noData: { text: t('points.no_history') },
@@ -627,7 +627,7 @@ function PlantTable({
                     </div>
                     {pct !== null && (
                       <div className="ml-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800" title={`${fmtNum(pct, 0)}% / ${fmtNum(r.rated, 0)} kW`}>
-                        <div className="h-full rounded-full bg-gradient-to-r from-yellow-400 to-orange-500" style={{ width: `${pct}%` }} />
+                        <div className="h-full rounded-full bg-yellow-400" style={{ width: `${pct}%` }} />
                       </div>
                     )}
                   </td>

@@ -279,7 +279,7 @@ export function PwMqttSourcePanel({ config, status, canEdit, onSaved }: Props) {
         className="w-full flex items-center justify-between gap-3 px-5 py-4 md:px-6 bg-gray-50/50 dark:bg-gray-900/30 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-100/60 dark:hover:bg-gray-900/50 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <span className="inline-flex shrink-0 items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/15 to-indigo-500/15 text-sky-600 dark:text-sky-400 ring-1 ring-inset ring-sky-500/20">
+          <span className="inline-flex shrink-0 items-center justify-center w-10 h-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 ring-1 ring-inset ring-sky-500/20">
             <Icon d={ICONS.wifi} className="w-5 h-5" />
           </span>
           <div className="text-left min-w-0">

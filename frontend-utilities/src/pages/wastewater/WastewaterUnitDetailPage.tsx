@@ -86,7 +86,7 @@ function UnitView({ u, all }: { u: PointConfig; all: PointConfig[] }) {
 
       <PageHero
         icon={<WwUnitIcon unit={u.icon} className="h-5 w-5" />}
-        gradientCls="from-teal-500 to-brand-500"
+        iconCls="bg-teal-500"
         title={name}
         subtitle={
           <span className="flex items-center gap-1.5">

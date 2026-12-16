@@ -135,7 +135,7 @@ export function FreeSystemDashboard({ domain, buildKpis }: Props & { buildKpis: 
     colors: def.chart,
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 2 },
-    fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.03 } },
+    fill: { type: 'solid', opacity: 0.15 },
     xaxis: { type: 'datetime', labels: { datetimeUTC: false, format: 'HH:mm', style: { colors: '#9ca3af' } } },
     yaxis: { labels: { style: { colors: '#9ca3af' }, formatter: (v) => fmtNum(v, 1) } },
     legend: { position: 'top', horizontalAlign: 'left', labels: { colors: '#9ca3af' } },
@@ -149,7 +149,7 @@ export function FreeSystemDashboard({ domain, buildKpis }: Props & { buildKpis: 
       <PageMeta title={t(`free_system.${domain}.title`)} description={`${domain} overview`} />
       <PageHero
         icon={<LayoutDashboard className="h-5 w-5" />}
-        gradientCls={def.gradient}
+        iconCls={def.iconCls}
         title={t(`free_system.${domain}.title`)}
         subtitle={
           <>
@@ -296,7 +296,7 @@ function UnitView({ domain, u }: { domain: FreeSystem; u: PointConfig }) {
       <PageMeta title={name} description={`${domain} unit detail`} />
       <PageHero
         icon={<WwUnitIcon unit={u.icon} className="h-5 w-5" />}
-        gradientCls={def.gradient}
+        iconCls={def.iconCls}
         title={name}
         subtitle={
           <span className="flex items-center gap-1.5">

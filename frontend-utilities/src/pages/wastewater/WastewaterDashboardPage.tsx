@@ -74,7 +74,7 @@ export default function WastewaterDashboard() {
     colors: ['#f59e0b', '#14b8a6'],
     dataLabels: { enabled: false },
     stroke: { curve: 'smooth', width: 2 },
-    fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.03 } },
+    fill: { type: 'solid', opacity: 0.15 },
     xaxis: { type: 'datetime', labels: { datetimeUTC: false, format: 'HH:mm', style: { colors: '#9ca3af' } } },
     yaxis: { labels: { style: { colors: '#9ca3af' }, formatter: (v) => fmtNum(v, 1) } },
     legend: { position: 'top', horizontalAlign: 'left', labels: { colors: '#9ca3af' } },
@@ -95,7 +95,7 @@ export default function WastewaterDashboard() {
 
       <PageHero
         icon={<LayoutDashboard className="h-5 w-5" />}
-        gradientCls="from-teal-500 to-brand-500"
+        iconCls="bg-teal-500"
         title={t('wastewater.dashboard_title')}
         subtitle={
           <>
@@ -172,7 +172,7 @@ export default function WastewaterDashboard() {
                 <Fragment key={u.id}>
                   {i > 0 && (
                     <div className="flex items-center px-1">
-                      <div className="h-1.5 w-6 animate-pulse rounded-full bg-gradient-to-r from-amber-400 to-teal-400 lg:w-10" />
+                      <div className="h-1.5 w-6 animate-pulse rounded-full bg-amber-400 lg:w-10" />
                       <ChevronRight className="-ml-1 h-4 w-4 text-teal-400" />
                     </div>
                   )}

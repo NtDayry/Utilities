@@ -408,7 +408,7 @@
   border-radius: 50%;
   display: grid;
   place-content: center;
-  background: linear-gradient(135deg, rgb(130, 130, 130) 0%, rgb(73, 73, 73) 100%);
+  background: rgb(100, 100, 100);
   box-shadow: rgba(39, 39, 39, 0.3) 8px 8px 5px -5px, rgba(39, 39, 39, 0.5) 8px 8px 10px 0px;
   border-right: 1px solid rgb(63, 63, 63);
   border-bottom: 1px solid rgb(63, 63, 63);
@@ -428,7 +428,7 @@
   left: 50%;
   transform: translateX(-50%) rotate(-45deg);
   transform-origin: bottom center;
-  background: linear-gradient(0deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.879) 100%);
+  background: rgba(255, 255, 255, 0.45);
   border-radius: inherit;
   border-radius: 51% 49% 51% 49%/59% 60% 40% 41%;
 }

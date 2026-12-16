@@ -118,7 +118,7 @@ export default function SignInForm() {
     <div className={`animate-slideDown flex flex-col flex-1 overflow-y-auto no-scrollbar rounded-2xl transition-colors ${(hintMessage.username || hintMessage.password) && 'bg-error/10'}`}>
       <div className="flex flex-col justify-center flex-1 w-full max-w-md mx-auto my-10">
         <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white/90 px-6 py-8 shadow-theme-lg backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900/80 sm:px-8">
-          <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-blue-light-500 to-brand-500" />
+          <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-brand-500" />
           <div className="mb-5 flex justify-center">
             {/* โลโก้ระบบ Utilities (ไอคอนเดียวกับ favicon) — ตัวไฟล์เป็นสี่เหลี่ยมมุมโค้งอยู่แล้ว */}
             <img

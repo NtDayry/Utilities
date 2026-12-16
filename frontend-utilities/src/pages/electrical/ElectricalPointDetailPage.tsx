@@ -319,7 +319,7 @@ function PointView({ p }: { p: PointConfig }) {
 
       <PageHero
         icon={TYPE_ICON[p.type as ElectricalType]}
-        gradientCls="from-amber-400 to-brand-500"
+        iconCls="bg-amber-500"
         title={name}
         subtitle={
           <span className="flex flex-wrap items-center gap-1.5">
@@ -362,7 +362,7 @@ function PointView({ p }: { p: PointConfig }) {
             unit="%"
             sub={`${fmtNum(r.kva, 0)} / ${kva.toLocaleString()} kVA`}
             progress={r.loadPct ?? 0}
-            progressCls={(r.loadPct ?? 0) >= 90 ? 'from-error-500 to-error-400' : (r.loadPct ?? 0) >= 80 ? 'from-warning-500 to-warning-400' : 'from-emerald-500 to-teal-400'}
+            progressCls={(r.loadPct ?? 0) >= 90 ? 'bg-error-500' : (r.loadPct ?? 0) >= 80 ? 'bg-warning-500' : 'bg-emerald-500'}
           />
         ) : (
           <KpiCard
@@ -413,7 +413,7 @@ function PointView({ p }: { p: PointConfig }) {
               // ต้องมีป้ายบนเส้นเสมอ: annotation ที่ไม่มี label ทำให้ ApexCharts โยน TypeError (reading 'text') ทุกครั้งที่กราฟอัปเดต (ทุก ~1 วินาที)
               options={{
                 colors: gFields.map((x) => x.color),
-                ...(multi ? { fill: { type: 'gradient', gradient: { opacityFrom: 0.2, opacityTo: 0 } }, legend: { show: true, position: 'top', horizontalAlign: 'left' } } : {}),
+                ...(multi ? { fill: { type: 'solid', opacity: 0.15 }, legend: { show: true, position: 'top', horizontalAlign: 'left' } } : {}),
                 // ข้อมูลเข้ามาทุก ~1 วินาที — ปิดแอนิเมชันไม่ให้กราฟกระตุก
                 chart: { animations: { enabled: false } },
                 annotations: {

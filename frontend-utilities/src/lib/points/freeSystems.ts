@@ -10,8 +10,8 @@ export type FreeSystem = 'boiler' | 'solar' | 'chiller';
 
 export interface FreeSystemDef {
   domain: FreeSystem;
-  /** gradient ของ PageHero */
-  gradient: string;
+  /** สีพื้นกล่องไอคอนของ PageHero (สีเรียบ) */
+  iconCls: string;
   /** สีพื้นไอคอนการ์ด */
   tile: string;
   /** สีกราฟ */
@@ -26,7 +26,7 @@ export interface FreeSystemDef {
 export const FREE_SYSTEMS: Record<FreeSystem, FreeSystemDef> = {
   boiler: {
     domain: 'boiler',
-    gradient: 'from-orange-500 to-brand-500',
+    iconCls: 'bg-orange-500',
     tile: 'bg-orange-500 text-white',
     chart: ['#f97316', '#0ea5e9', '#14b8a6', '#a855f7'],
     dashboard: URL.BOILER_DASHBOARD,
@@ -37,7 +37,7 @@ export const FREE_SYSTEMS: Record<FreeSystem, FreeSystemDef> = {
   },
   solar: {
     domain: 'solar',
-    gradient: 'from-yellow-400 to-brand-500',
+    iconCls: 'bg-yellow-500',
     tile: 'bg-yellow-500 text-white',
     chart: ['#eab308', '#f97316', '#22c55e', '#0ea5e9'],
     dashboard: URL.SOLAR_DASHBOARD,
@@ -48,7 +48,7 @@ export const FREE_SYSTEMS: Record<FreeSystem, FreeSystemDef> = {
   },
   chiller: {
     domain: 'chiller',
-    gradient: 'from-cyan-500 to-brand-500',
+    iconCls: 'bg-cyan-500',
     tile: 'bg-cyan-500 text-white',
     chart: ['#06b6d4', '#f97316', '#6366f1', '#22c55e'],
     dashboard: URL.CHILLER,

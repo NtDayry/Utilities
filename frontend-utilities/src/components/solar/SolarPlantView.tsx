@@ -260,7 +260,7 @@ export default function SolarPlantView({ u }: { u: PointConfig }) {
       <PageMeta title={name} description={t('solar_plant.meta')} />
       <PageHero
         icon={<Sun className="h-5 w-5" />}
-        gradientCls={def.gradient}
+        iconCls={def.iconCls}
         title={name}
         subtitle={
           <span className="flex items-center gap-1.5">
@@ -1075,7 +1075,7 @@ function EnergyTrend({ u, className = '' }: { u: PointConfig; className?: string
         legend: { show: false },
         colors,
         stroke: { width: [2, 1.5, 2, 1.5], curve: 'smooth', dashArray: [0, 0, 0, 4] },
-        fill: { type: ['gradient', 'solid', 'solid', 'solid'], gradient: { opacityFrom: 0.35, opacityTo: 0.05 } },
+        fill: { type: 'solid', opacity: [0.15, 1, 1, 1] },
         xaxis: { type: 'datetime', min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: 'HH:mm' } },
         yaxis,
         tooltip: {

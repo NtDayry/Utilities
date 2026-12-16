@@ -310,14 +310,9 @@ export default function AreaChart({
     },
 
     fill: {
-      type: 'gradient',
+      type: 'solid',
 
-      gradient: {
-        opacityFrom: 0.65,
-        opacityTo: 0,
-
-        ...(options?.fill && 'gradient' in options.fill && options.fill.gradient ? options.fill.gradient : {}),
-      },
+      opacity: 0.15,
 
       ...(options?.fill ?? {}),
     },

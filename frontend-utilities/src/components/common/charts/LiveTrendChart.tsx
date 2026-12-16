@@ -77,7 +77,7 @@ export default function LiveTrendChart({ name, points, color, height = 280, deci
       series: [{ name, data: normalize(points) }],
       colors: [color],
       stroke: { curve: 'smooth', width: 2 },
-      fill: { type: 'gradient', gradient: { opacityFrom: 0.55, opacityTo: 0 } },
+      fill: { type: 'solid', opacity: 0.15 },
       dataLabels: { enabled: false },
       markers: { size: 0, hover: { size: 5 } },
       legend: { show: false },

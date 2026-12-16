@@ -1239,12 +1239,12 @@ export default function BackupSettingsPanel() {
                             ? (usedGb / totalGb) * 100
                             : 0;
 
-                      const gradientBg =
+                      const barBg =
                         usedPercent >= 90
-                          ? 'linear-gradient(90deg, #ef4444 0%, #dc2626 100%)'
+                          ? '#ef4444'
                           : usedPercent >= 75
-                            ? 'linear-gradient(90deg, #f59e0b 0%, #ea580c 100%)'
-                            : 'linear-gradient(90deg, #3b82f6 0%, #10b981 100%)';
+                            ? '#f59e0b'
+                            : '#3b82f6';
 
                       const pctWidth = Math.min(100, Math.max(3, usedPercent));
 
@@ -1265,7 +1265,6 @@ export default function BackupSettingsPanel() {
                             className="w-full rounded-full h-4 overflow-hidden relative shadow-inner flex mb-1"
                             style={{
                               backgroundColor: '#bfc8da',
-                              background: 'linear-gradient(90deg, #9ca3af 0%, #a0aabe 100%)',
                             }}
                           >
                             {/* ส่วนที่ใช้ไปแล้ว (Gradient สีสดใส) */}
@@ -1273,14 +1272,14 @@ export default function BackupSettingsPanel() {
                               className="h-full transition-all duration-500 ease-out shadow-sm"
                               style={{
                                 width: `${pctWidth}%`,
-                                background: gradientBg,
+                                background: barBg,
                               }}
                             />
                             {/* ส่วนที่เหลือจากที่ใช้ไปแล้ว (สีเทาชัดเจน) */}
                             <div
                               className="h-full flex-1 transition-all duration-500 ease-out"
                               style={{
-                                background: 'linear-gradient(90deg, #d7e1f3 0%, #ccd7ec 100%)',
+                                background: '#d7e1f3',
                               }}
                             />
                           </div>

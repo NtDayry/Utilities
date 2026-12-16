@@ -205,7 +205,7 @@ export default function SolarMonitoringView({ u }: { u: PointConfig }) {
       <PageMeta title={`${name} · Monitoring`} description={t('solar_mon.meta')} />
       <PageHero
         icon={<Sun className="h-5 w-5" />}
-        gradientCls={def.gradient}
+        iconCls={def.iconCls}
         title={name}
         subtitle={
           <span className="flex items-center gap-1.5">

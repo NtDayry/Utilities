@@ -340,7 +340,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
             </div>
 
             {/* Calculated Output Card */}
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent border border-primary/20 text-center space-y-2">
+            <div className="p-6 rounded-2xl bg-primary/10 border border-primary/20 text-center space-y-2">
               <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                 {t('page.settings_devices.analog_modal.test.simulated_output_value')}
               </span>
@@ -375,7 +375,7 @@ export const Analog420mAAdjustModal: React.FC<Analog420mAAdjustModalProps> = ({ 
               </div>
               <div className="w-full h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden p-0.5">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-sky-400 via-primary to-emerald-400 transition-all duration-150"
+                  className="h-full rounded-full bg-sky-400 transition-all duration-150"
                   style={{
                     width: `${Math.min(100, Math.max(0, ((testOutput - rangeMin) / (rangeMax - rangeMin || 1)) * 100))}%`,
                   }}

@@ -69,7 +69,7 @@ export function KpiCard({
   unit,
   sub,
   progress,
-  progressCls = 'from-sky-500 to-cyan-400',
+  progressCls = 'bg-sky-500',
   badge,
   alarm = false,
 }: {
@@ -106,7 +106,7 @@ export function KpiCard({
       {progress !== undefined && (
         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
           <div
-            className={`h-full rounded-full bg-gradient-to-r ${progressCls} transition-all duration-700`}
+            className={`h-full rounded-full ${progressCls} transition-all duration-700`}
             style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
           />
         </div>

@@ -369,7 +369,7 @@ export default function WaterSupplyDashboard() {
       {/* ============ Header ============ */}
       <PageHero
         icon={<LayoutDashboard className="h-5 w-5" />}
-        gradientCls="from-sky-500 to-brand-500"
+        iconCls="bg-sky-500"
         darkBgCls="dark:bg-gray-800/80"
         title={t('water_supply.overview.title')}
         subtitle={
@@ -421,7 +421,7 @@ export default function WaterSupplyDashboard() {
             </>
           }
           progress={liveSites.length ? livePct : 0}
-          progressCls="from-sky-500 to-cyan-400"
+          progressCls="bg-sky-500"
           badge={
             <span className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-bold text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
               {liveSites.length ? `${livePct.toFixed(1)}%` : '—'}

@@ -177,7 +177,7 @@ export default function PurifiedWaterDashboard({ hmi = false }: { hmi?: boolean 
           <div className="mt-3">
             <div className="relative h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all duration-700"
+                className="h-full rounded-full bg-emerald-500 transition-all duration-700"
                 style={{ width: `${pw.percent ?? 0}%` }}
               />
               {pw.lowPct !== null && <span className="absolute inset-y-0 w-0.5 bg-red-500" style={{ left: `${pw.lowPct}%` }} />}

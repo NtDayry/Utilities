@@ -39,9 +39,9 @@ export function useSiteStatusLabel() {
 }
 
 const GROUP_FILL: Record<TankGroup, string> = {
-  supply: 'from-sky-500 to-cyan-300',
-  pw: 'from-emerald-500 to-teal-300',
-  effluent: 'from-teal-600 to-lime-300',
+  supply: 'bg-sky-500',
+  pw: 'bg-emerald-500',
+  effluent: 'bg-teal-600',
 };
 /** ไอคอนหัวการ์ดใช้สีประจำระบบน้ำประปาสีเดียวทุกกลุ่ม */
 export const GROUP_ICON_CLS: Record<TankGroup, string> = {
@@ -80,7 +80,7 @@ export function MiniTank({
   }
   const pct = Math.min(100, Math.max(0, percent));
   // สีน้ำตามระดับเท่านั้น (ต่ำกว่าเกณฑ์ = แดง, เกินเกณฑ์สูง = เหลือง) — alarm อื่น ๆ (ปั๊ม/มิเตอร์) แสดงที่กรอบการ์ดแทน
-  const fill = pct < lowPct ? 'from-error-500 to-error-300' : pct > highPct ? 'from-warning-500 to-warning-300' : GROUP_FILL[group];
+  const fill = pct < lowPct ? 'bg-error-500' : pct > highPct ? 'bg-warning-500' : GROUP_FILL[group];
   const dim = status === 'offline' ? 'opacity-40 grayscale' : '';
 
   return (
@@ -88,7 +88,7 @@ export function MiniTank({
       className={`relative ${dims} shrink-0 overflow-hidden rounded-b-2xl rounded-t-md border-2 border-gray-300 bg-gray-50 shadow-inner dark:border-gray-700 dark:bg-gray-950`}
     >
       <div
-        className={`absolute bottom-0 w-full bg-gradient-to-t ${fill} transition-all duration-700 ${dim}`}
+        className={`absolute bottom-0 w-full ${fill} transition-all duration-700 ${dim}`}
         style={{ height: `${pct}%` }}
       >
         <div className="absolute inset-x-0 top-0 h-1 animate-pulse bg-white/50" />

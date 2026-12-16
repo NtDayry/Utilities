@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 /**
- * หัวหน้าเพจแบบการ์ด (ไอคอนไล่สี + ชื่อหน้า + คำอธิบาย) ใช้ร่วมกันทุกหน้า dashboard / รายละเอียด
+ * หัวหน้าเพจแบบการ์ด (ไอคอนสีเรียบ + ชื่อหน้า + คำอธิบาย) ใช้ร่วมกันทุกหน้า dashboard / รายละเอียด
  * - `actions`  : ปุ่มด้านขวาของหัว (เช่น ลิงก์ไปหน้ารายงาน)
  * - `footer`   : แถวล่างคั่นเส้น (เช่น BackNav + ป้ายสถานะ) สำหรับหน้ารายละเอียด
  */
 export default function PageHero({
   icon,
-  gradientCls,
+  iconCls,
   title,
   subtitle,
   actions,
@@ -16,8 +16,8 @@ export default function PageHero({
   darkBgCls = 'dark:bg-white/[0.03]',
 }: {
   icon: ReactNode;
-  /** สีไล่ของกล่องไอคอน เช่น 'from-amber-400 to-brand-500' */
-  gradientCls: string;
+  /** สีพื้นกล่องไอคอน (สีเรียบ) เช่น 'bg-amber-500' */
+  iconCls: string;
   title: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
@@ -28,7 +28,7 @@ export default function PageHero({
     <div className={`rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 ${darkBgCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className={`flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br ${gradientCls} text-white shadow-sm`}>
+          <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${iconCls} text-white shadow-sm`}>
             {icon}
           </div>
           <div>
