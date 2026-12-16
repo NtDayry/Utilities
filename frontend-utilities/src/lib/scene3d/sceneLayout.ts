@@ -28,9 +28,17 @@ export interface LayoutItem {
   /** ป้ายชื่อ (ไม่บังคับ) */
   n?: string;
 }
+/** การย้ายชิ้นอาคาร/จุดของโรงงานเดิม: p = ระยะเลื่อนจากตำแหน่งเดิม (เมตร), r = หมุนรอบแกนตั้ง (องศา), h = ซ่อน */
+export interface PieceMove {
+  p?: Vec3;
+  r?: number;
+  h?: boolean;
+}
 export interface SceneLayout {
   version: 1;
   items: LayoutItem[];
+  /** id ชิ้น (อาคาร wh/fac/b5/b4/b1, จุด o_*) → การย้าย */
+  pieces?: Record<string, PieceMove>;
 }
 
 export const LAYOUT_KEY = 'scene-layout';
@@ -51,7 +59,8 @@ export function newItemId(): string {
 /** ตรวจ/ทำความสะอาดข้อมูลจาก JSON (ฐานข้อมูล หรือไฟล์ที่นำเข้า) */
 export function cleanLayout(raw: unknown): SceneLayout {
   const src = (raw && typeof raw === 'object' ? (raw as { items?: unknown }).items : null) as unknown[] | null;
-  if (!Array.isArray(src)) return emptyLayout();
+  const pieces = cleanPieces(raw && typeof raw === 'object' ? (raw as { pieces?: unknown }).pieces : null);
+  if (!Array.isArray(src)) return pieces ? { version: 1, items: [], pieces } : emptyLayout();
   const seen = new Set<string>();
   const items: LayoutItem[] = [];
   for (const x of src.slice(0, MAX_ITEMS)) {
@@ -70,7 +79,24 @@ export function cleanLayout(raw: unknown): SceneLayout {
     if (typeof o.n === 'string' && o.n.trim()) it.n = o.n.trim().slice(0, 60);
     items.push(it);
   }
-  return { version: 1, items };
+  return pieces ? { version: 1, items, pieces } : { version: 1, items };
+}
+
+function cleanPieces(raw: unknown): Record<string, PieceMove> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const out: Record<string, PieceMove> = {};
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>).slice(0, 200)) {
+    if (!/^[a-z0-9_]{1,32}$/i.test(id) || !v || typeof v !== 'object') continue;
+    const o = v as Record<string, unknown>;
+    const m: PieceMove = {};
+    const p = vec(o.p, 0);
+    if (p.some((x) => x !== 0)) m.p = p;
+    const r = r3(fin(o.r, 0) % 360);
+    if (r) m.r = r;
+    if (o.h === true) m.h = true;
+    if (m.p || m.r || m.h) out[id] = m;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // ---------------- store ----------------
@@ -87,6 +113,9 @@ interface LayoutState {
   load: (force?: boolean) => Promise<void>;
   /** แก้ไขฉาก (ยังไม่บันทึก) */
   setItems: (items: LayoutItem[]) => void;
+  /** ย้าย/ซ่อนชิ้นอาคารเดิม (null = กลับตำแหน่งเดิม) — ยังไม่บันทึก */
+  setPiece: (id: string, m: PieceMove | null) => void;
+  setAll: (l: SceneLayout) => void;
   save: () => Promise<boolean>;
   revert: () => void;
 }
@@ -115,7 +144,16 @@ export const useSceneLayout = create<LayoutState>()((set, get) => ({
       else set({ loading: false, error: e instanceof Error ? e.message : String(e) });
     }
   },
-  setItems: (items) => set({ layout: { version: 1, items }, dirty: true }),
+  setItems: (items) => set((s) => ({ layout: { ...s.layout, items }, dirty: true })),
+  setPiece: (id, m) =>
+    set((s) => {
+      const pieces = { ...(s.layout.pieces || {}) };
+      const c = m ? cleanPieces({ [id]: m })?.[id] : undefined;
+      if (c) pieces[id] = c;
+      else delete pieces[id];
+      return { layout: { ...s.layout, pieces: Object.keys(pieces).length ? pieces : undefined }, dirty: true };
+    }),
+  setAll: (l) => set({ layout: l, dirty: true }),
   save: async () => {
     const l = cleanLayout(get().layout);
     set({ saving: true, error: null });

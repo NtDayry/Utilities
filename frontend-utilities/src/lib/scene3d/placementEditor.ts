@@ -11,7 +11,10 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import type { FactorySceneEditorCtx, RoadSeg } from '@/lib/factoryScene3d';
 import { loadProto, peekProto } from './assetLibrary';
 import { itemMatrix } from './layoutLayer';
-import { MAX_ITEMS, newItemId, useSceneLayout, type LayoutItem, type Vec3 } from './sceneLayout';
+import { MAX_ITEMS, newItemId, useSceneLayout, type LayoutItem, type PieceMove, type SceneLayout, type Vec3 } from './sceneLayout';
+
+/** id ที่ส่งให้ onSelect เมื่อเลือกชิ้นอาคารเดิม = PIECE + id อาคาร */
+export const PIECE = 'piece:';
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale';
 export interface SnapOptions {
@@ -51,8 +54,9 @@ export class PlacementEditor {
   private ghostRot = 0;
   private selected: string | null = null;
   private placeAsset: string | null = null;
-  private undo: LayoutItem[][] = [];
-  private redo: LayoutItem[][] = [];
+  private undo: SceneLayout[] = [];
+  private redo: SceneLayout[] = [];
+  private piece: string | null = null;
   private rc = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
   private down: [number, number] | null = null;
@@ -104,8 +108,14 @@ export class PlacementEditor {
   private setItems(items: LayoutItem[]) {
     useSceneLayout.getState().setItems(items);
   }
+  private get pieces() {
+    return useSceneLayout.getState().layout.pieces || {};
+  }
+  private get layoutNow() {
+    return useSceneLayout.getState().layout;
+  }
   private pushHistory() {
-    this.undo.push(this.items);
+    this.undo.push(this.layoutNow);
     if (this.undo.length > 80) this.undo.shift();
     this.redo = [];
     this.ev.onHistory?.(true, false);
@@ -113,18 +123,23 @@ export class PlacementEditor {
   undoStep() {
     const prev = this.undo.pop();
     if (!prev) return;
-    this.redo.push(this.items);
-    this.setItems(prev);
+    this.redo.push(this.layoutNow);
+    useSceneLayout.getState().setAll(prev);
     this.afterHistory();
   }
   redoStep() {
     const next = this.redo.pop();
     if (!next) return;
-    this.undo.push(this.items);
-    this.setItems(next);
+    this.undo.push(this.layoutNow);
+    useSceneLayout.getState().setAll(next);
     this.afterHistory();
   }
   private afterHistory() {
+    if (this.piece) {
+      this.selectPiece(this.piece);
+      this.ev.onHistory?.(this.undo.length > 0, this.redo.length > 0);
+      return;
+    }
     if (this.selected && !this.items.some((i) => i.id === this.selected)) this.select(null);
     else if (this.selected) this.select(this.selected);
     this.ev.onHistory?.(this.undo.length > 0, this.redo.length > 0);
@@ -136,12 +151,17 @@ export class PlacementEditor {
     if (id === this.selected) this.select(id);
   }
   /** แทนที่ทั้งฉาก (นำเข้า JSON / ล้างฉาก) */
-  replaceAll(items: LayoutItem[]) {
+  replaceAll(items: LayoutItem[], pieces?: Record<string, PieceMove>) {
     this.pushHistory();
-    this.setItems(items);
+    if (pieces === undefined) this.setItems(items);
+    else useSceneLayout.getState().setAll(Object.keys(pieces).length ? { version: 1, items, pieces } : { version: 1, items });
     this.select(null);
   }
   remove(id = this.selected) {
+    if (!id && this.piece) {
+      this.setPieceMove(this.piece, { ...(this.pieces[this.piece] || {}), h: true });
+      return;
+    }
     if (!id) return;
     this.pushHistory();
     this.setItems(this.items.filter((i) => i.id !== id));
@@ -174,8 +194,13 @@ export class PlacementEditor {
     return this.selected;
   }
   select(id: string | null) {
+    if (id && id.startsWith(PIECE)) {
+      this.selectPiece(id.slice(PIECE.length));
+      return;
+    }
     const it = id ? this.items.find((i) => i.id === id) : undefined;
     this.selected = it ? it.id : null;
+    this.piece = null;
     if (it) {
       this.setPlaceAsset(null);
       this.proxy.position.set(it.p[0], it.p[1], it.p[2]);
@@ -192,7 +217,85 @@ export class PlacementEditor {
     }
     this.ev.onSelect?.(this.selected);
   }
+  // ---------------- ชิ้นอาคาร/จุดของโรงงานเดิม ----------------
+  get selectedPiece() {
+    return this.piece;
+  }
+  /** เลือกชิ้นอาคารเดิม: ลูกศรย้าย/หมุน (ไม่ย่อขยาย) ทั้งกลุ่ม */
+  selectPiece(id: string | null) {
+    const g = id ? this.ctx.pieceObject(id) : null;
+    this.selected = null;
+    this.piece = g ? id : null;
+    if (!g || !id) {
+      this.tc.detach();
+      this.boxHelper.visible = false;
+      this.ev.onSelect?.(null);
+      return;
+    }
+    this.setPlaceAsset(null);
+    if (this.tc.mode === 'scale') this.setGizmo('translate');
+    g.updateMatrixWorld(true);
+    const box = this.ctx.pieceBox(id);
+    const c = box && !box.isEmpty() ? box.getCenter(new THREE.Vector3()) : g.getWorldPosition(new THREE.Vector3());
+    this.proxy.position.set(c.x, box && !box.isEmpty() ? box.min.y : 0, c.z);
+    this.proxy.quaternion.copy(g.getWorldQuaternion(new THREE.Quaternion()));
+    this.proxy.scale.set(1, 1, 1);
+    this.proxy.updateMatrixWorld(true);
+    // ตำแหน่ง proxy เทียบกับกลุ่ม (ใช้แปลงกลับตอนลาก)
+    this.pieceAnchor = g.worldToLocal(this.proxy.position.clone());
+    this.tc.attach(this.proxy);
+    this.updatePieceBox();
+    this.ev.onSelect?.(PIECE + id);
+  }
+  private pieceAnchor = new THREE.Vector3();
+  private updatePieceBox() {
+    const b = this.piece ? this.ctx.pieceBox(this.piece) : null;
+    this.boxHelper.visible = !!b && !b.isEmpty();
+    if (b) this.boxHelper.box.copy(b);
+  }
+  /** ค่าเลื่อน/หมุนของชิ้นจากตำแหน่ง proxy ปัจจุบัน */
+  private pieceFromProxy(id: string): PieceMove {
+    const g = this.ctx.pieceObject(id)!, P = g.parent!, all = this.ctx.pieces();
+    const info = all.find((p) => p.id === id), pinf = info?.parent ? all.find((p) => p.id === info.parent) : undefined;
+    const yaw = new THREE.Euler().setFromQuaternion(this.proxy.quaternion, 'YXZ').y;
+    const parYaw = new THREE.Euler().setFromQuaternion(P.getWorldQuaternion(new THREE.Quaternion()), 'YXZ').y;
+    const r = norm((yaw - parYaw) * R2D);
+    // ตำแหน่งกลุ่ม (พิกัดของ parent) ที่ทำให้จุดยึด (anchor) ตรงกับ proxy
+    const gp = P.worldToLocal(this.proxy.position.clone()).sub(this.pieceAnchor.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), r * D2R));
+    const bx = (info?.base[0] ?? 0) - (pinf?.base[0] ?? 0), bz = (info?.base[2] ?? 0) - (pinf?.base[2] ?? 0);
+    const m: PieceMove = { ...(this.pieces[id] || {}), p: [r3(gp.x - bx), r3(gp.y), r3(gp.z - bz)] };
+    if (r) m.r = r;
+    else delete m.r;
+    return m;
+  }
+  /** ตั้งค่าการย้ายชิ้น (null = คืนตำแหน่งเดิม) — บันทึกลงข้อมูลฉาก + undo */
+  setPieceMove(id: string, m: PieceMove | null) {
+    this.pushHistory();
+    useSceneLayout.getState().setPiece(id, m);
+    if (this.piece === id) {
+      if (m?.h) this.selectPiece(null);
+      else this.selectPiece(id);
+    }
+  }
+  private commitPiece(final: boolean) {
+    const id = this.piece;
+    if (!id) return;
+    const m = this.pieceFromProxy(id);
+    if (!final) {
+      this.ctx.setPiece(id, m);
+      this.updatePieceBox();
+      return;
+    }
+    if (this.tc.mode === 'translate' && this.snap.grid > 0 && m.p) {
+      const g = this.snap.grid;
+      m.p = [Math.round(m.p[0] / g) * g, m.p[1], Math.round(m.p[2] / g) * g];
+    }
+    useSceneLayout.getState().setPiece(id, m);
+    this.selectPiece(id);
+  }
+
   setGizmo(mode: GizmoMode) {
+    if (mode === 'scale' && this.piece) mode = 'translate';
     this.tc.setMode(mode);
     this.tc.setSpace(mode === 'scale' ? 'local' : 'world');
   }
@@ -207,6 +310,15 @@ export class PlacementEditor {
   }
   /** กล้องบินไปที่ชิ้นที่เลือก */
   focus(id = this.selected) {
+    if (!id && this.piece) {
+      const b = this.ctx.pieceBox(this.piece);
+      if (!b || b.isEmpty()) return;
+      const c = b.getCenter(new THREE.Vector3()), r = Math.max(6, b.getSize(new THREE.Vector3()).length());
+      const dir = this.ctx.camera.position.clone().sub(this.ctx.controls.target).normalize();
+      this.ctx.controls.target.copy(c);
+      this.ctx.camera.position.copy(c).addScaledVector(dir, r * 1.4);
+      return;
+    }
     const it = id ? this.items.find((i) => i.id === id) : undefined, pr = it ? peekProto(it.a) : null;
     if (!it || !pr) return;
     const box = pr.box.clone().applyMatrix4(itemMatrix(it));
@@ -228,6 +340,10 @@ export class PlacementEditor {
   }
   /** อ่านค่าจากลูกศร: ระหว่างลาก = แสดงผลทันที ; ปล่อยเมาส์ = snap ผิว/ถนน แล้วบันทึกลงข้อมูลฉาก */
   private commitProxy(final: boolean) {
+    if (this.piece) {
+      this.commitPiece(final);
+      return;
+    }
     const id = this.selected;
     const base = id ? this.items.find((i) => i.id === id) : undefined;
     if (!base) return;
@@ -305,8 +421,9 @@ export class PlacementEditor {
     if (assetId) {
       this.tc.detach();
       this.boxHelper.visible = false;
-      if (this.selected) {
+      if (this.selected || this.piece) {
         this.selected = null;
+        this.piece = null;
         this.ev.onSelect?.(null);
       }
     }
@@ -383,7 +500,14 @@ export class PlacementEditor {
     }
     this.rc.setFromCamera(this.ndc, this.ctx.camera);
     const h = this.ctx.layer.pick(this.rc);
-    this.select(h ? h.id : null);
+    if (h) {
+      this.select(h.id);
+      return;
+    }
+    // ไม่โดนชิ้นที่วางเอง → ลองชิ้นอาคาร/จุดของโรงงานเดิม (ชิ้นลูกที่ซ้อนอยู่ เช่น ถังบนดาดฟ้า เลือกได้ด้วย Alt+คลิก → ชิ้นแม่)
+    const pid = this.ctx.pickPiece(this.rc);
+    const info = pid ? this.ctx.pieces().find((p) => p.id === pid) : undefined;
+    this.selectPiece(info && e.altKey && info.parent ? info.parent : pid);
   };
   /** วางที่จุด ndc ปัจจุบัน ; คืน id ชิ้นใหม่ */
   private placeHere(asset: string): string | null {
@@ -431,12 +555,15 @@ export class PlacementEditor {
       if (this.placeAsset) this.setPlaceAsset(null);
       else this.select(null);
     } else if (k === 'delete' || k === 'backspace') {
-      if (this.selected) {
+      if (this.selected || this.piece) {
         e.preventDefault();
         this.remove();
       }
     } else if (k === 'r' && this.placeAsset) this.rotateGhost(e.shiftKey ? -15 : 15);
-    else if (k === 'r' && this.selected) {
+    else if (k === 'r' && this.piece) {
+      const cur = this.pieces[this.piece] || {};
+      this.setPieceMove(this.piece, { ...cur, r: norm((cur.r || 0) + (e.shiftKey ? -15 : 15)) });
+    } else if (k === 'r' && this.selected) {
       const it = this.items.find((i) => i.id === this.selected)!;
       const r = [...(it.r || [0, 0, 0])] as Vec3;
       r[1] = norm(r[1] + (e.shiftKey ? -15 : 15));

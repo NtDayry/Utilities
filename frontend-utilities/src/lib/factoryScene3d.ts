@@ -13,7 +13,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createBakedAO } from './bakedAO';
 import { createDenzaD9 } from './denzaD9Model';
 
-import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, type FactoryBuilding } from './factoryBuildings';
+import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, OBJECTS, type FactoryBuilding } from './factoryBuildings';
 import { locTh } from './locText';
 import { createLayoutLayer, type LayoutLayer } from './scene3d/layoutLayer';
 import { useSceneLayout } from './scene3d/sceneLayout';
@@ -98,7 +98,16 @@ export interface FactorySceneEditorCtx {
   surfaceY: (x: number, z: number) => number;
   /** จุดแรกที่รังสีจากกล้องชนฉาก (พื้น/หลังคา) — ไม่นับวัตถุที่จัดวาง */
   pickPoint: (rc: THREE.Raycaster) => THREE.Vector3 | null;
+  /** ชิ้นอาคาร/จุดของโรงงานเดิม (แยกได้ในเครื่องมือจัดวาง) */
+  pieces: () => ScenePieceInfo[];
+  pickPiece: (rc: THREE.Raycaster) => string | null;
+  /** เลื่อน/หมุน/ซ่อนชิ้น ทันที (ไม่บันทึก) — null = ตำแหน่งเดิม */
+  setPiece: (id: string, t: PieceTransform | null) => void;
+  pieceBox: (id: string) => THREE.Box3 | null;
+  pieceObject: (id: string) => THREE.Object3D | null;
 }
+export type PieceTransform = { p?: [number, number, number]; r?: number; h?: boolean };
+export interface ScenePieceInfo { id: string; name: string; en: string; parent: string | null; base: [number, number, number] }
 
 export function createFactoryScene(host: HTMLElement, opts: FactorySceneOptions = {}): FactorySceneApi {
 const T_BUILD=performance.now();
@@ -234,6 +243,15 @@ const SHUT={},ANIMK=[],GATE={};let NIGHTK=0;   // NIGHTK = ระดับกล
 // ไฮไลต์ object ที่เลือก: กลางวัน = มืดลง, กลางคืน = สว่างขึ้น (HLM[id] = mesh ที่อยู่ในโซนคลิกของ object นั้น)
 const HLM={};let hlOn=null,hlNight=false,isNight=false,hlC=[];                                                                         // ไอคอนลอย (ขยายตามระยะกล้อง)
 const ZONES={},zoneM=new THREE.MeshBasicMaterial({visible:false});
+// ===== ชิ้นของโรงงาน (อาคาร + จุดที่คลิกได้) สำหรับเครื่องมือจัดวาง: ห้องในอาคารรวมกับอาคาร, จุดที่มี parent ซ้อนอยู่ในชิ้นของ parent =====
+const ROOMP={};for(const r of ROOMS)ROOMP[r.id]=r.parent;
+const pieceOf=id=>ROOMP[id]||id;
+let PIECE_BOXES=null;
+const PIECES={},PIECE_T={};   // ชิ้น id → {g:Group,...} (สร้างหลังรวม mesh) ; PIECE_T: id → {p:[dx,dy,dz], r:องศา, h:ซ่อน}
+function pieceBoxes(){return B.map(b=>{const m=4.5;return [b.id,new THREE.Box3(V(b.cx-b.ex/2-m,-1,b.cz-b.ez/2-m),V(b.cx+b.ex/2+m,b.h+8,b.cz+b.ez/2+m))]})}
+const _pc=new THREE.Vector3();
+/** อาคารที่วัตถุ (กรอบ bb พิกัดโลก) อยู่ภายในทั้งชิ้น (เผื่อขอบ 4.5 ม.) — '' = ไม่ใช่ส่วนของอาคาร (พื้น ถนน ต้นไม้ ...) */
+function bldPiece(bb){const bs=PIECE_BOXES||(PIECE_BOXES=pieceBoxes());bb.getCenter(_pc);for(const [id,b] of bs)if(b.containsPoint(_pc)&&b.containsBox(bb))return id;return ''}
 function zone(id,x,y,z,sx,sy,sz,dz=0,dir=0){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),zoneM);m.position.set(x,y,z);m.userData.id=id;scene.add(m);pick.push(m);ZONES[id]={x,y,z:z+dz,s:Math.max(sx,sy*1.5,sz),dir,top:y+sy/2,m}}
 
 function label(b){const w=512,h=140;const t=cv(w,h,(g)=>{g.fillStyle='rgba(20,24,32,.82)';g.beginPath();g.roundRect?g.roundRect(4,4,w-8,h-8,26):g.rect(4,4,w-8,h-8);g.fill();g.fillStyle='#fff';g.textAlign='center';g.font='bold 46px sans-serif';g.fillText(b.name,w/2,60);g.fillStyle='#ffb4b4';g.font='34px sans-serif';g.fillText(locTh('factory_layout3d.scene.building_dims',{w:b.w,l:b.l,h:b.h}),w/2,108)});
@@ -2548,11 +2566,12 @@ function updateCompass(){_cr.setFromMatrixColumn(cam.matrixWorld,0);const a=Math
 {const keep=new Set([...pick,...solars,...ANIMK]),groups=new Map();scene.updateMatrixWorld(true);
  const cand=[];for(const o of scene.children){if(o.isGroup&&!keep.has(o))o.traverse(c=>{if(c!==o)cand.push(c)});else cand.push(o)}   // กลุ่ม (รถ/จักรยานยนต์/หม้อแปลง) แยกชิ้นมารวมด้วย
  const zb=Object.entries(ZONES).map(([id,z])=>[id,new THREE.Box3().setFromObject(z.m).expandByScalar(.05)]),_bb=new THREE.Box3(),_bc=new THREE.Vector3();
+ PIECE_BOXES=pieceBoxes();   // ชิ้นอาคาร (แยกชิ้นในเครื่องมือจัดวาง): รวม mesh แยกตามอาคารด้วย ไม่รวมข้ามอาคาร
  for(const o of cand){if(!o.isMesh||o.isInstancedMesh||keep.has(o)||!o.visible||o.renderOrder||!o.geometry.attributes.position)continue;
   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();_bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).getCenter(_bc);
-  const hz=zb.find(([,b])=>b.containsPoint(_bc)),zid=hz?hz[0]:'';                     // ชิ้นส่วนของ object ที่คลิกได้ → รวมแยกตาม object (เพื่อไฮไลต์เฉพาะ object ได้)
+  const hz=zb.find(([,b])=>b.containsPoint(_bc)),zid=hz?hz[0]:'',pid=zid?pieceOf(zid):bldPiece(_bb);o.userData.piece=pid;                     // ชิ้นส่วนของ object ที่คลิกได้ → รวมแยกตาม object (เพื่อไฮไลต์เฉพาะ object ได้)
   if(Array.isArray(o.material)||o.userData.id){if(zid)(HLM[zid]||(HLM[zid]=[])).push(o);continue}
-  const k=zid+'|'+o.material.uuid+(o.castShadow?'1':'0')+(o.receiveShadow?'1':'0');let g=groups.get(k);if(!g){groups.set(k,g=[]);g.zid=zid}g.push(o)}
+  const k=zid+'|'+pid+'|'+o.material.uuid+(o.castShadow?'1':'0')+(o.receiveShadow?'1':'0');let g=groups.get(k);if(!g){groups.set(k,g=[]);g.zid=zid;g.pid=pid}g.push(o)}
  const norm=(o)=>{let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);
   for(const n of Object.keys(g.attributes))if(!['position','normal','uv'].includes(n))g.deleteAttribute(n);
   if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
@@ -2560,7 +2579,7 @@ function updateCompass(){_cr.setFromMatrixColumn(cam.matrixWorld,0);const a=Math
  const hl=(zid,o)=>{if(zid)(HLM[zid]||(HLM[zid]=[])).push(o)};
  for(const list of groups.values()){if(list.length<2){hl(list.zid,list[0]);continue}
   const geo=mergeGeometries(list.map(norm),false);if(!geo){list.forEach(o=>hl(list.zid,o));continue}geo.computeBoundingSphere();
-  const m=new THREE.Mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;
+  const m=new THREE.Mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;m.userData.piece=list.pid;
   list.forEach(o=>o.parent.remove(o));scene.add(m);hl(list.zid,m)}
  for(const o of [...scene.children]){if(!o.isGroup)continue;let n=0;o.traverse(c=>{if(c.isMesh||c.isSprite||c.isLine)n++});if(!n)scene.remove(o)}}   // ลบกลุ่มที่ว่างแล้ว
 let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่มเปิด/ปิด → setSurroundings)
@@ -3970,6 +3989,7 @@ function hlApply(id){hlClear();const L=HLM[id];if(!L)return;hlOn=id;hlNight=isNi
 const _hc=new THREE.Color();
 function select(id,fly=true){sel=id;hlApply(id);if(fly==='ov'){setView('ov');fly=false}   // 'ov' = รีเซ็ตมุมกล้องเป็นภาพรวม (เลือกจากรายการ)                                                         // ไม่แสดงกรอบสีแดงรอบอาคารที่เลือก
 
+ const pcm=PIECES[pieceOf(id)];if(pcm&&(PIECE_T[pcm.id]||(pcm.parent&&PIECE_T[pcm.parent]))&&!ROOMP[id]){if(fly){const bb=new THREE.Box3().setFromObject(pcm.g),c=bb.getCenter(V()),d=Math.max(bb.getSize(V()).length()*1.1,10);goal={p:V(c.x+d*.7,c.y+d*.5,c.z+d*.6),t:c}}opts.onSelect&&opts.onSelect(id);return}   // ชิ้นที่ถูกย้ายในเครื่องมือจัดวาง: บินไปตำแหน่งใหม่
  const zn=ZONES[id];
  if(zn){if(fly){const d=Math.max(zn.s*2.2,zn.s<5?8:26);const sx=zn.dir||(zn.x<0?-1:1);goal={p:V(zn.x+sx*d*.75,zn.y+d*.55,zn.z+d*.35),t:V(zn.x,zn.y,zn.z)}}opts.onSelect&&opts.onSelect(id);return}
  const rm=ROOMS.find(x=>x.id===id);
@@ -4143,7 +4163,7 @@ function detach(){attached=false;stopLoop();ro.disconnect();dn=null;
  if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);if(compassEl.parentNode)compassEl.parentNode.removeChild(compassEl)}
 function attach(h,o){if(!alive)return;if(attached)detach();if(o)Object.assign(opts,o);host=h;attached=true;
  host.appendChild(renderer.domElement);host.appendChild(compassEl);ro.observe(host);size();ready.then(startLoop)}
-function dispose(){alive=false;stopLoop();clearTimeout(BAOT);clearTimeout(BAOR);unsubLayout();LAYER.dispose();BAO.dispose();ro.disconnect();
+function dispose(){alive=false;stopLoop();clearTimeout(BAOT);clearTimeout(BAOR);unsubLayout();unsubPieces();clearTimeout(PIECE_BAO);LAYER.dispose();BAO.dispose();ro.disconnect();
  renderer.domElement.removeEventListener('pointerdown',onDown);renderer.domElement.removeEventListener('pointerup',onUp);renderer.domElement.removeEventListener('pointermove',onMove);renderer.domElement.removeEventListener('wheel',onWheel);ctl.dispose();
  const seen=new Set();scene.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose()}
   const ms=Array.isArray(o.material)?o.material:o.material?[o.material]:[];ms.forEach(m=>{if(seen.has(m))return;seen.add(m);Object.values(m).forEach(v=>{if(v&&v.isTexture)v.dispose()});m.dispose()})});
@@ -4179,11 +4199,44 @@ if(LAND==='factory'){   // เฉพาะโมเดลโรงงาน: ซ
  walk(scene)}
 // เงาแบบอบไว้ล่วงหน้า (baked AO): ซอกมุม ผนังจรดพื้น ใต้ต้นไม้/หลังคา มืดลงนุ่ม ๆ — อบครั้งเดียวหลังเริ่มฉาก 1.5 วินาที (รถที่วิ่งอยู่ไม่ถูกอบ) ต้นทุนต่อเฟรม ≈ อ่าน texture 2 ครั้ง
 const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:2048});BAO.patch(scene);let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
+// ===== แยกชิ้นอาคาร/จุดของโรงงาน: ย้ายวัตถุที่เป็นส่วนของแต่ละอาคาร/จุดเข้ากลุ่ม (Group) ของชิ้นนั้น — ตำแหน่งเดิมไม่เปลี่ยน
+//   เครื่องมือจัดวางเลื่อน/หมุน/ซ่อนทั้งกลุ่มได้ (ค่าใน layout.pieces) ; จุดที่มี parent (เช่นถังบนดาดฟ้าอาคาร 5) อยู่ในกลุ่มของ parent
+{const objOf=id=>OBJECTS.find(o=>o.id===id);
+ const add=(id,name,en,px,pz,parent)=>{if(PIECES[id])return;const g=new THREE.Group();g.name='piece:'+id;g.position.set(px,0,pz);g.userData.pieceId=id;scene.add(g);PIECES[id]={id,name,en,g,parent,base:V(px,0,pz)}};
+ for(const b of B)add(b.id,b.name,b.en,b.cx,b.cz,null);
+ const _zb=new THREE.Box3(),_zc=new THREE.Vector3();
+ for(const [id,z] of Object.entries(ZONES)){if(ROOMP[id])continue;_zb.setFromObject(z.m).getCenter(_zc);const o=objOf(id);add(id,o?o.name:id,o?o.en:id,_zc.x,_zc.z,o&&o.parent||null)}
+ for(const pc of Object.values(PIECES))if(pc.parent&&PIECES[pc.parent])PIECES[pc.parent].g.attach(pc.g);
+ const skip=new Set([...Object.values(PIECES).map(p=>p.g),skyDome,STARS,GND,...ANIMK]),lbl=new Set(labels);   // ชิ้นที่เคลื่อนไหว (รถ/ไอคอน) ไม่ย้าย ยกเว้นส่วนของไอคอนที่ติดไปกับไอคอน
+ const _ob=new THREE.Box3();
+ const pidOf=o=>{const u=o.userData||{};let id=u.piece;if(id===undefined&&u.id)id=pieceOf(u.id);if(id===undefined&&u.pickId)id=pieceOf(u.pickId);
+  if(id===undefined&&lbl.has(o)){const b=B.find(b=>Math.abs(o.position.x-b.cx)<=b.ex/2&&Math.abs(o.position.z-b.cz)<=b.ez/2);if(b)id=b.id}   // ป้ายชื่ออาคาร
+  if(id===undefined&&!o.isLight&&!o.isInstancedMesh){if(o.isSprite||o.isLight)_ob.setFromCenterAndSize(o.position,V(.01,.01,.01));else _ob.setFromObject(o);if(!_ob.isEmpty())id=bldPiece(_ob)}
+  return id&&PIECES[id]?id:null};
+ const put=(o,id)=>{if(o&&o.parent===scene)PIECES[id].g.attach(o)};
+ for(const o of [...scene.children]){if(skip.has(o)||o.isCamera||o.renderOrder<0)continue;const id=pidOf(o);if(!id)continue;put(o,id);
+  if(o.userData&&o.userData.isIcon){put(o.userData.lb,id);put(o.userData.halo,id);put(o.userData.sh,id);for(const x of o.userData.st||[])put(x,id)}}
+ for(const pc of Object.values(PIECES)){let n=0;pc.g.traverse(c=>{if(c.isMesh)n++});pc.n=n}}
+// PIECE_T: id → {p:[dx,dy,dz], r:องศารอบแกนตั้ง, h:ซ่อน}
+const _py=V(0,1,0);
+function setPiece(id,t){const pc=PIECES[id];if(!pc)return;const p=t&&t.p||[0,0,0],r=t&&+t.r||0;
+ const par=pc.parent&&PIECES[pc.parent]?PIECES[pc.parent]:null;   // ชิ้นลูก: ตำแหน่งฐานเทียบกับ parent (ตอนยังไม่ขยับ)
+ const bx=par?pc.base.x-par.base.x:pc.base.x,bz=par?pc.base.z-par.base.z:pc.base.z;
+ pc.g.position.set(bx+p[0],p[1],bz+p[2]);pc.g.quaternion.setFromAxisAngle(_py,r*Math.PI/180);pc.g.visible=!(t&&t.h);
+ if(t&&(p[0]||p[1]||p[2]||r||t.h))PIECE_T[id]=t;else delete PIECE_T[id];pc.g.updateMatrixWorld(true)}
+let PIECE_BAO=0;
+function applyPieces(map){const m=map||{};for(const id of Object.keys(PIECES))setPiece(id,m[id]||null);
+ if(BAOT&&alive){clearTimeout(PIECE_BAO);PIECE_BAO=window.setTimeout(()=>{if(alive)BAO.bake()},900)}}
+function pickPiece(rc){const roots=Object.values(PIECES).filter(p=>!p.parent||!PIECES[p.parent]).map(p=>p.g);
+ const hs=rc.intersectObjects(roots,true);for(const h of hs){let o=h.object;if(!o.visible||o.isSprite)continue;while(o&&!o.userData.pieceId)o=o.parent;if(o)return o.userData.pieceId}return null}
+function pieceInfo(){return Object.values(PIECES).filter(p=>p.n>0).map(p=>({id:p.id,name:p.name,en:p.en,parent:p.parent,base:p.base.toArray()}))}
+function pieceBox(id){const pc=PIECES[id];return pc?new THREE.Box3().setFromObject(pc.g):null}
 // ===== วัตถุที่จัดวางจาก JSON (lib/scene3d): โหลดต้นแบบจากคลัง asset แล้ววาดซ้ำด้วย InstancedMesh =====
 let BAOR=0;const LAYER=createLayoutLayer({visibleAt:LAND==='factory'?inFB:undefined,onChange:()=>{if(!BAOT||!alive)return;clearTimeout(BAOR);BAOR=window.setTimeout(()=>{if(alive)BAO.bake()},900)}});   // จัดวางเสร็จ → อบ AO ใหม่ (หน่วงรวมการแก้ต่อเนื่อง)
 LAYER.group.userData.veh=true;scene.add(LAYER.group);
 const unsubLayout=useSceneLayout.subscribe((s,p)=>{if(s.layout!==p.layout)LAYER.sync(s.layout)});
 LAYER.sync(useSceneLayout.getState().layout);useSceneLayout.getState().load().catch(()=>{});
+const unsubPieces=useSceneLayout.subscribe((s,p)=>{if(s.layout.pieces!==p.layout.pieces)applyPieces(s.layout.pieces)});applyPieces(useSceneLayout.getState().layout.pieces);
 const ROADS=[{a:[-GR*.75,MRZ],b:[TUN.XC,MRZ],w:MRH*2},{a:[rdX,-60],b:[rdX,MRZ-MRH],w:rdW}];
 const _srm=new THREE.Raycaster(),_dn=new THREE.Vector3(0,-1,0),_or=new THREE.Vector3();
 function castScene(rc){let best=null;   // จุดตัดแรกของรังสีกับฉาก (ไม่นับวัตถุที่จัดวาง ท้องฟ้า สไปรต์ ผิวโปร่ง)
@@ -4193,7 +4246,7 @@ function castScene(rc){let best=null;   // จุดตัดแรกของ�
  for(const c of scene.children)walk(c);return best?best.point:null}
 function surfaceY(x,z){_or.set(x,300,z);_srm.set(_or,_dn);_srm.far=600;const p=castScene(_srm);return p&&p.y>0?p.y:0}
 function pickPoint(rc){rc.far=6000;return castScene(rc)}
-function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,pickPoint,
+function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,pickPoint,pieces:pieceInfo,pickPiece,setPiece,pieceBox,pieceObject:id=>PIECES[id]?PIECES[id].g:null,
  setEditing:on=>{EDIT=!!on;if(EDIT){setAutoRotate(false);goal=null}renderer.domElement.style.cursor=''}}}
 ready.then(()=>{BAO.snapshot();BAOT=window.setTimeout(()=>{if(alive)console.info(`[factoryScene3d] baked AO: ${BAO.bake().toFixed(0)} ms`)},1500)});
 console.info(`[factoryScene3d] scene built: ${(performance.now()-T_BUILD).toFixed(0)} ms, objects ${scene.children.length}`);

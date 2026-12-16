@@ -31,8 +31,9 @@ import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
 import { useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { exportAssetGlb, listAssets, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
-import { cleanLayout, useSceneLayout, type LayoutItem, type Vec3 } from '@/lib/scene3d/sceneLayout';
-import { PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
+import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3 } from '@/lib/scene3d/sceneLayout';
+import type { ScenePieceInfo } from '@/lib/factoryScene3d';
+import { PIECE, PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
 
 const CATS: { id: AssetCategory | 'all'; th: string; en: string }[] = [
   { id: 'all', th: 'ทั้งหมด', en: 'All' },
@@ -77,6 +78,7 @@ export default function ScenePlacementPage() {
   const [q, setQ] = useState('');
   const [placing, setPlacing] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [pieces, setPieces] = useState<ScenePieceInfo[]>([]);
   const [gizmo, setGizmo] = useState<GizmoMode>('translate');
   const [grid, setGrid] = useState(1);
   const [surface, setSurface] = useState(true);
@@ -117,6 +119,11 @@ export default function ScenePlacementPage() {
             onPlaceMode: setPlacing,
             onHistory: (u, r) => setHist([u, r]),
           });
+          {
+            // อาคารก่อน ตามด้วยจุดที่อยู่ในอาคารนั้น แล้วจุดอื่น ๆ
+            const all = scene.editor().pieces(), top = all.filter((p) => !p.parent || !all.some((x) => x.id === p.parent));
+            setPieces(top.flatMap((t) => [t, ...all.filter((c) => c.parent === t.id)]));
+          }
           if (import.meta.env.DEV) (window as unknown as { __placement?: unknown }).__placement = { ed: edRef.current, scene }; // dev: ตรวจจาก console
           setReady(true);
         })
@@ -153,6 +160,16 @@ export default function ScenePlacementPage() {
       (cat === 'all' || a.category === cat) && (!q || a.id.includes(q.toLowerCase()) || a.name.some((n) => n.toLowerCase().includes(q.toLowerCase())))
   );
   const item = sel ? layout.items.find((i) => i.id === sel) : undefined;
+  const pieceId = sel?.startsWith(PIECE) ? sel.slice(PIECE.length) : null;
+  const piece = pieceId ? pieces.find((p) => p.id === pieceId) : undefined;
+  const moves = layout.pieces || {};
+  const pmove: PieceMove = (pieceId && moves[pieceId]) || {};
+  const pname = (p: ScenePieceInfo) => (th ? p.name : p.en) || p.id;
+  const setPieceVal = (patch: Partial<PieceMove>) => {
+    if (!pieceId) return;
+    const m: PieceMove = { ...pmove, ...patch };
+    ed?.setPieceMove(pieceId, m);
+  };
   const itemDef = item ? byId.get(item.a) : undefined;
   const ed = edRef.current;
 
@@ -167,7 +184,7 @@ export default function ScenePlacementPage() {
   const importJson = async (f: File) => {
     try {
       const l = cleanLayout(JSON.parse(await f.text()));
-      ed?.replaceAll(l.items);
+      ed?.replaceAll(l.items, l.pieces || {});
       flash(L(`นำเข้า ${l.items.length} ชิ้น (ยังไม่บันทึก)`, `Imported ${l.items.length} items (not saved)`));
     } catch {
       flash(L('ไฟล์ JSON ไม่ถูกต้อง', 'Invalid JSON file'));
@@ -195,6 +212,7 @@ export default function ScenePlacementPage() {
         <span className="text-sm font-bold text-gray-900 dark:text-white">{L('จัดวางวัตถุ 3 มิติ', '3D placement tool')}</span>
         <span className="text-xs text-gray-400">
           {layout.items.length} {L('ชิ้น', 'items')}
+          {Object.keys(moves).length > 0 && ` · ${L('ย้ายอาคารเดิม', 'moved buildings')} ${Object.keys(moves).length}`}
           {dirty && <span className="ml-2 font-semibold text-amber-500">● {L('ยังไม่บันทึก', 'unsaved')}</span>}
         </span>
         {msg && <span className="text-xs font-semibold text-emerald-600">{msg}</span>}
@@ -397,7 +415,59 @@ export default function ScenePlacementPage() {
               {L('ไม่พบโมเดลในคลัง (ชิ้นเหล่านี้ไม่แสดง)', 'Missing assets (not shown)')}: {missing.join(', ')}
             </div>
           )}
-          {!item ? (
+          {piece ? (
+            <div className="flex flex-col gap-3 text-xs">
+              <div>
+                <div className="text-sm font-bold text-gray-900 dark:text-white">{pname(piece)}</div>
+                <div className="text-[10px] text-gray-400">
+                  {L('ชิ้นของโรงงานเดิม', 'Built-in factory piece')} · {piece.id}
+                  {piece.parent && ` · ${L('อยู่ใน', 'inside')} ${pname(pieces.find((p) => p.id === piece.parent) || piece)}`}
+                </div>
+              </div>
+              <VecRow
+                label={L('เลื่อนจากตำแหน่งเดิม (ม.)', 'Offset from original (m)')}
+                v={pmove.p || [0, 0, 0]}
+                step={0.5}
+                onSet={(i, v) => {
+                  if (!Number.isFinite(v)) return;
+                  const p = [...(pmove.p || [0, 0, 0])] as Vec3;
+                  p[i] = v;
+                  setPieceVal({ p });
+                }}
+              />
+              <label className="block">
+                <span className="mb-1 block text-gray-500">{L('หมุนรอบแกนตั้ง (องศา)', 'Rotate around vertical (°)')}</span>
+                <input
+                  type="number"
+                  step={15}
+                  className={field}
+                  value={pmove.r || 0}
+                  onChange={(e) => Number.isFinite(+e.target.value) && setPieceVal({ r: +e.target.value || undefined })}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={!!pmove.h} onChange={(e) => setPieceVal({ h: e.target.checked || undefined })} />
+                <span className="text-gray-600 dark:text-gray-300">{L('ซ่อนชิ้นนี้', 'Hide this piece')}</span>
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                <SmallBtn onClick={() => ed?.focus()} icon={<Crosshair className="h-3.5 w-3.5" />}>
+                  {L('ซูมไปที่ชิ้น', 'Focus')}
+                </SmallBtn>
+                <SmallBtn disabled={!moves[piece.id]} onClick={() => ed?.setPieceMove(piece.id, null)}>
+                  {L('คืนตำแหน่งเดิม', 'Reset')}
+                </SmallBtn>
+                {piece.parent && (
+                  <SmallBtn onClick={() => ed?.select(PIECE + piece.parent)}>{L('เลือกอาคารที่อยู่', 'Select parent')}</SmallBtn>
+                )}
+              </div>
+              <p className="text-[10px] leading-snug text-gray-400">
+                {L(
+                  'ลากลูกศรเพื่อย้าย/หมุนทั้งอาคาร (ย่อขยายไม่ได้) · Del = ซ่อน · R = หมุน 15° · Alt+คลิก = เลือกอาคารที่อยู่ของจุดนั้น',
+                  'Drag the gizmo to move/rotate the whole piece (no scaling) · Del hides · R rotates 15° · Alt+click selects the parent'
+                )}
+              </p>
+            </div>
+          ) : !item ? (
             <div className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
               <p className="mb-2 font-semibold text-gray-700 dark:text-gray-200">{L('ยังไม่ได้เลือกชิ้นใด', 'Nothing selected')}</p>
               <p>
@@ -407,8 +477,31 @@ export default function ScenePlacementPage() {
                 )}
               </p>
               <p className="mt-2">
-                {L('อาคารเดิมของโรงงานเป็นส่วนคงที่ของฉาก แก้ที่นี่ไม่ได้', 'Built-in factory buildings are fixed and cannot be edited here.')}
+                {L(
+                  'อาคารและจุดต่าง ๆ ของโรงงานเดิมแยกเป็นชิ้นแล้ว คลิกในฉากหรือเลือกจากรายการด้านล่าง เพื่อย้าย หมุน หรือซ่อน',
+                  'Built-in factory buildings and points are separate pieces: click one in the scene or pick below to move, rotate or hide it.'
+                )}
               </p>
+              <div className="mt-3 font-semibold text-gray-700 dark:text-gray-200">
+                {L('ชิ้นของโรงงาน', 'Factory pieces')} ({pieces.length})
+              </div>
+              <ul className="mt-1">
+                {pieces.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      className={`flex w-full items-center gap-1 rounded px-1.5 py-1 text-left hover:bg-gray-100 dark:hover:bg-white/5 ${p.parent ? 'pl-4' : 'font-medium text-gray-700 dark:text-gray-200'}`}
+                      onClick={() => ed?.select(PIECE + p.id)}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{pname(p)}</span>
+                      {moves[p.id]?.h ? (
+                        <span className="text-[10px] text-gray-400">{L('ซ่อน', 'hidden')}</span>
+                      ) : moves[p.id] ? (
+                        <span className="text-[10px] text-amber-500">{L('ย้ายแล้ว', 'moved')}</span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="flex flex-col gap-3 text-xs">
