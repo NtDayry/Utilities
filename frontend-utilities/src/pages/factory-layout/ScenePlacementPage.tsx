@@ -36,6 +36,7 @@ import { PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
 
 const CATS: { id: AssetCategory | 'all'; th: string; en: string }[] = [
   { id: 'all', th: 'ทั้งหมด', en: 'All' },
+  { id: 'factory', th: 'อาคารโรงงาน', en: 'Factory' },
   { id: 'vehicle', th: 'ยานพาหนะ', en: 'Vehicles' },
   { id: 'nature', th: 'ต้นไม้', en: 'Nature' },
   { id: 'street', th: 'ถนน', en: 'Street' },

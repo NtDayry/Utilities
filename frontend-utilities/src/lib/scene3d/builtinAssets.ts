@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 
-export type AssetCategory = 'vehicle' | 'nature' | 'street' | 'structure' | 'prop' | 'custom';
+export type AssetCategory = 'factory' | 'vehicle' | 'nature' | 'street' | 'structure' | 'prop' | 'custom';
 
 export interface AssetDef {
   id: string;
@@ -302,6 +302,120 @@ function buildAcUnit(): THREE.Object3D {
   return wrap(g);
 }
 
+// ---------- อาคารโรงงาน (หลังคา/ผนังเมทัลชีท ขนาดตามจริงโดยประมาณ — ย่อ/ขยายต่อชิ้นได้) ----------
+/** หลังคาจั่ว (ปริซึมสามเหลี่ยม) กว้าง w ตามแกน z ยาว L ตามแกน x สูงจั่ว rise */
+function gable(w: number, L: number, rise: number) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, 0);
+  s.lineTo(w / 2, 0);
+  s.lineTo(0, rise);
+  s.lineTo(-w / 2, 0);
+  return new THREE.ExtrudeGeometry(s, { depth: L, bevelEnabled: false }).translate(0, 0, -L / 2).rotateY(Math.PI / 2);
+}
+const metalRoofM = () => M(0x5b7fa6, { metalness: 0.45, roughness: 0.45 });
+const doorM = () => M(0x9aa1aa, { metalness: 0.4, roughness: 0.5 });
+const baseBlueM = () => M(0x2f5fa8, { roughness: 0.6 });
+
+function buildFactoryHall(): THREE.Object3D {
+  const [g, add] = group();
+  const L = 40, W = 20, H = 9;
+  const wall = tintM(0xe9ecef, { roughness: 0.7 });
+  add(Bx(L + 1, 0.3, W + 1), concreteM(), 0, 0.15, 0).castShadow = false;
+  add(Bx(L, H, W), wall, 0, 0.3 + H / 2, 0);
+  add(Bx(L + 0.04, 1, W + 0.04), baseBlueM(), 0, 0.8, 0);
+  add(gable(W + 1.4, L + 1.4, 3), metalRoofM(), 0, H + 0.3, 0);
+  for (let x = -L / 2 + 4; x <= L / 2 - 4; x += 6) add(Bx(2.4, 0.5, 1), M(0xc9ced6, { metalness: 0.5, roughness: 0.4 }), x, H + 3.2, 0);
+  for (const z of [-1, 1]) add(Bx(L - 4, 1.2, 0.1), glassM(), 0, H - 1.6, z * (W / 2 + 0.03));
+  for (const z of [-5, 5]) add(Bx(0.12, 5.5, 5), doorM(), L / 2 + 0.05, 0.3 + 2.75, z);
+  add(Bx(1.4, 0.5, 16), M(0x2a2d33), L / 2 + 0.7, 6.3, 0);
+  return wrap(g);
+}
+function buildWarehouse(): THREE.Object3D {
+  const [g, add] = group();
+  const L = 36, W = 24, H = 8;
+  const wall = tintM(0xf1ead8, { roughness: 0.75 });
+  add(Bx(L, H, W), wall, 0, H / 2, 0);
+  add(Bx(L + 0.04, 1, W + 0.04), M(0x7a8088, { roughness: 0.7 }), 0, 0.5, 0);
+  add(gable(W + 1.2, L + 1.2, 2.5), M(0xb8bcc4, { metalness: 0.5, roughness: 0.4 }), 0, H, 0);
+  add(Bx(24, 1.2, 3.2), concreteM(), 0, 0.6, W / 2 + 1.6);
+  add(Bx(26, 0.15, 4.5), metalRoofM(), 0, 5.6, W / 2 + 2.2, -0.08, 0, 0);
+  for (let i = 0; i < 4; i++) {
+    const x = -9 + i * 6;
+    add(Bx(3.6, 3.6, 0.12), doorM(), x, 1.2 + 1.8, W / 2 + 0.05);
+    add(Bx(3.2, 0.5, 0.5), M(0x222222), x, 1.0, W / 2 + 3.3);
+  }
+  for (const z of [-1, 1]) add(Bx(L - 6, 0.8, 0.1), glassM(), 0, H - 1.2, z * (W / 2 + 0.03));
+  return wrap(g);
+}
+function buildSawtooth(): THREE.Object3D {
+  const [g, add] = group();
+  const L = 30, W = 24, H = 7, n = 4, tw = W / n, th = 3.2;
+  add(Bx(L, H, W), tintM(0xe2e6ea, { roughness: 0.7 }), 0, H / 2, 0);
+  add(Bx(L + 0.04, 1, W + 0.04), baseBlueM(), 0, 0.5, 0);
+  const s = new THREE.Shape();
+  s.moveTo(-W / 2, 0);
+  for (let i = 0; i < n; i++) {
+    const z0 = -W / 2 + i * tw;
+    s.lineTo(z0 + tw, th);
+    s.lineTo(z0 + tw, 0);
+  }
+  s.lineTo(-W / 2, 0);
+  const roof = new THREE.ExtrudeGeometry(s, { depth: L, bevelEnabled: false }).translate(0, 0, -L / 2).rotateY(Math.PI / 2);
+  add(roof, metalRoofM(), 0, H, 0);
+  for (let i = 1; i <= n; i++) add(Bx(L - 1, th - 0.6, 0.08), glassM(), 0, H + (th - 0.6) / 2 + 0.2, -(-W / 2 + i * tw) - 0.06);
+  add(Bx(0.12, 5, 6), doorM(), L / 2 + 0.05, 2.5, 0);
+  return wrap(g);
+}
+function buildOfficeBlock(): THREE.Object3D {
+  const [g, add] = group();
+  const L = 24, W = 14, fh = 3.6, floors = 3;
+  const wall = tintM(0xf4f4f2, { roughness: 0.6 });
+  for (let f = 0; f < floors; f++) {
+    const y = f * fh;
+    add(Bx(L, 1.2, W), wall, 0, y + 0.6, 0);
+    add(Bx(L - 0.3, fh - 1.2, W - 0.3), glassM(), 0, y + 1.2 + (fh - 1.2) / 2, 0);
+    for (let x = -L / 2 + 3; x < L / 2; x += 3) for (const z of [-1, 1]) add(Bx(0.15, fh - 1.2, 0.2), wall, x, y + 1.2 + (fh - 1.2) / 2, z * (W / 2 - 0.1));
+  }
+  add(Bx(L + 0.3, 1.1, W + 0.3), wall, 0, floors * fh + 0.55, 0);
+  add(Bx(6, 0.25, 3), M(0x2f5fa8, { roughness: 0.5 }), 0, 3.2, W / 2 + 1.5);
+  for (const x of [-2.6, 2.6]) add(Cy(0.12, 0.12, 3.1, 10), M(0xd8dadd), x, 1.55, W / 2 + 2.7);
+  return wrap(g);
+}
+function buildChimney(): THREE.Object3D {
+  const [g, add] = group();
+  add(Bx(3.4, 2, 3.4), concreteM(), 0, 1, 0);
+  add(Cy(0.7, 0.95, 24, 20), M(0xd9d6cf, { roughness: 0.8 }), 0, 14, 0);
+  const band = tintM(0xd22d2d, { roughness: 0.6 });
+  add(Cy(0.73, 0.75, 1.6, 20), band, 0, 23.2, 0);
+  add(Cy(0.75, 0.77, 1.6, 20), band, 0, 20, 0);
+  add(Cy(0.8, 0.8, 0.3, 20), M(0x2a2d33), 0, 26.1, 0);
+  return wrap(g);
+}
+function buildSilo(): THREE.Object3D {
+  const [g, add] = group();
+  const sm = tintM(0xc9ced6, { metalness: 0.6, roughness: 0.35 });
+  add(Cy(3, 3, 12, 28), sm, 0, 2 + 6, 0);
+  add(new THREE.ConeGeometry(3.1, 2.2, 28), sm, 0, 15.1, 0);
+  add(new THREE.ConeGeometry(3, 2, 28).rotateX(Math.PI), sm, 0, 1.0 + 0, 0).scale.y = 0.5;
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    add(Bx(0.25, 2.2, 0.25), M(0x555b66, { metalness: 0.6 }), Math.cos(a) * 2.6, 1.1, Math.sin(a) * 2.6);
+  }
+  add(Bx(0.08, 13, 0.6), M(0xf2c230), 3.05, 8.5, 0);
+  return wrap(g);
+}
+function buildGatehouse(): THREE.Object3D {
+  const [g, add] = group();
+  const wall = tintM(0xf4f4f2, { roughness: 0.6 });
+  add(Bx(3, 1, 3), wall, 0, 0.5, 0);
+  add(Bx(2.9, 1.5, 2.9), glassM(), 0, 1.75, 0);
+  add(Bx(3, 0.4, 3), wall, 0, 2.7, 0);
+  add(Bx(4, 0.2, 4), M(0x2f5fa8, { roughness: 0.5 }), 0, 3.0, 0);
+  add(Bx(0.3, 1, 0.3), M(0xf2c230), 2.2, 0.5, 0);
+  add(Bx(5, 0.08, 0.08), M(0xd22d2d), 4.7, 0.95, 0);
+  return wrap(g);
+}
+
 // ---------- utils ----------
 /** ห่อด้วย Group ราก (ตำแหน่ง 0) — ให้ instancing คำนวณ matrix ของชิ้นย่อยเทียบกับราก */
 function wrap(inner: THREE.Object3D): THREE.Object3D {
@@ -346,5 +460,12 @@ export const BUILTIN_ASSETS: AssetDef[] = [
   { id: 'container_20ft', name: ['ตู้คอนเทนเนอร์ 20 ฟุต', '20 ft container'], category: 'structure', tint: 0x2f6ea8, build: buildContainer },
   { id: 'water_tank', name: ['ถังเก็บน้ำ', 'Water tank'], category: 'structure', tint: 0x3d74b8, build: buildWaterTank },
   { id: 'bench', name: ['ม้านั่ง', 'Bench'], category: 'prop', tint: 0x9a6a3c, build: buildBench },
+  { id: 'factory_hall', name: ['อาคารโรงงาน 40×20 ม.', 'Factory hall 40×20 m'], category: 'factory', tint: 0xe9ecef, build: buildFactoryHall },
+  { id: 'factory_sawtooth', name: ['โรงงานหลังคาฟันเลื่อย', 'Sawtooth-roof factory'], category: 'factory', tint: 0xe2e6ea, build: buildSawtooth },
+  { id: 'warehouse', name: ['โกดังพร้อมลานโหลด', 'Warehouse with docks'], category: 'factory', tint: 0xf1ead8, build: buildWarehouse },
+  { id: 'office_block', name: ['อาคารสำนักงาน 3 ชั้น', '3-storey office'], category: 'factory', tint: 0xf4f4f2, build: buildOfficeBlock },
+  { id: 'chimney', name: ['ปล่องควัน 26 ม.', 'Chimney 26 m'], category: 'factory', tint: 0xd22d2d, build: buildChimney },
+  { id: 'silo', name: ['ไซโล', 'Silo'], category: 'factory', tint: 0xc9ced6, build: buildSilo },
+  { id: 'gatehouse', name: ['ป้อมยาม + ไม้กั้น', 'Gatehouse + barrier'], category: 'factory', tint: 0xf4f4f2, build: buildGatehouse },
   { id: 'ac_unit', name: ['คอมเพรสเซอร์แอร์', 'AC condenser'], category: 'prop', tint: 0xe8e8e4, build: buildAcUnit },
 ];
