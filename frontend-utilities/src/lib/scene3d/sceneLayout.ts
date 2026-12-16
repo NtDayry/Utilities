@@ -34,11 +34,42 @@ export interface PieceMove {
   r?: number;
   h?: boolean;
 }
+/** กำแพงล้อมรอบโรงงาน: ขยับแนว (เมตร, + = ขยายออก), ความสูง, ลวดหนาม, ซ่อนบางด้าน */
+export interface WallCfg {
+  left?: number;
+  right?: number;
+  back?: number;
+  h?: number;
+  wire?: boolean;
+  hide?: { front?: boolean; left?: boolean; back?: boolean; right?: boolean };
+}
 export interface SceneLayout {
   version: 1;
   items: LayoutItem[];
   /** id ชิ้น (อาคาร wh/fac/b5/b4/b1, จุด o_*) → การย้าย */
   pieces?: Record<string, PieceMove>;
+  wall?: WallCfg;
+}
+
+export function cleanWall(raw: unknown): WallCfg | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>, w: WallCfg = {};
+  const n = (v: unknown, lo: number, hi: number) => {
+    const x = Math.round(fin(v, 0) * 100) / 100;
+    return Math.min(hi, Math.max(lo, x));
+  };
+  for (const k of ['left', 'right', 'back'] as const) {
+    const v = n(o[k], -60, 200);
+    if (v) w[k] = v;
+  }
+  const h = n(o.h, 0, 6);
+  if (h && h !== 1.8) w.h = Math.max(0.6, h);
+  if (o.wire === false) w.wire = false;
+  const hd = o.hide && typeof o.hide === 'object' ? (o.hide as Record<string, unknown>) : {};
+  const hide: NonNullable<WallCfg['hide']> = {};
+  for (const k of ['front', 'left', 'back', 'right'] as const) if (hd[k] === true) hide[k] = true;
+  if (Object.keys(hide).length) w.hide = hide;
+  return Object.keys(w).length ? w : undefined;
 }
 
 export const LAYOUT_KEY = 'scene-layout';
@@ -60,7 +91,13 @@ export function newItemId(): string {
 export function cleanLayout(raw: unknown): SceneLayout {
   const src = (raw && typeof raw === 'object' ? (raw as { items?: unknown }).items : null) as unknown[] | null;
   const pieces = cleanPieces(raw && typeof raw === 'object' ? (raw as { pieces?: unknown }).pieces : null);
-  if (!Array.isArray(src)) return pieces ? { version: 1, items: [], pieces } : emptyLayout();
+  const wall = cleanWall(raw && typeof raw === 'object' ? (raw as { wall?: unknown }).wall : null);
+  const extra = (l: SceneLayout): SceneLayout => {
+    if (pieces) l.pieces = pieces;
+    if (wall) l.wall = wall;
+    return l;
+  };
+  if (!Array.isArray(src)) return extra(emptyLayout());
   const seen = new Set<string>();
   const items: LayoutItem[] = [];
   for (const x of src.slice(0, MAX_ITEMS)) {
@@ -79,7 +116,7 @@ export function cleanLayout(raw: unknown): SceneLayout {
     if (typeof o.n === 'string' && o.n.trim()) it.n = o.n.trim().slice(0, 60);
     items.push(it);
   }
-  return pieces ? { version: 1, items, pieces } : { version: 1, items };
+  return extra({ version: 1, items });
 }
 
 function cleanPieces(raw: unknown): Record<string, PieceMove> | undefined {
@@ -116,6 +153,7 @@ interface LayoutState {
   /** ย้าย/ซ่อนชิ้นอาคารเดิม (null = กลับตำแหน่งเดิม) — ยังไม่บันทึก */
   setPiece: (id: string, m: PieceMove | null) => void;
   setAll: (l: SceneLayout) => void;
+  setWall: (w: WallCfg | null) => void;
   save: () => Promise<boolean>;
   revert: () => void;
 }
@@ -154,6 +192,14 @@ export const useSceneLayout = create<LayoutState>()((set, get) => ({
       return { layout: { ...s.layout, pieces: Object.keys(pieces).length ? pieces : undefined }, dirty: true };
     }),
   setAll: (l) => set({ layout: l, dirty: true }),
+  setWall: (w) =>
+    set((s) => {
+      const wall = w ? cleanWall(w) : undefined;
+      const l: SceneLayout = { ...s.layout };
+      if (wall) l.wall = wall;
+      else delete l.wall;
+      return { layout: l, dirty: true };
+    }),
   save: async () => {
     const l = cleanLayout(get().layout);
     set({ saving: true, error: null });

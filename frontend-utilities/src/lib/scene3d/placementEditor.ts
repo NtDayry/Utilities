@@ -11,7 +11,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import type { FactorySceneEditorCtx, RoadSeg } from '@/lib/factoryScene3d';
 import { loadProto, peekProto } from './assetLibrary';
 import { itemMatrix } from './layoutLayer';
-import { MAX_ITEMS, newItemId, useSceneLayout, type LayoutItem, type PieceMove, type SceneLayout, type Vec3 } from './sceneLayout';
+import { MAX_ITEMS, newItemId, useSceneLayout, type LayoutItem, type PieceMove, type SceneLayout, type Vec3, type WallCfg } from './sceneLayout';
 
 /** id ที่ส่งให้ onSelect เมื่อเลือกชิ้นอาคารเดิม = PIECE + id อาคาร */
 export const PIECE = 'piece:';
@@ -157,7 +157,14 @@ export class PlacementEditor {
     else useSceneLayout.getState().setAll(Object.keys(pieces).length ? { version: 1, items, pieces } : { version: 1, items });
     this.select(null);
   }
+  /** แทนที่ทั้งฉากรวมชิ้นอาคารเดิมและกำแพง (นำเข้า JSON) */
+  replaceLayout(l: SceneLayout) {
+    this.pushHistory();
+    useSceneLayout.getState().setAll(l);
+    this.select(null);
+  }
   remove(id = this.selected) {
+    if (!id && this.piece === 'wall') return;
     if (!id && this.piece) {
       this.setPieceMove(this.piece, { ...(this.pieces[this.piece] || {}), h: true });
       return;
@@ -223,6 +230,16 @@ export class PlacementEditor {
   }
   /** เลือกชิ้นอาคารเดิม: ลูกศรย้าย/หมุน (ไม่ย่อขยาย) ทั้งกลุ่ม */
   selectPiece(id: string | null) {
+    if (id === 'wall') {
+      // กำแพงรอบโรงงาน: ไม่มีลูกศร — ปรับค่าในแผงด้านขวา
+      this.setPlaceAsset(null);
+      this.selected = null;
+      this.piece = 'wall';
+      this.tc.detach();
+      this.updatePieceBox();
+      this.ev.onSelect?.(PIECE + 'wall');
+      return;
+    }
     const g = id ? this.ctx.pieceObject(id) : null;
     this.selected = null;
     this.piece = g ? id : null;
@@ -267,6 +284,12 @@ export class PlacementEditor {
     if (r) m.r = r;
     else delete m.r;
     return m;
+  }
+  /** ปรับกำแพงรอบโรงงาน (null = ค่าเดิม) */
+  setWall(w: WallCfg | null) {
+    this.pushHistory();
+    useSceneLayout.getState().setWall(w);
+    if (this.piece === 'wall') requestAnimationFrame(() => this.updatePieceBox());
   }
   /** ตั้งค่าการย้ายชิ้น (null = คืนตำแหน่งเดิม) — บันทึกลงข้อมูลฉาก + undo */
   setPieceMove(id: string, m: PieceMove | null) {
@@ -560,7 +583,7 @@ export class PlacementEditor {
         this.remove();
       }
     } else if (k === 'r' && this.placeAsset) this.rotateGhost(e.shiftKey ? -15 : 15);
-    else if (k === 'r' && this.piece) {
+    else if (k === 'r' && this.piece && this.piece !== 'wall') {
       const cur = this.pieces[this.piece] || {};
       this.setPieceMove(this.piece, { ...cur, r: norm((cur.r || 0) + (e.shiftKey ? -15 : 15)) });
     } else if (k === 'r' && this.selected) {

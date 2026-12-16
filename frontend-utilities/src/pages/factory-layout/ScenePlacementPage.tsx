@@ -31,7 +31,7 @@ import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
 import { useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { exportAssetGlb, listAssets, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
-import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3 } from '@/lib/scene3d/sceneLayout';
+import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
 import type { ScenePieceInfo } from '@/lib/factoryScene3d';
 import { useSceneQuality } from '@/lib/scene3d/quality';
 import { PIECE, PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
@@ -167,6 +167,14 @@ export default function ScenePlacementPage() {
   const moves = layout.pieces || {};
   const pmove: PieceMove = (pieceId && moves[pieceId]) || {};
   const pname = (p: ScenePieceInfo) => (th ? p.name : p.en) || p.id;
+  const wall: WallCfg = layout.wall || {};
+  const setWall = (patch: Partial<WallCfg>) => ed?.setWall({ ...wall, ...patch });
+  const wallSides: { k: keyof NonNullable<WallCfg['hide']>; th: string; en: string; off?: 'left' | 'right' | 'back' }[] = [
+    { k: 'front', th: 'ด้านหน้า (ริมถนน)', en: 'Front (road side)' },
+    { k: 'left', th: 'ด้านซ้าย', en: 'Left side', off: 'left' },
+    { k: 'back', th: 'ด้านหลัง', en: 'Back', off: 'back' },
+    { k: 'right', th: 'ด้านขวา', en: 'Right side', off: 'right' },
+  ];
   const setPieceVal = (patch: Partial<PieceMove>) => {
     if (!pieceId) return;
     const m: PieceMove = { ...pmove, ...patch };
@@ -186,7 +194,7 @@ export default function ScenePlacementPage() {
   const importJson = async (f: File) => {
     try {
       const l = cleanLayout(JSON.parse(await f.text()));
-      ed?.replaceAll(l.items, l.pieces || {});
+      ed?.replaceLayout(l);
       flash(L(`นำเข้า ${l.items.length} ชิ้น (ยังไม่บันทึก)`, `Imported ${l.items.length} items (not saved)`));
     } catch {
       flash(L('ไฟล์ JSON ไม่ถูกต้อง', 'Invalid JSON file'));
@@ -215,6 +223,7 @@ export default function ScenePlacementPage() {
         <span className="text-xs text-gray-400">
           {layout.items.length} {L('ชิ้น', 'items')}
           {Object.keys(moves).length > 0 && ` · ${L('ย้ายอาคารเดิม', 'moved buildings')} ${Object.keys(moves).length}`}
+          {layout.wall && ` · ${L('ปรับกำแพง', 'wall edited')}`}
           {dirty && <span className="ml-2 font-semibold text-amber-500">● {L('ยังไม่บันทึก', 'unsaved')}</span>}
         </span>
         {msg && <span className="text-xs font-semibold text-emerald-600">{msg}</span>}
@@ -417,7 +426,68 @@ export default function ScenePlacementPage() {
               {L('ไม่พบโมเดลในคลัง (ชิ้นเหล่านี้ไม่แสดง)', 'Missing assets (not shown)')}: {missing.join(', ')}
             </div>
           )}
-          {piece ? (
+          {pieceId === 'wall' ? (
+            <div className="flex flex-col gap-3 text-xs">
+              <div>
+                <div className="text-sm font-bold text-gray-900 dark:text-white">{L('กำแพงรอบโรงงาน', 'Factory perimeter wall')}</div>
+                <div className="text-[10px] text-gray-400">{L('ขยับแนวกำแพงเป็นเมตร (+ = ขยายออก, − = หดเข้า)', 'Move each side in metres (+ out, − in)')}</div>
+              </div>
+              {wallSides.map((sd) => (
+                <div key={sd.k} className="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-gray-700 dark:text-gray-200">{th ? sd.th : sd.en}</span>
+                    <label className="flex items-center gap-1 text-[11px] text-gray-500">
+                      <input
+                        type="checkbox"
+                        checked={!wall.hide?.[sd.k]}
+                        onChange={(e) => setWall({ hide: { ...(wall.hide || {}), [sd.k]: !e.target.checked } })}
+                      />
+                      {L('แสดง', 'Show')}
+                    </label>
+                  </div>
+                  {sd.off && (
+                    <label className="mt-1.5 flex items-center gap-2">
+                      <span className="w-16 text-[11px] text-gray-400">{L('ขยับ (ม.)', 'Offset (m)')}</span>
+                      <input
+                        type="number"
+                        step={1}
+                        className={field}
+                        value={wall[sd.off] || 0}
+                        onChange={(e) => Number.isFinite(+e.target.value) && setWall({ [sd.off!]: +e.target.value })}
+                      />
+                    </label>
+                  )}
+                </div>
+              ))}
+              <label className="block">
+                <span className="mb-1 block text-gray-500">{L('ความสูงกำแพง (ม.)', 'Wall height (m)')}</span>
+                <input
+                  type="number"
+                  step={0.1}
+                  min={0.6}
+                  max={6}
+                  className={field}
+                  value={wall.h || 1.8}
+                  onChange={(e) => Number.isFinite(+e.target.value) && setWall({ h: +e.target.value })}
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={wall.wire !== false} onChange={(e) => setWall({ wire: e.target.checked ? undefined : false })} />
+                <span className="text-gray-600 dark:text-gray-300">{L('ลวดหนามบนกำแพง', 'Barbed wire on top')}</span>
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                <SmallBtn onClick={() => ed?.focus()} icon={<Crosshair className="h-3.5 w-3.5" />}>
+                  {L('ซูมไปที่กำแพง', 'Focus')}
+                </SmallBtn>
+                <SmallBtn disabled={!layout.wall} onClick={() => ed?.setWall(null)}>
+                  {L('คืนค่าเดิม', 'Reset')}
+                </SmallBtn>
+              </div>
+              <p className="text-[10px] leading-snug text-gray-400">
+                {L('กำแพงหน้าช่วงป้ายชื่อบริษัทและเสาประตูอยู่กับที่', 'The company sign and gate pillar on the front stay in place.')}
+              </p>
+            </div>
+          ) : piece ? (
             <div className="flex flex-col gap-3 text-xs">
               <div>
                 <div className="text-sm font-bold text-gray-900 dark:text-white">{pname(piece)}</div>
@@ -488,6 +558,15 @@ export default function ScenePlacementPage() {
                 {L('ชิ้นของโรงงาน', 'Factory pieces')} ({pieces.length})
               </div>
               <ul className="mt-1">
+                <li>
+                  <button
+                    className="flex w-full items-center gap-1 rounded px-1.5 py-1 text-left font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/5"
+                    onClick={() => ed?.select(PIECE + 'wall')}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{L('กำแพงรอบโรงงาน', 'Perimeter wall')}</span>
+                    {layout.wall && <span className="text-[10px] text-amber-500">{L('ปรับแล้ว', 'edited')}</span>}
+                  </button>
+                </li>
                 {pieces.map((p) => (
                   <li key={p.id}>
                     <button

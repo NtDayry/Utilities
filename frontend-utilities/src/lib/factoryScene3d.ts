@@ -242,9 +242,10 @@ const pick=[],outlines={},labels=[],solars=[],groups={};
 const ICONS=[],METERS={},ICONX=[];let CDAP=null,BOILERP=null;   // BOILERP = ตำแหน่งปล่องควันห้อง Boiler (ไอคอน Boiler เยื้องหลบปล่อง)
 // ไอคอน/ป้ายตัวเลขกดได้: key ของมิเตอร์ → id วัตถุที่จะเลือก (กล้องเลื่อนไปหา + แสดงข้อมูลมุมขวาบน)
 const ICONID={water:'o_wmeter',power:'o_emeter',tr1:'o_tr1',tr2:'o_tr2',tr3:'o_tr3',tr4:'o_tr4',tr5:'o_tr5',tank14:'o_tank14',b5tank:'o_b5tank',pump:'o_pump',pool:'o_pool',b5chiller:'o_b5chiller',chiller:'o_chiller',cda:'r_cda',pwtank:'r_pw',whtank:'o_whtank',gen:'o_gen',boiler:'r_boiler',solar_fac:'o_solar_fac',solar_wh:'o_solar_wh',ww_final:'o_wt_final',ww_sbr:'o_wt_sbr',ww_sand:'o_wt_sand',ww_eq:'o_wt_eq'};   // ICONX = ก้านแสง/เงาของไอคอน (ซ่อน-แสดงพร้อมไอคอน)
-const SHUT={},ANIMK=[],GATE={};let NIGHTK=0;   // NIGHTK = ระดับกลางคืน 0–1 (ใช้กับไฟหน้ารถ)   // ประตูม้วนท่าโหลด (เปิด-ปิดได้), ชิ้นที่ขยับได้ (ไม่รวม mesh), ไม้กั้นทางเข้า
+const SHUT={},ANIMK=[],GATE={},NOMERGE=[];let NIGHTK=0;   // NIGHTK = ระดับกลางคืน 0–1 (ใช้กับไฟหน้ารถ)   // ประตูม้วนท่าโหลด (เปิด-ปิดได้), ชิ้นที่ขยับได้ (ไม่รวม mesh), ไม้กั้นทางเข้า
 // ไฮไลต์ object ที่เลือก: กลางวัน = มืดลง, กลางคืน = สว่างขึ้น (HLM[id] = mesh ที่อยู่ในโซนคลิกของ object นั้น)
 const HLM={};let hlOn=null,hlNight=false,isNight=false,hlC=[];                                                                         // ไอคอนลอย (ขยายตามระยะกล้อง)
+const WALL0={};   // แนวกำแพงเดิม (zW = แนวหน้า, wE = ขอบป้าย, xL/xE/zB = ซ้าย/ขวา/หลัง)
 const ZONES={},zoneM=new THREE.MeshBasicMaterial({visible:false});
 // ===== ชิ้นของโรงงาน (อาคาร + จุดที่คลิกได้) สำหรับเครื่องมือจัดวาง: ห้องในอาคารรวมกับอาคาร, จุดที่มี parent ซ้อนอยู่ในชิ้นของ parent =====
 const ROOMP={};for(const r of ROOMS)ROOMP[r.id]=r.parent;
@@ -1514,8 +1515,7 @@ function drawGlyph(g,kind,c,cy){
 // ===== กำแพงรั้วหน้าโรงงาน + เสาประตูฝั่งซ้ายทางเข้า (ตรงข้ามป้อม รปภ.) =====
 {const zW=TOTAL+14.7,xR=rdX-rdW/2-.35,xL=-38,H=1.8,Bx=(a,c,d)=>new THREE.BoxGeometry(a,c,d),wl=M(0xeeeeea,{roughness:.85}),cap=M(0xc9ccd0,{roughness:.7}),bs=M(0x2f5fb8,{roughness:.6});
  const sX1=xR-.65,sX0=sX1-7.2,wE=sX0;                                                                  // ช่วงป้ายหินแกรนิตชื่อบริษัท (ติดเสาประตู) — กำแพงสิ้นสุดที่ขอบป้าย
- mesh(Bx(wE-xL,H,.22),wl,(xL+wE)/2,H/2,zW);mesh(Bx(wE-xL,.08,.32),cap,(xL+wE)/2,H+.04,zW,false);mesh(Bx(wE-xL+.01,.35,.24),bs,(xL+wE)/2,.175,zW,false);   // กำแพง + ทับหลัง + ฐานน้ำเงิน
- for(let x=xL+3;x<wE-.5;x+=3)mesh(Bx(.4,H+.15,.4),wl,x,(H+.15)/2,zW);                                    // เสากำแพง
+ WALL0.zW=zW;WALL0.wE=wE;   // กำแพงหน้า (ช่วงซ้ายของป้าย) สร้างใน buildWall() ด้านล่าง — ปรับได้ในเครื่องมือจัดวาง
  // ป้ายชื่อบริษัทหินแกรนิตดำ (ตามรูปจริง): ผนังหินดำขอบบนขาว ตัวอักษรสแตนเลส "บริษัท โปลิฟาร์ม จำกัด / POLIPHARM CO., LTD. / 109 หมู่ 2"
  //   หันออกถนนหลัก + พุ่มไม้ตัดแต่งเตี้ยหน้าป้าย บนแนวหญ้าริมรั้ว
  {const L=sX1-sX0,cx=(sX0+sX1)/2,SH=2.0,sz=zW+.02,gr=cv(512,128,(g,w,h)=>{g.fillStyle='#2c2e31';g.fillRect(0,0,w,h);for(let i=0;i<2600;i++){const v=40+Math.random()*50|0;g.fillStyle=`rgba(${v},${v+2},${v+5},.55)`;g.fillRect(Math.random()*w,Math.random()*h,1.5,1.5)}
@@ -1536,12 +1536,24 @@ function drawGlyph(g,kind,c,cy){
  mesh(Bx(.8,2.6,.8),wl,xR-.2,1.3,zW);mesh(Bx(.95,.12,.95),cap,xR-.2,2.66,zW);mesh(Bx(.82,.4,.82),bs,xR-.2,.2,zW,false);   // เสาประตูฝั่งซ้าย
  mesh(new THREE.SphereGeometry(.18,14,10),M(0xffffff,{emissive:0xfff1c8,emissiveIntensity:.35,roughness:.3}),xR-.2,2.9,zW)}   // โคมหัวเสา
 // ===== กำแพงล้อมรอบโรงงาน (ต่อจากกำแพงหน้าโรงงานทั้งสองฝั่ง): ด้านข้างซ้าย-ขวาไปจนด้านหลัง ; แบบเดียวกับกำแพงหน้า (ผนังขาว ทับหลังเทา ฐานน้ำเงิน เสาทุก 3 ม.) + ลวดหนามบนสันกำแพง =====
-{const zW=TOTAL+14.7,xL=-38.15,xE=rdX+rdW/2+8.6,zB=-58.3,H=1.8,Bx=(a,c,d)=>new THREE.BoxGeometry(a,c,d),wl=M(0xeeeeea,{roughness:.85}),cap=M(0xc9ccd0,{roughness:.7}),bs=M(0x2f5fb8,{roughness:.6}),wr=M(0x6d737b,{metalness:.6,roughness:.4});
- const seg=(x0,z0,x1,z1)=>{const L=Math.hypot(x1-x0,z1-z0),cx=(x0+x1)/2,cz=(z0+z1)/2,alongX=Math.abs(x1-x0)>Math.abs(z1-z0),B3=(l,h,t)=>alongX?Bx(l,h,t):Bx(t,h,l);
-  mesh(B3(L,H,.22),wl,cx,H/2,cz);mesh(B3(L,.08,.32),cap,cx,H+.04,cz,false);mesh(B3(L+.01,.35,.24),bs,cx,.175,cz,false);
-  for(const o of[-.1,.1])mesh(B3(L,.03,.03),wr,cx+(alongX?0:o),H+.38+(o>0?.18:0),cz+(alongX?o:0),false);                                  // ลวดหนาม 2 เส้น
-  for(let d=0;d<=L+.01;d+=3){const t=d/L,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;mesh(Bx(.4,H+.15,.4),wl,x,(H+.15)/2,z);mesh(Bx(.04,.55,.04),wr,x,H+.4,z,false)}};   // เสากำแพง + เสาลวดหนาม
- seg(xL,zW,xL,zB);seg(xL,zB,xE,zB);seg(xE,zB,xE,zW)}
+//   ปรับได้ในเครื่องมือจัดวาง (layout.wall): ขยับแนวกำแพงซ้าย/ขวา/หลัง, ความสูง, ลวดหนาม, ซ่อนแต่ละด้าน → สร้างใหม่ทั้งกลุ่ม (ไม่รวม mesh)
+WALL0.xL=-38.15;WALL0.xE=rdX+rdW/2+8.6;WALL0.zB=-58.3;
+const WALLG=new THREE.Group();WALLG.name='factory-wall';WALLG.userData.pieceId='wall';scene.add(WALLG);NOMERGE.push(WALLG);
+const WALLM={wl:M(0xeeeeea,{roughness:.85}),cap:M(0xc9ccd0,{roughness:.7}),bs:M(0x2f5fb8,{roughness:.6}),wr:M(0x6d737b,{metalness:.6,roughness:.4})};
+let WALLK='';
+function buildWall(c){c=c||{};const k=JSON.stringify(c);if(k===WALLK&&WALLG.children.length)return;WALLK=k;
+ for(const o of [...WALLG.children]){o.geometry&&o.geometry.dispose();WALLG.remove(o)}
+ const {wl,cap,bs,wr}=WALLM,zW=WALL0.zW,wE=WALL0.wE,H=Math.min(6,Math.max(.6,+c.h||1.8)),wire=c.wire!==false,
+  xL=WALL0.xL-(+c.left||0),xE=WALL0.xE+(+c.right||0),zB=WALL0.zB-(+c.back||0),hide=c.hide||{};
+ const add=(g,m,x,y,z,sh=true)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;WALLG.add(o);return o},Bx=(a,b,d)=>new THREE.BoxGeometry(a,b,d);
+ const seg=(x0,z0,x1,z1,wireOn)=>{const L=Math.hypot(x1-x0,z1-z0);if(L<.3)return;const cx=(x0+x1)/2,cz=(z0+z1)/2,alongX=Math.abs(x1-x0)>Math.abs(z1-z0),B3=(l,h,t)=>alongX?Bx(l,h,t):Bx(t,h,l);
+  add(B3(L,H,.22),wl,cx,H/2,cz);add(B3(L,.08,.32),cap,cx,H+.04,cz,false);add(B3(L+.01,.35,.24),bs,cx,.175,cz,false);
+  if(wireOn)for(const o of[-.1,.1])add(B3(L,.03,.03),wr,cx+(alongX?0:o),H+.38+(o>0?.18:0),cz+(alongX?o:0),false);                                  // ลวดหนาม 2 เส้น
+  for(let d=0;d<=L+.01;d+=3){const t=d/L,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;add(Bx(.4,H+.15,.4),wl,x,(H+.15)/2,z);if(wireOn)add(Bx(.04,.55,.04),wr,x,H+.4,z,false)}};   // เสากำแพง + เสาลวดหนาม
+ if(!hide.front)seg(wE,zW,xL,zW,false);                       // กำแพงหน้า (ถึงขอบป้ายชื่อบริษัท ไม่มีลวดหนาม)
+ if(!hide.left)seg(xL,zW,xL,zB,wire);if(!hide.back)seg(xL,zB,xE,zB,wire);if(!hide.right)seg(xE,zB,xE,zW,wire);
+ WALLG.updateMatrixWorld(true)}
+buildWall(null);
 // ===== ทางเท้าริมถนนหลัก (มองจากหน้าบริษัท): แนวหญ้าริมรั้ว + ฟุตบาทอิฐตัวหนอนสีส้ม กว้าง 1.5 ม. + ขอบคันหิน ตลอดแนวสองข้างทาง เว้นช่องทางเข้า =====
 {const zF=TOTAL+14.7+.11,vD=.8,fD=1.5,z1=zF+vD,z2=z1+fD,yT=.24,Bx=(a,c,d)=>new THREE.BoxGeometry(a,c,d),gL=rdX-rdW/2,gR=rdX+rdW/2,
   pv=cv(256,256,(g,w,h)=>{g.fillStyle='#c8623a';g.fillRect(0,0,w,h);const u=w/4;                                   // อิฐตัวหนอน (ขอบหยัก) สลับสีส้มเข้ม/อ่อน
@@ -2566,7 +2578,7 @@ function updateCompass(){_cr.setFromMatrixColumn(cam.matrixWorld,0);const a=Math
 
 // ===== รวม mesh ที่ไม่ต้องโต้ตอบและใช้วัสดุเดียวกันเป็นก้อนเดียว (ลด draw call จากหลักพันเหลือหลักร้อย → โหลด/หมุนกล้องลื่นขึ้น) =====
 // ไม่รวม: ชิ้นที่คลิกเลือกได้ (pick), แผงโซลาร์ (เปิด/ปิดได้), วัสดุหลายชิ้น, กลุ่ม (รถ/รถจักรยานยนต์), sprite/เส้น
-{const keep=new Set([...pick,...solars,...ANIMK]),groups=new Map();scene.updateMatrixWorld(true);
+{const keep=new Set([...pick,...solars,...ANIMK,...NOMERGE]),groups=new Map();scene.updateMatrixWorld(true);
  const cand=[];for(const o of scene.children){if(o.isGroup&&!keep.has(o))o.traverse(c=>{if(c!==o)cand.push(c)});else cand.push(o)}   // กลุ่ม (รถ/จักรยานยนต์/หม้อแปลง) แยกชิ้นมารวมด้วย
  const zb=Object.entries(ZONES).map(([id,z])=>[id,new THREE.Box3().setFromObject(z.m).expandByScalar(.05)]),_bb=new THREE.Box3(),_bc=new THREE.Vector3();
  PIECE_BOXES=pieceBoxes();   // ชิ้นอาคาร (แยกชิ้นในเครื่องมือจัดวาง): รวม mesh แยกตามอาคารด้วย ไม่รวมข้ามอาคาร
@@ -4234,16 +4246,16 @@ function setPiece(id,t){const pc=PIECES[id];if(!pc)return;const p=t&&t.p||[0,0,0
 let PIECE_BAO=0;
 function applyPieces(map){const m=map||{};for(const id of Object.keys(PIECES))setPiece(id,m[id]||null);
  if(BAOT&&alive){clearTimeout(PIECE_BAO);PIECE_BAO=window.setTimeout(()=>{if(alive)BAO.bake()},900)}}
-function pickPiece(rc){const roots=Object.values(PIECES).filter(p=>!p.parent||!PIECES[p.parent]).map(p=>p.g);
+function pickPiece(rc){const roots=[...Object.values(PIECES).filter(p=>!p.parent||!PIECES[p.parent]).map(p=>p.g),WALLG];
  const hs=rc.intersectObjects(roots,true);for(const h of hs){let o=h.object;if(!o.visible||o.isSprite)continue;while(o&&!o.userData.pieceId)o=o.parent;if(o)return o.userData.pieceId}return null}
 function pieceInfo(){return Object.values(PIECES).filter(p=>p.n>0).map(p=>({id:p.id,name:p.name,en:p.en,parent:p.parent,base:p.base.toArray()}))}
-function pieceBox(id){const pc=PIECES[id];return pc?new THREE.Box3().setFromObject(pc.g):null}
+function pieceBox(id){if(id==='wall')return new THREE.Box3().setFromObject(WALLG);const pc=PIECES[id];return pc?new THREE.Box3().setFromObject(pc.g):null}
 // ===== วัตถุที่จัดวางจาก JSON (lib/scene3d): โหลดต้นแบบจากคลัง asset แล้ววาดซ้ำด้วย InstancedMesh =====
 let BAOR=0;const LAYER=createLayoutLayer({visibleAt:LAND==='factory'?inFB:undefined,onChange:()=>{if(!BAOT||!alive)return;clearTimeout(BAOR);BAOR=window.setTimeout(()=>{if(alive)BAO.bake()},900)}});   // จัดวางเสร็จ → อบ AO ใหม่ (หน่วงรวมการแก้ต่อเนื่อง)
 LAYER.group.userData.veh=true;scene.add(LAYER.group);
 const unsubLayout=useSceneLayout.subscribe((s,p)=>{if(s.layout!==p.layout)LAYER.sync(s.layout)});
 LAYER.sync(useSceneLayout.getState().layout);useSceneLayout.getState().load().catch(()=>{});
-const unsubPieces=useSceneLayout.subscribe((s,p)=>{if(s.layout.pieces!==p.layout.pieces)applyPieces(s.layout.pieces)});applyPieces(useSceneLayout.getState().layout.pieces);
+const unsubPieces=useSceneLayout.subscribe((s,p)=>{if(s.layout.pieces!==p.layout.pieces)applyPieces(s.layout.pieces);if(s.layout.wall!==p.layout.wall){buildWall(s.layout.wall);if(BAOT&&alive){clearTimeout(PIECE_BAO);PIECE_BAO=window.setTimeout(()=>{if(alive)BAO.bake()},900)}}});buildWall(useSceneLayout.getState().layout.wall);applyPieces(useSceneLayout.getState().layout.pieces);
 const ROADS=[{a:[-GR*.75,MRZ],b:[TUN.XC,MRZ],w:MRH*2},{a:[rdX,-60],b:[rdX,MRZ-MRH],w:rdW}];
 const _srm=new THREE.Raycaster(),_dn=new THREE.Vector3(0,-1,0),_or=new THREE.Vector3();
 function castScene(rc){let best=null;   // จุดตัดแรกของรังสีกับฉาก (ไม่นับวัตถุที่จัดวาง ท้องฟ้า สไปรต์ ผิวโปร่ง)
