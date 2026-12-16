@@ -99,24 +99,31 @@ export default function ScenePlacementPage() {
     if (!host) return;
     let cancelled = false;
     setReady(false);
-    acquireFactoryScene(host, { landscape, initialLabels: false, initialAutoRotate: false })
-      .then(({ scene }) => {
-        if (cancelled) {
-          releaseFactoryScene(host);
-          return;
-        }
-        scene.setAutoRotate(false);
-        scene.setIcons(false);
-        edRef.current = new PlacementEditor(scene.editor(), {
-          onSelect: setSel,
-          onPlaceMode: setPlacing,
-          onHistory: (u, r) => setHist([u, r]),
-        });
-        setReady(true);
-      })
-      .catch((e) => !cancelled && setLoadErr(e instanceof Error ? e.message : String(e)));
+    // เริ่มในเฟรมถัดไป: StrictMode (dev) mount → unmount → mount ทันที ; ถ้าเริ่มทันที รอบแรกที่ถูกยกเลิกจะไปถอดฉาก
+    // ออกจาก host เดียวกันหลังรอบที่สองแสดงแล้ว (ฉากค้าง ไม่วาดภาพ — วางโมเดลแล้วไม่เห็น)
+    const raf = requestAnimationFrame(() => {
+      if (cancelled) return;
+      acquireFactoryScene(host, { landscape, initialLabels: false, initialAutoRotate: false })
+        .then(({ scene }) => {
+          if (cancelled) {
+            releaseFactoryScene(host, scene);
+            return;
+          }
+          scene.setAutoRotate(false);
+          scene.setIcons(false);
+          edRef.current = new PlacementEditor(scene.editor(), {
+            onSelect: setSel,
+            onPlaceMode: setPlacing,
+            onHistory: (u, r) => setHist([u, r]),
+          });
+          if (import.meta.env.DEV) (window as unknown as { __placement?: unknown }).__placement = { ed: edRef.current, scene }; // dev: ตรวจจาก console
+          setReady(true);
+        })
+        .catch((e) => !cancelled && setLoadErr(e instanceof Error ? e.message : String(e)));
+    });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(raf);
       edRef.current?.dispose();
       edRef.current = null;
       releaseFactoryScene(host);
@@ -141,7 +148,8 @@ export default function ScenePlacementPage() {
   }, [layout]);
   const missing = useMemo(() => [...counts.keys()].filter((a) => assets.length && !byId.has(a)), [counts, byId, assets.length]);
   const shown = assets.filter(
-    (a) => (cat === 'all' || a.category === cat) && (!q || a.id.includes(q.toLowerCase()) || a.name.some((n) => n.toLowerCase().includes(q.toLowerCase()))),
+    (a) =>
+      (cat === 'all' || a.category === cat) && (!q || a.id.includes(q.toLowerCase()) || a.name.some((n) => n.toLowerCase().includes(q.toLowerCase())))
   );
   const item = sel ? layout.items.find((i) => i.id === sel) : undefined;
   const itemDef = item ? byId.get(item.a) : undefined;
@@ -176,7 +184,10 @@ export default function ScenePlacementPage() {
       <PageMeta title={L('จัดวางวัตถุ 3 มิติ', '3D placement tool')} description="" />
       {/* แถบบน */}
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-white/[0.03]">
-        <button className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200" onClick={() => navigate(URL.FACTORY_LAYOUT_SETTINGS)}>
+        <button
+          className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+          onClick={() => navigate(URL.FACTORY_LAYOUT_SETTINGS)}
+        >
           <ArrowLeft className="h-4 w-4" />
           {L('ตั้งค่าแผนผัง', 'Layout settings')}
         </button>
@@ -188,7 +199,13 @@ export default function ScenePlacementPage() {
         {msg && <span className="text-xs font-semibold text-emerald-600">{msg}</span>}
         {error && <span className="text-xs font-semibold text-red-500">{error}</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])}
+          />
           <SmallBtn onClick={() => fileRef.current?.click()} icon={<Upload className="h-3.5 w-3.5" />}>
             {L('นำเข้า JSON', 'Import JSON')}
           </SmallBtn>
@@ -251,8 +268,15 @@ export default function ScenePlacementPage() {
                   title={L('คลิกแล้วคลิกในฉาก หรือลากไปปล่อยในฉาก', 'Click then click in the scene, or drag into the scene')}
                   className={`cursor-grab active:cursor-grabbing group mb-1 flex items-center gap-2 rounded-lg border px-2 py-1.5 ${on ? 'border-sky-400 bg-sky-50 dark:bg-sky-500/15' : 'border-transparent hover:bg-gray-50 dark:hover:bg-white/5'}`}
                 >
-                  <button disabled={!ready} className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => ed?.setPlaceAsset(on ? null : a.id)}>
-                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ background: a.tint !== undefined ? `#${a.tint.toString(16).padStart(6, '0')}33` : 'rgba(127,127,127,.15)' }}>
+                  <button
+                    disabled={!ready}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    onClick={() => ed?.setPlaceAsset(on ? null : a.id)}
+                  >
+                    <span
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
+                      style={{ background: a.tint !== undefined ? `#${a.tint.toString(16).padStart(6, '0')}33` : 'rgba(127,127,127,.15)' }}
+                    >
                       <Box className="h-4 w-4 text-gray-600 dark:text-gray-300" />
                     </span>
                     <span className="min-w-0">
@@ -277,7 +301,7 @@ export default function ScenePlacementPage() {
           <p className="border-t border-gray-100 p-2 text-[10px] leading-snug text-gray-400 dark:border-gray-800">
             {L(
               'เพิ่มโมเดล .glb: วางไฟล์ใน public/models/ แล้วลงทะเบียนใน public/models/library.json',
-              'Add .glb models: put files in public/models/ and list them in public/models/library.json',
+              'Add .glb models: put files in public/models/ and list them in public/models/library.json'
             )}
           </p>
         </aside>
@@ -322,7 +346,11 @@ export default function ScenePlacementPage() {
                 <span className="mx-1 h-5 w-px bg-white/25" />
                 <label className={`${tb} ${grid ? tbOn : tbOff}`} title={L('Snap กริด', 'Grid snap')}>
                   <Grid3x3 className="h-4 w-4" />
-                  <select className="bg-transparent text-xs outline-none [&>option]:text-gray-900" value={grid} onChange={(e) => setGrid(+e.target.value)}>
+                  <select
+                    className="bg-transparent text-xs outline-none [&>option]:text-gray-900"
+                    value={grid}
+                    onChange={(e) => setGrid(+e.target.value)}
+                  >
                     {GRIDS.map((g) => (
                       <option key={g} value={g}>
                         {g ? `${g} ${L('ม.', 'm')}` : L('ปิด', 'off')}
@@ -354,7 +382,7 @@ export default function ScenePlacementPage() {
                   ? L('คลิกเพื่อวาง (วางต่อได้) · R หมุน 15° · Esc เลิกวาง', 'Click to place (repeatable) · R rotate 15° · Esc stop')
                   : L(
                       'ลากโมเดลจากคลังมาปล่อยในฉาก หรือคลิกโมเดลแล้วคลิกในฉาก · คลิกชิ้นที่วางเพื่อแก้ · W/E/S ย้าย/หมุน/ขยาย · Ctrl+D ทำซ้ำ · Del ลบ · F ซูมไปที่ชิ้น',
-                      'Pick an asset to place · click an item to edit · W/E/S move/rotate/scale · Ctrl+D duplicate · Del delete · F focus',
+                      'Pick an asset to place · click an item to edit · W/E/S move/rotate/scale · Ctrl+D duplicate · Del delete · F focus'
                     )}
               </div>
             </>
@@ -371,8 +399,15 @@ export default function ScenePlacementPage() {
           {!item ? (
             <div className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
               <p className="mb-2 font-semibold text-gray-700 dark:text-gray-200">{L('ยังไม่ได้เลือกชิ้นใด', 'Nothing selected')}</p>
-              <p>{L('คลิกวัตถุที่จัดวางไว้ในฉากเพื่อแก้ตำแหน่ง มุม ขนาด และสี', 'Click a placed object to edit its position, rotation, scale and color.')}</p>
-              <p className="mt-2">{L('อาคารเดิมของโรงงานเป็นส่วนคงที่ของฉาก แก้ที่นี่ไม่ได้', 'Built-in factory buildings are fixed and cannot be edited here.')}</p>
+              <p>
+                {L(
+                  'คลิกวัตถุที่จัดวางไว้ในฉากเพื่อแก้ตำแหน่ง มุม ขนาด และสี',
+                  'Click a placed object to edit its position, rotation, scale and color.'
+                )}
+              </p>
+              <p className="mt-2">
+                {L('อาคารเดิมของโรงงานเป็นส่วนคงที่ของฉาก แก้ที่นี่ไม่ได้', 'Built-in factory buildings are fixed and cannot be edited here.')}
+              </p>
             </div>
           ) : (
             <div className="flex flex-col gap-3 text-xs">
@@ -384,7 +419,12 @@ export default function ScenePlacementPage() {
               </div>
               <label className="block">
                 <span className="mb-1 block text-gray-500">{L('ป้ายชื่อ', 'Label')}</span>
-                <input className={field} defaultValue={item.n || ''} key={item.id + 'n'} onBlur={(e) => e.target.value !== (item.n || '') && ed?.update(item.id, { n: e.target.value || undefined })} />
+                <input
+                  className={field}
+                  defaultValue={item.n || ''}
+                  key={item.id + 'n'}
+                  onBlur={(e) => e.target.value !== (item.n || '') && ed?.update(item.id, { n: e.target.value || undefined })}
+                />
               </label>
               <VecRow label={L('ตำแหน่ง (ม.)', 'Position (m)')} v={item.p} step={0.1} onSet={(i, v) => setVec('p', i, v)} />
               <VecRow label={L('หมุน (องศา)', 'Rotation (°)')} v={item.r || [0, 0, 0]} step={5} onSet={(i, v) => setVec('r', i, v)} />
@@ -424,14 +464,31 @@ export default function ScenePlacementPage() {
                 <div className="grid grid-cols-2 gap-1.5">
                   <label>
                     <span className="text-[10px] text-gray-400">{L('จำนวน', 'Count')}</span>
-                    <input type="number" min={1} max={200} className={field} value={rowN} onChange={(e) => setRowN(Math.max(1, Math.min(200, +e.target.value || 1)))} />
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      className={field}
+                      value={rowN}
+                      onChange={(e) => setRowN(Math.max(1, Math.min(200, +e.target.value || 1)))}
+                    />
                   </label>
                   <label>
                     <span className="text-[10px] text-gray-400">{L('ระยะห่าง ม. (0=อัตโนมัติ)', 'Spacing m (0=auto)')}</span>
-                    <input type="number" min={0} step={0.5} className={field} value={rowStep} onChange={(e) => setRowStep(Math.max(0, +e.target.value || 0))} />
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      className={field}
+                      value={rowStep}
+                      onChange={(e) => setRowStep(Math.max(0, +e.target.value || 0))}
+                    />
                   </label>
                 </div>
-                <button className="mt-1.5 w-full rounded-md bg-gray-100 py-1.5 text-[11px] font-medium text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-200" onClick={() => ed?.duplicate(rowN, rowStep)}>
+                <button
+                  className="mt-1.5 w-full rounded-md bg-gray-100 py-1.5 text-[11px] font-medium text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-200"
+                  onClick={() => ed?.duplicate(rowN, rowStep)}
+                >
                   {L('สร้างแถวตามแกนหน้าของชิ้น', 'Repeat along the item’s front axis')}
                 </button>
               </div>
@@ -443,14 +500,38 @@ export default function ScenePlacementPage() {
   );
 }
 
-function ToolBtn({ on, disabled, onClick, title, children }: { on?: boolean; disabled?: boolean; onClick: () => void; title: string; children: ReactNode }) {
+function ToolBtn({
+  on,
+  disabled,
+  onClick,
+  title,
+  children,
+}: {
+  on?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <button type="button" title={title} disabled={disabled} onClick={onClick} className={`${tb} ${on ? tbOn : tbOff}`}>
       {children}
     </button>
   );
 }
-function SmallBtn({ onClick, disabled, icon, danger, children }: { onClick: () => void; disabled?: boolean; icon?: ReactNode; danger?: boolean; children: ReactNode }) {
+function SmallBtn({
+  onClick,
+  disabled,
+  icon,
+  danger,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  icon?: ReactNode;
+  danger?: boolean;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"

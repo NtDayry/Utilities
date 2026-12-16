@@ -75,7 +75,9 @@ export async function acquireFactoryScene(host: HTMLElement, opts: FactorySceneO
 }
 
 /** ถอดฉากออกเฉพาะเมื่อยังแสดงอยู่ใน host นี้ — กัน mount เก่าที่ resolve ช้าไปถอดฉากออกจากหน้าใหม่ */
-export function releaseFactoryScene(host: HTMLElement | null) {
+export function releaseFactoryScene(host: HTMLElement | null, only?: FactorySceneApi) {
+  // only = ถอดเฉพาะเมื่อยังเป็นฉากนี้ (การโหลดที่ถูกยกเลิกไม่ไปถอดฉากใหม่ที่ attach ไว้แล้ว)
+  if (only && only !== scene) return;
   if (scene && host && currentHost === host) {
     scene.detach();
     currentHost = null;
