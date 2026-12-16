@@ -8,10 +8,11 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components
 import Button from '@/components/ui/button/Button';
 import { DuoSettingsIcon } from '@/icons';
 import { URL } from '@/api';
+import { QLABEL, QUALITIES, useSceneQuality } from '@/lib/scene3d/quality';
 import { useFactorySensorSettings, useIsSuperAdmin, type SceneView, type SceneTone, TONE_PRESETS, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
 import { builtinMetrics, pointsByKey, useFactoryMetricCatalog, useSensorNames } from '@/lib/factoryLive';
 import { usePointsStore } from '@/store/points';
-import { Boxes, Building2, Camera, Check, Factory, Mountain, Palette, Plus, RotateCw, SlidersHorizontal, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
+import { Boxes, Building2, Camera, Check, Factory, Gauge, Mountain, Palette, Plus, RotateCw, SlidersHorizontal, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
 import { flushSharedSettings, retrySharedSettings, useSharedSettingsStatus } from '@/lib/sharedSettings';
 import {
   SENSORS,
@@ -74,6 +75,13 @@ function SceneViewCard() {
   const scene = useFactorySensorSettings((s) => s.scene);
   const setScene = useFactorySensorSettings((s) => s.setScene);
   const k = (x: string) => t(`factory_layout3d.settings_page.scene_view.${x}`);
+  const quality = useSceneQuality((s) => s.q), qAuto = useSceneQuality((s) => s.auto), setQuality = useSceneQuality((s) => s.set);
+  const en = !!i18n.language?.startsWith('en');
+  const QHINT = {
+    low: en ? 'For slower PCs / HMI screens: no shadows, fewer trees, 30 fps' : 'เครื่องสเปคต่ำ / จอ HMI: ไม่มีเงา ต้นไม้น้อยลง 30 fps',
+    standard: en ? 'Balanced: simpler shadows, about half the forest' : 'สมดุล: เงาแบบเรียบ ต้นไม้ป่าประมาณครึ่งหนึ่ง',
+    high: en ? 'Full detail: soft shadows, full forest' : 'ละเอียดเต็มที่: เงานุ่ม ต้นไม้ครบ',
+  };
   const opts: { id: SceneView['landscape']; label: string; hint: string; Icon: typeof Building2 }[] = [
     { id: 'city', label: k('city'), hint: k('city_hint'), Icon: Building2 },
     { id: 'nature', label: k('nature'), hint: k('nature_hint'), Icon: Mountain },
@@ -187,6 +195,45 @@ function SceneViewCard() {
               );
             })}
           </div>
+        </div>
+        {/* คุณภาพกราฟิก: เก็บแยกต่อเครื่อง (localStorage) ไม่ใช้ร่วมกันทุกเครื่อง */}
+        <div>
+          {head(Gauge, en ? 'Graphics quality (this device only)' : 'คุณภาพกราฟิก (เฉพาะเครื่องนี้)', 'text-sky-500')}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label={en ? 'Graphics quality' : 'คุณภาพกราฟิก'}>
+            {QUALITIES.map((q) => {
+              const on = quality === q;
+              return (
+                <button
+                  key={q}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setQuality(q)}
+                  className={`relative flex flex-col items-start gap-1 rounded-xl border-2 p-3 text-left transition ${
+                    on
+                      ? 'border-brand-500 bg-brand-50 shadow-sm dark:bg-brand-500/10'
+                      : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-transparent dark:hover:bg-white/5'
+                  }`}
+                >
+                  {on && (
+                    <span className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-white">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                  <span className={`text-sm font-bold ${on ? 'text-brand-700 dark:text-brand-300' : 'text-gray-800 dark:text-gray-100'}`}>
+                    {QLABEL[q][en ? 1 : 0]}
+                    {on && qAuto && <span className="ml-1.5 text-[10px] font-semibold text-gray-400">{en ? '(auto)' : '(อัตโนมัติ)'}</span>}
+                  </span>
+                  <span className="text-[11px] leading-snug text-gray-500 dark:text-gray-400">{QHINT[q]}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[11px] text-gray-400">
+            {en
+              ? 'Saved on this browser only, so each PC / HMI can use its own level. Changing it reloads the 3D scene.'
+              : 'บันทึกเฉพาะในเบราว์เซอร์เครื่องนี้ แต่ละเครื่อง/จอ HMI ตั้งต่างกันได้ เปลี่ยนแล้วฉาก 3 มิติจะโหลดใหม่'}
+          </p>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           {/* แสงอาทิตย์: ความแรง + เวลาขึ้น-ตก */}

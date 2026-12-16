@@ -24,7 +24,7 @@ import { useFactorySensorSettings, buildingDims, locNameOf, sceneToneOf, type Lo
 import { METER_OF, resolveDetailPath } from '@/lib/factoryDetailLinks';
 import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
-import { QLABEL, QUALITIES, useSceneQuality, type SceneQuality } from '@/lib/scene3d/quality';
+import { useSceneQuality } from '@/lib/scene3d/quality';
 import { useHasPermission } from '@/hooks/usePermission';
 import { useSharedSettingsStatus } from '@/lib/sharedSettings';
 import { acknowledgeAlarms, SOURCE_ALARMS_PATH, useActiveAlarms } from '@/lib/alarmCenter';
@@ -417,7 +417,6 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   const sceneView = useFactorySensorSettings((s) => s.scene);
   const landscape = sceneView.landscape;
   const quality = useSceneQuality((s) => s.q); // คุณภาพกราฟิก (แยกต่อเครื่อง) — เปลี่ยน = สร้างฉากใหม่
-  const setQuality = useSceneQuality((s) => s.set);
   const sun = useMemo(() => ({ intensity: sceneView.sun, sunrise: sceneView.sunrise, sunset: sceneView.sunset }), [sceneView.sun, sceneView.sunrise, sceneView.sunset]);
   const rotate = sceneView.rotate;
   const tone = useMemo(() => sceneToneOf(sceneView), [sceneView]);
@@ -682,24 +681,6 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             <Gauge className="h-3.5 w-3.5" />
             <span className="hidden md:inline">{t('factory_layout3d.icons')}</span>
           </button>
-          <label
-            className={`${iconBtn(false)} cursor-pointer`}
-            title={isTh ? 'คุณภาพกราฟิก (ตั้งแยกแต่ละเครื่อง) — เครื่องสเปคต่ำเลือก "ต่ำ"' : 'Graphics quality (per device) — choose "Low" on slower machines'}
-          >
-            <span className="hidden md:inline">{isTh ? 'คุณภาพ' : 'Quality'}</span>
-            <select
-              aria-label={isTh ? 'คุณภาพกราฟิก' : 'Graphics quality'}
-              className="cursor-pointer bg-transparent text-xs font-semibold outline-none [&>option]:text-gray-900"
-              value={quality}
-              onChange={(e) => setQuality(e.target.value as SceneQuality)}
-            >
-              {QUALITIES.map((q) => (
-                <option key={q} value={q}>
-                  {QLABEL[q][isTh ? 0 : 1]}
-                </option>
-              ))}
-            </select>
-          </label>
           {isAdmin && (
             <button
               type="button"
