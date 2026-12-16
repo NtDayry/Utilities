@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import PageMeta from '@/components/common/page/PageMeta';
 import PageBreadcrumb from '@/components/common/navigation/PageBreadCrumb';
@@ -11,7 +11,7 @@ import { URL } from '@/api';
 import { useFactorySensorSettings, useIsSuperAdmin, type SceneView, type SceneTone, TONE_PRESETS, buildingDims, cleanLocName, locNameOf } from '@/store/factorySensorSettings';
 import { builtinMetrics, pointsByKey, useFactoryMetricCatalog, useSensorNames } from '@/lib/factoryLive';
 import { usePointsStore } from '@/store/points';
-import { Building2, Camera, Check, Factory, Mountain, Palette, Plus, RotateCw, SlidersHorizontal, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
+import { Boxes, Building2, Camera, Check, Factory, Mountain, Palette, Plus, RotateCw, SlidersHorizontal, Sun, Sunrise, Sunset, Trees, X } from 'lucide-react';
 import { flushSharedSettings, retrySharedSettings, useSharedSettingsStatus } from '@/lib/sharedSettings';
 import {
   SENSORS,
@@ -70,7 +70,7 @@ const fromHhmm = (v: string) => {
 
 /** มุมมองฉาก 3 มิติ: ภูมิทัศน์รอบโรงงาน + แสงอาทิตย์ (ความแรง, เวลาขึ้น-ตก) + ความเร็วหมุนอัตโนมัติ */
 function SceneViewCard() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const scene = useFactorySensorSettings((s) => s.scene);
   const setScene = useFactorySensorSettings((s) => s.setScene);
   const k = (x: string) => t(`factory_layout3d.settings_page.scene_view.${x}`);
@@ -144,6 +144,14 @@ function SceneViewCard() {
           <span className="text-sm font-bold text-gray-900 dark:text-white block leading-tight">{k('title')}</span>
           <span className="text-[11px] text-gray-400">{k('subtitle')}</span>
         </div>
+        {/* เครื่องมือจัดวางวัตถุ 3 มิติ (คลังโมเดล + JSON ตำแหน่ง) */}
+        <Link
+          to={URL.FACTORY_LAYOUT_PLACEMENT}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300"
+        >
+          <Boxes className="h-4 w-4" />
+          {i18n.language?.startsWith('en') ? '3D placement tool' : 'จัดวางวัตถุ 3 มิติ'}
+        </Link>
       </div>
       <div className="flex flex-col gap-4 px-5 py-5 md:px-6">
         {/* ภูมิทัศน์: การ์ดเลือก 4 แบบ */}

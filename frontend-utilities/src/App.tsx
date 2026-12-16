@@ -51,6 +51,7 @@ const WaterSupplyMqttPage = lazy(() => import('@/pages/water-supply/WaterSupplyM
 const WastewaterMqttPage = lazy(() => import('@/pages/wastewater/WastewaterMqttPage'));
 const FactoryLayoutPage = lazy(() => import('@/pages/factory-layout/FactoryLayoutPage'));
 const FactoryLayoutSettingsPage = lazy(() => import('@/pages/factory-layout/FactoryLayoutSettingsPage'));
+const ScenePlacementPage = lazy(() => import('@/pages/factory-layout/ScenePlacementPage'));
 const WaterSystemPage = lazy(() => import('@/pages/water-supply/WaterSystemPage'));
 const WaterSystemSettingsPage = lazy(() => import('@/pages/water-supply/WaterSystemSettingsPage'));
 const UtilityAlarmReportPage = lazy(() => import('@/pages/utility-alarms/UtilityAlarmPages').then((m) => ({ default: m.UtilityAlarmReportPage })));
@@ -187,6 +188,7 @@ export default function App() {
             <Route path={URL.FACTORY_LAYOUT} element={<Navigate to={URL.HOME} replace />} />
             {/* ตั้งค่าเซ็นเซอร์บนแผนผัง (สิทธิ์ factory_layout:settings) */}
             <Route path={URL.FACTORY_LAYOUT_SETTINGS} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.factory_layout_settings}><FactoryLayoutSettingsPage /></PermissionGuard>} />
+            <Route path={URL.FACTORY_LAYOUT_PLACEMENT} element={<PermissionGuard permissionKeys={PermissionConfig.Routes.factory_layout_settings}><ScenePlacementPage /></PermissionGuard>} />
 
             {/* Water Supply System */}
             <Route path={URL.WATER_SUPPLY} element={<Navigate to={URL.WATER_SUPPLY_DASHBOARD} replace />} />

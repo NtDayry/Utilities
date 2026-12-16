@@ -1,0 +1,350 @@
+/**
+ * คลังโมเดลต้นแบบในตัว (สร้างด้วยโค้ด ไม่ต้องโหลดไฟล์) — ระยะที่ 1 ของการแยก "ส่วนสร้างโมเดล" ออกจาก "ส่วนจัดวางฉาก"
+ *
+ * ต้นแบบแต่ละชิ้นสร้างที่จุดกำเนิด (0,0,0) ฐานวางบนพื้น y = 0 หน่วยเป็นเมตร ด้านหน้าหันไปทาง +X
+ * ฉากจะนำต้นแบบไปวางซ้ำตามตำแหน่งใน JSON (ดู sceneLayout.ts) ด้วย InstancedMesh — ไม่สร้าง mesh ซ้ำต่อชิ้น
+ *
+ * วัสดุที่ตั้ง userData.tint = true คือ "สีหลัก" ของชิ้นนั้น (เช่นสีตัวรถ) ปรับสีได้ต่อชิ้นจากเครื่องมือจัดวาง
+ * โมเดลที่ AI สร้าง (.glb) ให้ใส่ไว้ใน public/models/ แล้วลงทะเบียนใน public/models/library.json (ดู assetLibrary.ts)
+ */
+import * as THREE from 'three';
+
+export type AssetCategory = 'vehicle' | 'nature' | 'street' | 'structure' | 'prop' | 'custom';
+
+export interface AssetDef {
+  id: string;
+  /** ชื่อที่แสดง [ไทย, อังกฤษ] */
+  name: [string, string];
+  category: AssetCategory;
+  /** สีหลักตั้งต้นของวัสดุที่ปรับสีได้ (hex) — ไม่มี = ชิ้นนี้ปรับสีไม่ได้ */
+  tint?: number;
+  /** สร้างโมเดล (เรียกครั้งเดียวต่อฉาก แล้วใช้เป็นต้นแบบของ instance ทั้งหมด) */
+  build: () => THREE.Object3D;
+  /** ไฟล์ .glb (เฉพาะโมเดลจากคลังไฟล์) */
+  file?: string;
+}
+
+// ---------- วัสดุ (ใช้ร่วมกันเมื่อค่าเหมือนกัน → instance ของหลายต้นแบบรวมวัสดุเดียวกันได้) ----------
+const _mc = new Map<string, THREE.MeshStandardMaterial>();
+function M(color: number, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const k = color + '|' + JSON.stringify(o);
+  let m = _mc.get(k);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
+    _mc.set(k, m);
+  }
+  return m;
+}
+/** วัสดุสีหลักของชิ้น (ปรับสีต่อ instance ได้) — แยกต่อต้นแบบ */
+function tintM(color: number, o: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
+  m.userData.tint = true;
+  return m;
+}
+
+type Adder = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx?: number, ry?: number, rz?: number) => THREE.Mesh;
+function group(): [THREE.Group, Adder] {
+  const g = new THREE.Group();
+  const add: Adder = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const o = new THREE.Mesh(geo, m);
+    o.position.set(x, y, z);
+    o.rotation.set(rx, ry, rz);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    g.add(o);
+    return o;
+  };
+  return [g, add];
+}
+const Bx = (a: number, b: number, c: number) => new THREE.BoxGeometry(a, b, c);
+const Cy = (rt: number, rb: number, h: number, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s);
+
+// วัสดุทั่วไป
+const glassM = () => M(0x1b2733, { metalness: 0.9, roughness: 0.08 });
+const tyreM = () => M(0x15171a, { roughness: 0.9 });
+const darkM = () => M(0x1a1d22, { roughness: 0.6 });
+const chromeM = () => M(0xf2f4f7, { metalness: 0.5, roughness: 0.22 });
+const steelM = () => M(0xb8bcc4, { metalness: 0.8, roughness: 0.3 });
+const headLM = () => M(0xffffff, { emissive: 0xf2f6ff, emissiveIntensity: 0.6 });
+const tailLM = () => M(0xaa1111, { emissive: 0xcc1111, emissiveIntensity: 0.5 });
+const concreteM = () => M(0xb9bab6, { roughness: 0.95 });
+const trunkM = () => M(0x6b4a32);
+
+// ---------- ยานพาหนะ (รูปทรงเดียวกับรถในฉากเดิม factoryScene3d.ts) ----------
+function extrude(pts: [number, number][], depth: number, bevel: boolean) {
+  const s = new THREE.Shape();
+  pts.forEach((q, i) => (i ? s.lineTo(q[0], q[1]) : s.moveTo(q[0], q[1])));
+  return new THREE.ExtrudeGeometry(
+    s,
+    bevel ? { depth, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 2 } : { depth, bevelEnabled: false },
+  ).translate(0, 0, -depth / 2);
+}
+
+function buildCar(): THREE.Object3D {
+  const [g, add] = group();
+  const body = tintM(0xf2f2f2, { metalness: 0.55, roughness: 0.28 });
+  add(extrude([[-2.25, 0.3], [-2.25, 0.85], [-1.5, 0.95], [-0.95, 1.42], [0.55, 1.42], [1.25, 0.97], [2.2, 0.85], [2.3, 0.65], [2.3, 0.3]], 1.8, true), body, 0, 0, 0);
+  add(extrude([[-1.4, 0.99], [-0.92, 1.38], [0.5, 1.38], [1.12, 0.99]], 1.96, false), glassM(), 0, 0, 0);
+  const wh = Cy(0.34, 0.34, 0.24, 20).rotateX(Math.PI / 2), rim = Cy(0.22, 0.22, 0.02, 20).rotateX(Math.PI / 2), hub = Cy(0.19, 0.19, 0.26, 12).rotateX(Math.PI / 2);
+  for (const sx of [-1.4, 1.4])
+    for (const sz of [-0.86, 0.86]) {
+      const s = Math.sign(sz);
+      add(wh, tyreM(), sx, 0.34, sz);
+      add(rim, steelM(), sx, 0.34, sz + s * 0.125);
+      add(hub, darkM(), sx, 0.34, sz);
+    }
+  for (const s of [-1, 1]) {
+    add(Bx(0.14, 0.1, 0.16), body, 0.62, 1.02, s * 1.04);
+    add(Bx(4.3, 0.06, 0.012), darkM(), 0, 0.4, s * 0.975);
+    for (const dx of [0.25, -0.72]) add(Bx(0.15, 0.03, 0.02), chromeM(), dx, 0.86, s * 0.98);
+  }
+  add(Bx(0.04, 0.16, 0.92), darkM(), 2.37, 0.58, 0);
+  add(Bx(0.1, 0.12, 1.8), darkM(), 2.33, 0.36, 0);
+  add(Bx(0.1, 0.12, 1.8), darkM(), -2.28, 0.38, 0);
+  const lamp = Bx(0.06, 0.14, 0.34);
+  for (const sz of [-0.62, 0.62]) {
+    add(lamp, headLM(), 2.36, 0.72, sz);
+    add(lamp, tailLM(), -2.32, 0.7, sz * 1.05);
+  }
+  g.position.y = 0.04;
+  return wrap(g);
+}
+
+function buildTruck(): THREE.Object3D {
+  const [g, add] = group();
+  add(Bx(5.65, 2.5, 2.5), M(0xeeeeee, { roughness: 0.5, metalness: 0.2 }), -0.88, 2.13, 0);
+  add(Bx(1.7, 2.2, 2.4), tintM(0x2f5fa8, { metalness: 0.5, roughness: 0.3 }), 2.9, 1.68, 0);
+  add(Bx(0.05, 0.9, 2), glassM(), 3.78, 2.18, 0);
+  add(Bx(1, 0.8, 2.44), glassM(), 2.9, 2.18, 0);
+  add(Bx(7.4, 0.3, 2), M(0x23262b, { roughness: 0.8 }), 0, 0.73, 0);
+  const wh = Cy(0.5, 0.5, 0.3, 18).rotateX(Math.PI / 2);
+  for (const wx of [-2.6, -1.4, 2.9]) for (const wz of [-1.05, 1.05]) add(wh, tyreM(), wx, 0.5, wz);
+  for (const lz of [-0.9, 0.9]) add(Bx(0.06, 0.2, 0.3), tailLM(), -3.72, 1.18, lz);
+  return wrap(g);
+}
+
+function buildMotorbike(): THREE.Object3D {
+  const [g, add] = group();
+  const paint = tintM(0xcc2222, { metalness: 0.5, roughness: 0.3 }), bm = M(0x2a2d33, { roughness: 0.6, metalness: 0.4 });
+  const wh = Cy(0.3, 0.3, 0.1, 16).rotateX(Math.PI / 2);
+  add(wh, tyreM(), 0.62, 0.3, 0);
+  add(wh, tyreM(), -0.62, 0.3, 0);
+  add(Bx(0.9, 0.16, 0.2), bm, -0.05, 0.5, 0);
+  add(Bx(0.3, 0.25, 0.2), steelM(), 0, 0.35, 0);
+  const tank = add(new THREE.SphereGeometry(0.2, 10, 8), paint, 0.15, 0.72, 0);
+  tank.scale.set(1.4, 0.8, 1);
+  add(Bx(0.5, 0.1, 0.24), bm, -0.3, 0.7, 0);
+  add(Bx(0.35, 0.12, 0.2), paint, -0.62, 0.78, 0, 0, 0, 0.15);
+  add(Cy(0.025, 0.025, 0.7, 6), steelM(), 0.56, 0.6, 0, 0, 0, 0.3);
+  add(Cy(0.02, 0.02, 0.6, 6).rotateX(Math.PI / 2), bm, 0.5, 0.95, 0);
+  add(new THREE.SphereGeometry(0.09, 8, 6), headLM(), 0.6, 0.85, 0);
+  return wrap(g);
+}
+
+// ---------- ธรรมชาติ ----------
+/** พุ่มกลมฟู low-poly (ก้อนกลม 3–4 ก้อนรวมกัน) แบบเดียวกับต้นไม้ในฉากเดิม */
+function puff(detail: number) {
+  const parts = [[0, 0.12, 0, 1], [0.56, -0.16, 0.28, 0.72], [-0.52, -0.12, -0.32, 0.76], [0.04, -0.22, -0.6, 0.66]].slice(0, detail ? 4 : 3);
+  const gs = parts.map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, detail).translate(x, y, z));
+  return mergeSimple(gs);
+}
+function buildTreeRound(): THREE.Object3D {
+  const [g, add] = group();
+  add(Cy(0.16, 0.24, 2.6, 6), trunkM(), 0, 1.3, 0);
+  const c = add(puff(1), tintM(0x5fae3c, { roughness: 0.88, flatShading: true }), 0, 3.25, 0);
+  c.scale.set(1.8, 1.64, 1.8);
+  return wrap(g);
+}
+function buildTreeCone(): THREE.Object3D {
+  const [g, add] = group();
+  add(Cy(0.14, 0.2, 1.6, 6), trunkM(), 0, 0.8, 0);
+  const leaf = tintM(0x2f7a3a, { roughness: 0.9, flatShading: true });
+  add(new THREE.ConeGeometry(1.7, 3, 8), leaf, 0, 2.6, 0);
+  add(new THREE.ConeGeometry(1.3, 2.4, 8), leaf, 0, 3.9, 0);
+  add(new THREE.ConeGeometry(0.85, 1.8, 8), leaf, 0, 5, 0);
+  return wrap(g);
+}
+function buildPalm(): THREE.Object3D {
+  const [g, add] = group();
+  const tr = M(0x8a6a48, { roughness: 0.95 });
+  for (let i = 0; i < 6; i++) add(Cy(0.17 - i * 0.012, 0.2 - i * 0.012, 1.05, 7), tr, Math.sin(i * 0.35) * 0.12 * i * 0.3, 0.5 + i, 0);
+  const leaf = tintM(0x4f9a3a, { roughness: 0.85, side: THREE.DoubleSide, flatShading: true });
+  const fg = new THREE.ConeGeometry(0.35, 3, 4, 1).rotateZ(-Math.PI / 2).translate(1.5, 0, 0).scale(1, 0.3, 1);
+  for (let k = 0; k < 8; k++) add(fg, leaf, 0.18, 6.1, 0, 0, (k * Math.PI * 2) / 8, -0.35);
+  add(new THREE.SphereGeometry(0.28, 8, 6), M(0x6b5a2a), 0.18, 6, 0);
+  return wrap(g);
+}
+function buildBush(): THREE.Object3D {
+  const [g, add] = group();
+  const c = add(puff(1), tintM(0x6dbb45, { roughness: 0.9, flatShading: true }), 0, 0.55, 0);
+  c.scale.set(0.9, 0.62, 0.9);
+  return wrap(g);
+}
+function buildFlowerBed(): THREE.Object3D {
+  const [g, add] = group();
+  add(Bx(3, 0.35, 1.2), concreteM(), 0, 0.175, 0);
+  add(Bx(2.8, 0.06, 1), M(0x5a3d2a, { roughness: 1 }), 0, 0.36, 0);
+  const fl = tintM(0xf2c230, { roughness: 0.7 }), lf = M(0x4e9e38, { roughness: 0.9, flatShading: true });
+  const s = new THREE.IcosahedronGeometry(0.16, 0);
+  for (let i = 0; i < 12; i++) {
+    const x = -1.2 + (i % 6) * 0.48, z = i < 6 ? -0.25 : 0.25;
+    add(s, lf, x, 0.48, z);
+    add(new THREE.SphereGeometry(0.07, 6, 4), fl, x + 0.04, 0.62, z);
+  }
+  return wrap(g);
+}
+
+// ---------- ริมถนน ----------
+function buildStreetLamp(): THREE.Object3D {
+  const [g, add] = group();
+  const galv = M(0xa9adb3, { metalness: 0.7, roughness: 0.4 });
+  add(Cy(0.3, 0.35, 0.5, 10), concreteM(), 0, 0.25, 0);
+  add(Cy(0.07, 0.11, 9, 10), galv, 0, 4.7, 0);
+  add(Cy(0.045, 0.045, 2.2, 8).rotateZ(Math.PI / 2), galv, 1.05, 9.05, 0, 0, 0, 0.12);
+  add(Bx(0.8, 0.12, 0.34), M(0x5b6068, { metalness: 0.5, roughness: 0.4 }), 2.1, 9.15, 0);
+  add(Bx(0.66, 0.03, 0.26), M(0xfff6dc, { emissive: 0xffe9b0, emissiveIntensity: 0.4 }), 2.1, 9.08, 0);
+  return wrap(g);
+}
+function buildPowerPole(): THREE.Object3D {
+  const [g, add] = group();
+  const con = M(0xc4c2bb, { roughness: 0.95 }), stl = M(0x6d7178, { metalness: 0.6, roughness: 0.5 });
+  add(Cy(0.13, 0.2, 12, 10), con, 0, 6, 0);
+  add(Bx(0.12, 0.12, 2.6), stl, 0, 11.2, 0);
+  add(Bx(0.12, 0.12, 1.8), stl, 0, 10.2, 0);
+  const ins = Cy(0.06, 0.06, 0.22, 8);
+  for (const z of [-1.15, 0, 1.15]) add(ins, M(0x8a5a3c, { roughness: 0.4 }), 0, 11.37, z);
+  for (const z of [-0.8, 0.8]) add(ins, M(0x8a5a3c, { roughness: 0.4 }), 0, 10.37, z);
+  return wrap(g);
+}
+function buildBench(): THREE.Object3D {
+  const [g, add] = group();
+  const wood = tintM(0x9a6a3c, { roughness: 0.8 }), leg = M(0x34383e, { metalness: 0.5, roughness: 0.5 });
+  for (const z of [-0.18, 0, 0.18]) add(Bx(1.8, 0.04, 0.14), wood, 0, 0.45, z);
+  for (const y of [0.62, 0.78]) add(Bx(1.8, 0.12, 0.03), wood, 0, y, -0.3);
+  for (const x of [-0.75, 0.75]) {
+    add(Bx(0.05, 0.45, 0.5), leg, x, 0.225, 0);
+    add(Bx(0.05, 0.45, 0.05), leg, x, 0.68, -0.3);
+  }
+  return wrap(g);
+}
+function buildCone(): THREE.Object3D {
+  const [g, add] = group();
+  const or = tintM(0xf06a1a, { roughness: 0.6 });
+  add(Bx(0.42, 0.04, 0.42), M(0x222222), 0, 0.02, 0);
+  add(new THREE.ConeGeometry(0.16, 0.66, 14), or, 0, 0.37, 0);
+  add(Cy(0.105, 0.125, 0.1, 14), M(0xf2f2f2, { roughness: 0.4 }), 0, 0.36, 0);
+  return wrap(g);
+}
+function buildBollard(): THREE.Object3D {
+  const [g, add] = group();
+  add(Cy(0.1, 0.1, 0.9, 12), tintM(0xf2c230, { roughness: 0.5 }), 0, 0.45, 0);
+  add(Cy(0.102, 0.102, 0.12, 12), M(0x222222), 0, 0.75, 0);
+  return wrap(g);
+}
+function buildTrafficSign(): THREE.Object3D {
+  const [g, add] = group();
+  add(Cy(0.04, 0.04, 2.6, 8), M(0xa9adb3, { metalness: 0.7, roughness: 0.4 }), 0, 1.3, 0);
+  add(Cy(0.38, 0.38, 0.03, 24).rotateZ(Math.PI / 2), tintM(0xd22d2d, { roughness: 0.5 }), 0.03, 2.4, 0);
+  add(Cy(0.3, 0.3, 0.032, 24).rotateZ(Math.PI / 2), M(0xf4f4f4, { roughness: 0.5 }), 0.035, 2.4, 0);
+  return wrap(g);
+}
+/** ถนนแผ่นสำเร็จรูปยาว 10 × กว้าง 7 ม. พร้อมเส้นประกลาง — วางต่อกันตามแนวถนน (snap ระยะ 10 ม.) */
+function buildRoadTile(): THREE.Object3D {
+  const [g, add] = group();
+  const asp = add(Bx(10, 0.06, 7), M(0x3a3d42, { roughness: 1 }), 0, 0.03, 0);
+  asp.castShadow = false;
+  const ln = M(0xf2f2f2, { roughness: 0.8 });
+  add(Bx(4, 0.01, 0.15), ln, -2.5, 0.065, 0).castShadow = false;
+  for (const z of [-3.3, 3.3]) add(Bx(10, 0.01, 0.12), ln, 0, 0.065, z).castShadow = false;
+  return wrap(g);
+}
+function buildFence(): THREE.Object3D {
+  const [g, add] = group();
+  const p = tintM(0x5d7f5a, { metalness: 0.4, roughness: 0.5 });
+  for (const x of [-1.5, 1.5]) add(Cy(0.04, 0.04, 1.9, 8), p, x, 0.95, 0);
+  for (const y of [0.15, 1.8]) add(Cy(0.02, 0.02, 3, 6).rotateZ(Math.PI / 2), p, 0, y, 0);
+  const mesh = new THREE.MeshStandardMaterial({ color: 0x5d7f5a, metalness: 0.3, roughness: 0.6, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  add(new THREE.PlaneGeometry(3, 1.65), mesh, 0, 0.975, 0).castShadow = false;
+  return wrap(g);
+}
+
+// ---------- สิ่งปลูกสร้าง / อุปกรณ์ ----------
+function buildContainer(): THREE.Object3D {
+  const [g, add] = group();
+  const c = tintM(0x2f6ea8, { roughness: 0.6, metalness: 0.3 });
+  add(Bx(6.06, 2.59, 2.44), c, 0, 1.295, 0);
+  const rib = Bx(0.05, 2.4, 2.46);
+  for (let i = 0; i < 16; i++) add(rib, c, -2.8 + i * 0.373, 1.295, 0);
+  add(Bx(0.04, 2.5, 2.3), M(0x264f78, { roughness: 0.6, metalness: 0.3 }), 3.04, 1.295, 0);
+  return wrap(g);
+}
+function buildWaterTank(): THREE.Object3D {
+  const [g, add] = group();
+  add(Cy(1.2, 1.2, 0.3, 24), concreteM(), 0, 0.15, 0);
+  add(Cy(1, 1, 2.6, 24), tintM(0x3d74b8, { roughness: 0.5 }), 0, 1.6, 0);
+  add(new THREE.SphereGeometry(1, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), tintM(0x3d74b8, { roughness: 0.5 }), 0, 2.9, 0).scale.y = 0.35;
+  add(Cy(0.25, 0.25, 0.12, 16), M(0x2a2d33), 0, 3.25, 0);
+  return wrap(g);
+}
+function buildShelter(): THREE.Object3D {
+  const [g, add] = group();
+  const stl = M(0x8a9099, { metalness: 0.6, roughness: 0.4 });
+  for (const x of [-2.8, 2.8]) for (const z of [-1.4, 1.4]) add(Bx(0.12, 2.6, 0.12), stl, x, 1.3, z);
+  add(Bx(6.2, 0.08, 3.4), tintM(0x2f5fa8, { metalness: 0.3, roughness: 0.5 }), 0, 2.66, 0, 0.06, 0, 0);
+  add(Bx(6, 0.08, 2.9), M(0xa5a8ae, { roughness: 1 }), 0, 0.04, 0).castShadow = false;
+  return wrap(g);
+}
+function buildAcUnit(): THREE.Object3D {
+  const [g, add] = group();
+  add(Bx(0.9, 0.7, 0.35), tintM(0xe8e8e4, { roughness: 0.6 }), 0, 0.45, 0);
+  add(Cy(0.24, 0.24, 0.02, 20).rotateX(Math.PI / 2), M(0x2a2d33), 0.12, 0.45, 0.18);
+  for (const x of [-0.35, 0.35]) add(Bx(0.06, 0.1, 0.4), M(0x555b66), x, 0.05, 0);
+  return wrap(g);
+}
+
+// ---------- utils ----------
+/** ห่อด้วย Group ราก (ตำแหน่ง 0) — ให้ instancing คำนวณ matrix ของชิ้นย่อยเทียบกับราก */
+function wrap(inner: THREE.Object3D): THREE.Object3D {
+  const root = new THREE.Group();
+  root.add(inner);
+  return root;
+}
+/** รวม geometry ที่มี attribute ชุดเดียวกัน (position/normal/uv) — ใช้กับก้อนพุ่มไม้ */
+function mergeSimple(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const ni = gs.map((g) => (g.index ? g.toNonIndexed() : g));
+  const total = ni.reduce((s, g) => s + g.attributes.position.count, 0);
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const sz = ni[0].attributes[name].itemSize, arr = new Float32Array(total * sz);
+    let off = 0;
+    for (const g of ni) {
+      arr.set(g.attributes[name].array as Float32Array, off);
+      off += g.attributes[name].count * sz;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, sz));
+  }
+  return out;
+}
+
+export const BUILTIN_ASSETS: AssetDef[] = [
+  { id: 'car_sedan', name: ['รถเก๋ง', 'Sedan car'], category: 'vehicle', tint: 0xf2f2f2, build: buildCar },
+  { id: 'truck_box', name: ['รถบรรทุกตู้ทึบ', 'Box truck'], category: 'vehicle', tint: 0x2f5fa8, build: buildTruck },
+  { id: 'motorbike', name: ['รถจักรยานยนต์', 'Motorbike'], category: 'vehicle', tint: 0xcc2222, build: buildMotorbike },
+  { id: 'tree_round', name: ['ต้นไม้พุ่มกลม', 'Round tree'], category: 'nature', tint: 0x5fae3c, build: buildTreeRound },
+  { id: 'tree_cone', name: ['ต้นสน', 'Conifer'], category: 'nature', tint: 0x2f7a3a, build: buildTreeCone },
+  { id: 'palm', name: ['ต้นปาล์ม', 'Palm tree'], category: 'nature', tint: 0x4f9a3a, build: buildPalm },
+  { id: 'bush', name: ['พุ่มไม้', 'Bush'], category: 'nature', tint: 0x6dbb45, build: buildBush },
+  { id: 'flower_bed', name: ['กระบะดอกไม้', 'Flower bed'], category: 'nature', tint: 0xf2c230, build: buildFlowerBed },
+  { id: 'street_lamp', name: ['เสาไฟถนน', 'Street lamp'], category: 'street', build: buildStreetLamp },
+  { id: 'power_pole', name: ['เสาไฟฟ้า', 'Power pole'], category: 'street', build: buildPowerPole },
+  { id: 'road_tile', name: ['ถนน 10 ม.', 'Road tile 10 m'], category: 'street', build: buildRoadTile },
+  { id: 'traffic_sign', name: ['ป้ายจราจร', 'Traffic sign'], category: 'street', tint: 0xd22d2d, build: buildTrafficSign },
+  { id: 'bollard', name: ['เสากั้น', 'Bollard'], category: 'street', tint: 0xf2c230, build: buildBollard },
+  { id: 'traffic_cone', name: ['กรวยจราจร', 'Traffic cone'], category: 'street', tint: 0xf06a1a, build: buildCone },
+  { id: 'fence_3m', name: ['รั้วตาข่าย 3 ม.', 'Mesh fence 3 m'], category: 'structure', tint: 0x5d7f5a, build: buildFence },
+  { id: 'shelter', name: ['โรงจอดหลังคา', 'Shelter'], category: 'structure', tint: 0x2f5fa8, build: buildShelter },
+  { id: 'container_20ft', name: ['ตู้คอนเทนเนอร์ 20 ฟุต', '20 ft container'], category: 'structure', tint: 0x2f6ea8, build: buildContainer },
+  { id: 'water_tank', name: ['ถังเก็บน้ำ', 'Water tank'], category: 'structure', tint: 0x3d74b8, build: buildWaterTank },
+  { id: 'bench', name: ['ม้านั่ง', 'Bench'], category: 'prop', tint: 0x9a6a3c, build: buildBench },
+  { id: 'ac_unit', name: ['คอมเพรสเซอร์แอร์', 'AC condenser'], category: 'prop', tint: 0xe8e8e4, build: buildAcUnit },
+];

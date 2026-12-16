@@ -1,0 +1,463 @@
+/**
+ * เครื่องมือจัดวางวัตถุในฉาก 3 มิติ (/factory-layout/placement)
+ * ดึงโมเดลจากคลัง asset มาวางซ้ำ ปรับตำแหน่ง/หมุน/ขนาด/สี แล้วบันทึกเป็น JSON (asset id + ตำแหน่ง + การหมุน) ลงฐานข้อมูล
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import {
+  ArrowLeft,
+  Box,
+  Copy,
+  Crosshair,
+  Download,
+  Grid3x3,
+  Layers,
+  Magnet,
+  Move,
+  Redo2,
+  RotateCw,
+  Route,
+  Save,
+  Scaling,
+  Search,
+  Trash2,
+  Undo2,
+  Upload,
+  Rows3,
+} from 'lucide-react';
+import PageMeta from '@/components/common/page/PageMeta';
+import { URL } from '@/api';
+import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
+import { useFactorySensorSettings } from '@/store/factorySensorSettings';
+import { exportAssetGlb, listAssets, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
+import { cleanLayout, useSceneLayout, type LayoutItem, type Vec3 } from '@/lib/scene3d/sceneLayout';
+import { PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
+
+const CATS: { id: AssetCategory | 'all'; th: string; en: string }[] = [
+  { id: 'all', th: 'ทั้งหมด', en: 'All' },
+  { id: 'vehicle', th: 'ยานพาหนะ', en: 'Vehicles' },
+  { id: 'nature', th: 'ต้นไม้', en: 'Nature' },
+  { id: 'street', th: 'ถนน', en: 'Street' },
+  { id: 'structure', th: 'สิ่งก่อสร้าง', en: 'Structures' },
+  { id: 'prop', th: 'อุปกรณ์', en: 'Props' },
+  { id: 'custom', th: 'ไฟล์ .glb', en: '.glb files' },
+];
+const GRIDS = [0, 0.5, 1, 2, 5, 10];
+
+const tb = 'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition disabled:opacity-40';
+const tbOff = 'bg-white/10 text-white border-white/20 hover:bg-white/25';
+const tbOn = 'bg-sky-500/40 text-white border-sky-300/70';
+const field =
+  'w-full h-8 rounded-md border border-gray-300 bg-white px-2 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-brand-500';
+
+function download(name: string, blob: Blob) {
+  const a = document.createElement('a');
+  a.href = window.URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => window.URL.revokeObjectURL(a.href), 2000);
+}
+
+export default function ScenePlacementPage() {
+  const { i18n } = useTranslation();
+  const th = i18n.language?.startsWith('th') ?? true;
+  const L = (t: string, e: string) => (th ? t : e);
+  const navigate = useNavigate();
+  const landscape = useFactorySensorSettings((s) => s.scene.landscape);
+  const { layout, dirty, saving, error, loaded, save, revert, load } = useSceneLayout();
+
+  const hostRef = useRef<HTMLDivElement>(null);
+  const edRef = useRef<PlacementEditor | null>(null);
+  const [ready, setReady] = useState(false);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [assets, setAssets] = useState<AssetDef[]>([]);
+  const [cat, setCat] = useState<AssetCategory | 'all'>('all');
+  const [q, setQ] = useState('');
+  const [placing, setPlacing] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [gizmo, setGizmo] = useState<GizmoMode>('translate');
+  const [grid, setGrid] = useState(1);
+  const [surface, setSurface] = useState(true);
+  const [road, setRoad] = useState(true);
+  const [angle, setAngle] = useState(15);
+  const [hist, setHist] = useState<[boolean, boolean]>([false, false]);
+  const [rowN, setRowN] = useState(5);
+  const [rowStep, setRowStep] = useState(0);
+  const [msg, setMsg] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    load();
+    listAssets().then(setAssets);
+  }, [load]);
+
+  // ฉาก 3 มิติ (ใช้ฉากเดียวกับหน้าแผนผัง) + เครื่องมือจัดวาง
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    setReady(false);
+    acquireFactoryScene(host, { landscape, initialLabels: false, initialAutoRotate: false })
+      .then(({ scene }) => {
+        if (cancelled) {
+          releaseFactoryScene(host);
+          return;
+        }
+        scene.setAutoRotate(false);
+        scene.setIcons(false);
+        edRef.current = new PlacementEditor(scene.editor(), {
+          onSelect: setSel,
+          onPlaceMode: setPlacing,
+          onHistory: (u, r) => setHist([u, r]),
+        });
+        setReady(true);
+      })
+      .catch((e) => !cancelled && setLoadErr(e instanceof Error ? e.message : String(e)));
+    return () => {
+      cancelled = true;
+      edRef.current?.dispose();
+      edRef.current = null;
+      releaseFactoryScene(host);
+    };
+  }, [landscape]);
+
+  useEffect(() => edRef.current?.setSnap({ grid, surface, road, angle }), [grid, surface, road, angle, ready]);
+  useEffect(() => edRef.current?.setGizmo(gizmo), [gizmo, ready]);
+  // ออกจากหน้าโดยยังไม่บันทึก → เตือน
+  useEffect(() => {
+    if (!dirty) return;
+    const f = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', f);
+    return () => window.removeEventListener('beforeunload', f);
+  }, [dirty]);
+
+  const byId = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of layout.items) m.set(it.a, (m.get(it.a) || 0) + 1);
+    return m;
+  }, [layout]);
+  const missing = useMemo(() => [...counts.keys()].filter((a) => assets.length && !byId.has(a)), [counts, byId, assets.length]);
+  const shown = assets.filter(
+    (a) => (cat === 'all' || a.category === cat) && (!q || a.id.includes(q.toLowerCase()) || a.name.some((n) => n.toLowerCase().includes(q.toLowerCase()))),
+  );
+  const item = sel ? layout.items.find((i) => i.id === sel) : undefined;
+  const itemDef = item ? byId.get(item.a) : undefined;
+  const ed = edRef.current;
+
+  const flash = (m: string) => {
+    setMsg(m);
+    setTimeout(() => setMsg(null), 3000);
+  };
+  const onSave = async () => {
+    if (await save()) flash(L('บันทึกฉากแล้ว', 'Layout saved'));
+  };
+  const exportJson = () => download('scene-layout.json', new Blob([JSON.stringify(cleanLayout(layout), null, 1)], { type: 'application/json' }));
+  const importJson = async (f: File) => {
+    try {
+      const l = cleanLayout(JSON.parse(await f.text()));
+      ed?.replaceAll(l.items);
+      flash(L(`นำเข้า ${l.items.length} ชิ้น (ยังไม่บันทึก)`, `Imported ${l.items.length} items (not saved)`));
+    } catch {
+      flash(L('ไฟล์ JSON ไม่ถูกต้อง', 'Invalid JSON file'));
+    }
+  };
+  const setVec = (k: 'p' | 'r' | 's', i: number, v: number) => {
+    if (!item || !Number.isFinite(v)) return;
+    const base: Vec3 = [...(item[k] || (k === 's' ? [1, 1, 1] : [0, 0, 0]))] as Vec3;
+    base[i] = k === 's' ? Math.min(50, Math.max(0.05, v)) : v;
+    ed?.update(item.id, { [k]: base } as Partial<LayoutItem>);
+  };
+
+  return (
+    <div className="flex h-[calc(100vh-96px)] min-h-[520px] flex-col gap-2 pb-2">
+      <PageMeta title={L('จัดวางวัตถุ 3 มิติ', '3D placement tool')} description="" />
+      {/* แถบบน */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-white/[0.03]">
+        <button className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200" onClick={() => navigate(URL.FACTORY_LAYOUT_SETTINGS)}>
+          <ArrowLeft className="h-4 w-4" />
+          {L('ตั้งค่าแผนผัง', 'Layout settings')}
+        </button>
+        <span className="text-sm font-bold text-gray-900 dark:text-white">{L('จัดวางวัตถุ 3 มิติ', '3D placement tool')}</span>
+        <span className="text-xs text-gray-400">
+          {layout.items.length} {L('ชิ้น', 'items')}
+          {dirty && <span className="ml-2 font-semibold text-amber-500">● {L('ยังไม่บันทึก', 'unsaved')}</span>}
+        </span>
+        {msg && <span className="text-xs font-semibold text-emerald-600">{msg}</span>}
+        {error && <span className="text-xs font-semibold text-red-500">{error}</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+          <SmallBtn onClick={() => fileRef.current?.click()} icon={<Upload className="h-3.5 w-3.5" />}>
+            {L('นำเข้า JSON', 'Import JSON')}
+          </SmallBtn>
+          <SmallBtn onClick={exportJson} icon={<Download className="h-3.5 w-3.5" />}>
+            {L('ส่งออก JSON', 'Export JSON')}
+          </SmallBtn>
+          <SmallBtn disabled={!dirty || saving} onClick={revert}>
+            {L('ยกเลิกการแก้ไข', 'Discard')}
+          </SmallBtn>
+          <button
+            disabled={!dirty || saving || !loaded}
+            onClick={onSave}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-40"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? L('กำลังบันทึก…', 'Saving…') : L('บันทึกฉาก', 'Save layout')}
+          </button>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-2">
+        {/* คลัง asset */}
+        <aside className="flex w-60 shrink-0 flex-col rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+          <div className="border-b border-gray-100 p-2 dark:border-gray-800">
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
+              <Layers className="h-4 w-4 text-brand-500" /> {L('คลังโมเดล', 'Asset library')}
+            </div>
+            <div className="relative">
+              <Search className="absolute left-2 top-2 h-4 w-4 text-gray-400" />
+              <input className={`${field} pl-7`} placeholder={L('ค้นหา', 'Search')} value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {CATS.filter((c) => c.id === 'all' || assets.some((a) => a.category === c.id)).map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setCat(c.id)}
+                  className={`rounded-full px-2 py-0.5 text-[11px] ${cat === c.id ? 'bg-brand-500 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-300'}`}
+                >
+                  {th ? c.th : c.en}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            {shown.map((a) => {
+              const on = placing === a.id;
+              return (
+                <div
+                  key={a.id}
+                  className={`group mb-1 flex items-center gap-2 rounded-lg border px-2 py-1.5 ${on ? 'border-sky-400 bg-sky-50 dark:bg-sky-500/15' : 'border-transparent hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                >
+                  <button disabled={!ready} className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => ed?.setPlaceAsset(on ? null : a.id)}>
+                    <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ background: a.tint !== undefined ? `#${a.tint.toString(16).padStart(6, '0')}33` : 'rgba(127,127,127,.15)' }}>
+                      <Box className="h-4 w-4 text-gray-600 dark:text-gray-300" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-medium text-gray-800 dark:text-gray-100">{th ? a.name[0] : a.name[1]}</span>
+                      <span className="block truncate text-[10px] text-gray-400">
+                        {a.id}
+                        {counts.get(a.id) ? ` · ${counts.get(a.id)} ${L('ชิ้น', 'placed')}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    title={L('ส่งออกเป็น .glb', 'Export .glb')}
+                    className="hidden rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 group-hover:block dark:hover:bg-white/10"
+                    onClick={async () => download(`${a.id}.glb`, await exportAssetGlb(a))}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="border-t border-gray-100 p-2 text-[10px] leading-snug text-gray-400 dark:border-gray-800">
+            {L(
+              'เพิ่มโมเดล .glb: วางไฟล์ใน public/models/ แล้วลงทะเบียนใน public/models/library.json',
+              'Add .glb models: put files in public/models/ and list them in public/models/library.json',
+            )}
+          </p>
+        </aside>
+
+        {/* ฉาก 3 มิติ */}
+        <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-gray-900">
+          <div ref={hostRef} className="absolute inset-0" />
+          {!ready && (
+            <div className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
+              {loadErr ? `${L('โหลดฉากไม่สำเร็จ', 'Scene failed to load')}: ${loadErr}` : L('กำลังโหลดฉาก 3 มิติ…', 'Loading 3D scene…')}
+            </div>
+          )}
+          {ready && (
+            <>
+              <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1.5 rounded-xl bg-black/45 p-1.5 backdrop-blur">
+                <ToolBtn on={gizmo === 'translate'} onClick={() => setGizmo('translate')} title={L('ย้าย (W)', 'Move (W)')}>
+                  <Move className="h-4 w-4" />
+                </ToolBtn>
+                <ToolBtn on={gizmo === 'rotate'} onClick={() => setGizmo('rotate')} title={L('หมุน (E)', 'Rotate (E)')}>
+                  <RotateCw className="h-4 w-4" />
+                </ToolBtn>
+                <ToolBtn on={gizmo === 'scale'} onClick={() => setGizmo('scale')} title={L('ย่อ/ขยาย (S)', 'Scale (S)')}>
+                  <Scaling className="h-4 w-4" />
+                </ToolBtn>
+                <span className="mx-1 h-5 w-px bg-white/25" />
+                <label className={`${tb} ${grid ? tbOn : tbOff}`} title={L('Snap กริด', 'Grid snap')}>
+                  <Grid3x3 className="h-4 w-4" />
+                  <select className="bg-transparent text-xs outline-none [&>option]:text-gray-900" value={grid} onChange={(e) => setGrid(+e.target.value)}>
+                    {GRIDS.map((g) => (
+                      <option key={g} value={g}>
+                        {g ? `${g} ${L('ม.', 'm')}` : L('ปิด', 'off')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ToolBtn on={surface} onClick={() => setSurface(!surface)} title={L('วางบนพื้น/หลังคา', 'Snap to ground/roof')}>
+                  <Magnet className="h-4 w-4" />
+                  <span>{L('ผิว', 'Surface')}</span>
+                </ToolBtn>
+                <ToolBtn on={road} onClick={() => setRoad(!road)} title={L('หมุนตามแนวถนน', 'Align to road')}>
+                  <Route className="h-4 w-4" />
+                  <span>{L('ถนน', 'Road')}</span>
+                </ToolBtn>
+                <ToolBtn on={angle > 0} onClick={() => setAngle(angle ? 0 : 15)} title={L('หมุนทีละ 15°', '15° rotation steps')}>
+                  <span>15°</span>
+                </ToolBtn>
+                <span className="mx-1 h-5 w-px bg-white/25" />
+                <ToolBtn disabled={!hist[0]} onClick={() => ed?.undoStep()} title={L('ย้อนกลับ (Ctrl+Z)', 'Undo (Ctrl+Z)')}>
+                  <Undo2 className="h-4 w-4" />
+                </ToolBtn>
+                <ToolBtn disabled={!hist[1]} onClick={() => ed?.redoStep()} title={L('ทำซ้ำ (Ctrl+Y)', 'Redo (Ctrl+Y)')}>
+                  <Redo2 className="h-4 w-4" />
+                </ToolBtn>
+              </div>
+              <div className="pointer-events-none absolute bottom-2 left-2 rounded-lg bg-black/45 px-2.5 py-1.5 text-[11px] leading-relaxed text-white/85 backdrop-blur">
+                {placing
+                  ? L('คลิกเพื่อวาง (วางต่อได้) · R หมุน 15° · Esc เลิกวาง', 'Click to place (repeatable) · R rotate 15° · Esc stop')
+                  : L(
+                      'เลือกโมเดลทางซ้ายเพื่อวาง · คลิกชิ้นที่วางเพื่อแก้ · W/E/S ย้าย/หมุน/ขยาย · Ctrl+D ทำซ้ำ · Del ลบ · F ซูมไปที่ชิ้น',
+                      'Pick an asset to place · click an item to edit · W/E/S move/rotate/scale · Ctrl+D duplicate · Del delete · F focus',
+                    )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* คุณสมบัติของชิ้นที่เลือก */}
+        <aside className="w-64 shrink-0 overflow-y-auto rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-white/[0.03]">
+          {missing.length > 0 && (
+            <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">
+              {L('ไม่พบโมเดลในคลัง (ชิ้นเหล่านี้ไม่แสดง)', 'Missing assets (not shown)')}: {missing.join(', ')}
+            </div>
+          )}
+          {!item ? (
+            <div className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+              <p className="mb-2 font-semibold text-gray-700 dark:text-gray-200">{L('ยังไม่ได้เลือกชิ้นใด', 'Nothing selected')}</p>
+              <p>{L('คลิกวัตถุที่จัดวางไว้ในฉากเพื่อแก้ตำแหน่ง มุม ขนาด และสี', 'Click a placed object to edit its position, rotation, scale and color.')}</p>
+              <p className="mt-2">{L('อาคารเดิมของโรงงานเป็นส่วนคงที่ของฉาก แก้ที่นี่ไม่ได้', 'Built-in factory buildings are fixed and cannot be edited here.')}</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 text-xs">
+              <div>
+                <div className="text-sm font-bold text-gray-900 dark:text-white">{itemDef ? (th ? itemDef.name[0] : itemDef.name[1]) : item.a}</div>
+                <div className="text-[10px] text-gray-400">
+                  {item.a} · id {item.id}
+                </div>
+              </div>
+              <label className="block">
+                <span className="mb-1 block text-gray-500">{L('ป้ายชื่อ', 'Label')}</span>
+                <input className={field} defaultValue={item.n || ''} key={item.id + 'n'} onBlur={(e) => e.target.value !== (item.n || '') && ed?.update(item.id, { n: e.target.value || undefined })} />
+              </label>
+              <VecRow label={L('ตำแหน่ง (ม.)', 'Position (m)')} v={item.p} step={0.1} onSet={(i, v) => setVec('p', i, v)} />
+              <VecRow label={L('หมุน (องศา)', 'Rotation (°)')} v={item.r || [0, 0, 0]} step={5} onSet={(i, v) => setVec('r', i, v)} />
+              <VecRow label={L('ย่อ/ขยาย', 'Scale')} v={item.s || [1, 1, 1]} step={0.1} onSet={(i, v) => setVec('s', i, v)} />
+              {itemDef?.tint !== undefined && (
+                <label className="flex items-center gap-2">
+                  <span className="text-gray-500">{L('สีหลัก', 'Color')}</span>
+                  <input
+                    type="color"
+                    className="h-7 w-12 cursor-pointer rounded border border-gray-300 dark:border-gray-600"
+                    value={item.c || `#${itemDef.tint.toString(16).padStart(6, '0')}`}
+                    onChange={(e) => ed?.update(item.id, { c: e.target.value })}
+                  />
+                  {item.c && (
+                    <button className="text-[11px] text-gray-400 underline" onClick={() => ed?.update(item.id, { c: undefined })}>
+                      {L('สีตั้งต้น', 'default')}
+                    </button>
+                  )}
+                </label>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                <SmallBtn onClick={() => ed?.focus()} icon={<Crosshair className="h-3.5 w-3.5" />}>
+                  {L('ซูมไปที่ชิ้น', 'Focus')}
+                </SmallBtn>
+                <SmallBtn onClick={() => ed?.duplicate(1)} icon={<Copy className="h-3.5 w-3.5" />}>
+                  {L('ทำซ้ำ', 'Duplicate')}
+                </SmallBtn>
+                <SmallBtn danger onClick={() => ed?.remove()} icon={<Trash2 className="h-3.5 w-3.5" />}>
+                  {L('ลบ', 'Delete')}
+                </SmallBtn>
+              </div>
+              <div className="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-gray-700 dark:text-gray-200">
+                  <Rows3 className="h-4 w-4" />
+                  {L('ทำซ้ำเป็นแถว', 'Repeat in a row')}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <label>
+                    <span className="text-[10px] text-gray-400">{L('จำนวน', 'Count')}</span>
+                    <input type="number" min={1} max={200} className={field} value={rowN} onChange={(e) => setRowN(Math.max(1, Math.min(200, +e.target.value || 1)))} />
+                  </label>
+                  <label>
+                    <span className="text-[10px] text-gray-400">{L('ระยะห่าง ม. (0=อัตโนมัติ)', 'Spacing m (0=auto)')}</span>
+                    <input type="number" min={0} step={0.5} className={field} value={rowStep} onChange={(e) => setRowStep(Math.max(0, +e.target.value || 0))} />
+                  </label>
+                </div>
+                <button className="mt-1.5 w-full rounded-md bg-gray-100 py-1.5 text-[11px] font-medium text-gray-700 hover:bg-gray-200 dark:bg-white/10 dark:text-gray-200" onClick={() => ed?.duplicate(rowN, rowStep)}>
+                  {L('สร้างแถวตามแกนหน้าของชิ้น', 'Repeat along the item’s front axis')}
+                </button>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ToolBtn({ on, disabled, onClick, title, children }: { on?: boolean; disabled?: boolean; onClick: () => void; title: string; children: ReactNode }) {
+  return (
+    <button type="button" title={title} disabled={disabled} onClick={onClick} className={`${tb} ${on ? tbOn : tbOff}`}>
+      {children}
+    </button>
+  );
+}
+function SmallBtn({ onClick, disabled, icon, danger, children }: { onClick: () => void; disabled?: boolean; icon?: ReactNode; danger?: boolean; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium disabled:opacity-40 ${
+        danger
+          ? 'border-red-200 text-red-600 hover:bg-red-50 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10'
+          : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-white/5'
+      }`}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+function VecRow({ label, v, step, onSet }: { label: string; v: Vec3; step: number; onSet: (i: number, v: number) => void }) {
+  return (
+    <div>
+      <span className="mb-1 block text-gray-500">{label}</span>
+      <div className="grid grid-cols-3 gap-1">
+        {(['x', 'y', 'z'] as const).map((ax, i) => (
+          <label key={ax} className="relative">
+            <span className="pointer-events-none absolute left-1.5 top-1.5 text-[10px] font-bold uppercase text-gray-400">{ax}</span>
+            <input
+              type="number"
+              step={step}
+              className={`${field} pl-4`}
+              key={`${ax}${v[i]}`}
+              defaultValue={v[i]}
+              onBlur={(e) => +e.target.value !== v[i] && onSet(i, +e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}

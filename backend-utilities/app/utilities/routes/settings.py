@@ -17,13 +17,17 @@ ALLOWED_KEYS = {
     "factory-sensors",  # store/factorySensorSettings.ts — เซ็นเซอร์/alarm ที่แสดงบนแผนผังโรงงาน
     "pump-station-tank",  # lib/tankCalculations.ts — ขนาดบ่อประปาหลัก (ใช้คำนวณปริมาตร)
     "alarm-display",  # lib/alarmDisplay.ts — การแจ้งเตือนบนหน้าจอแยกตามความรุนแรง (กระดิ่ง / ผัง 3D / เสียง / popup)
+    "scene-layout",  # lib/scene3d/sceneLayout.ts — วัตถุที่จัดวางในฉาก 3 มิติ (asset id + ตำแหน่ง/หมุน/ขนาด) จากเครื่องมือจัดวาง
 }
 MAX_BYTES = 64 * 1024
+# key ที่ข้อมูลใหญ่กว่าปกติ (ฉาก 3 มิติ: สูงสุด 4,000 ชิ้น × ~100 ไบต์)
+KEY_MAX_BYTES = {"scene-layout": 512 * 1024}
 # สิทธิ์แก้ไขของแต่ละ key
 EDIT_PERMS = {
     "factory-sensors": "factory_layout:settings",
     "pump-station-tank": "water:settings",
     "alarm-display": "alarm:display_settings",
+    "scene-layout": "factory_layout:settings",
 }
 # ส่วนของ 'factory-sensors' ที่แก้ได้เฉพาะ super admin (เพิ่ม/ลบรายการช่องรายละเอียดของแต่ละจุด)
 SUPER_ADMIN_PARTS = {"factory-sensors": ("extraFields", "removedFields")}
@@ -76,7 +80,8 @@ def _check(key: str) -> None:
 
 @router.get("")
 async def all_settings(_: User = Depends(current_user)) -> dict:
-    rows = await pool().fetch("SELECT key, data FROM app_settings WHERE key = ANY($1::text[])", list(ALLOWED_KEYS))
+    # key ข้อมูลใหญ่ (KEY_MAX_BYTES) ไม่รวมในชุดนี้ — หน้าที่ใช้โหลดเองผ่าน GET /settings/{key}
+    rows = await pool().fetch("SELECT key, data FROM app_settings WHERE key = ANY($1::text[])", list(ALLOWED_KEYS - KEY_MAX_BYTES.keys()))
     return {r["key"]: r["data"] for r in rows}
 
 
@@ -93,7 +98,7 @@ async def get_setting(key: str, _: User = Depends(current_user)) -> dict:
 async def put_setting(key: str, data: dict = Body(...), user: User = Depends(current_user)) -> dict:
     _check(key)
     ensure(user, EDIT_PERMS[key])
-    if len(json.dumps(data)) > MAX_BYTES:
+    if len(json.dumps(data)) > KEY_MAX_BYTES.get(key, MAX_BYTES):
         raise HTTPException(413, "setting too large")
     parts = SUPER_ADMIN_PARTS.get(key)
     if parts and not user.is_super_admin:

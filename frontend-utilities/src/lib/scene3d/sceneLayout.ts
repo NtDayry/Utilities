@@ -1,0 +1,133 @@
+/**
+ * ข้อมูลฉากแบบ JSON (ระยะที่ 2): เก็บเฉพาะ "ชื่อโมเดลอ้างอิง + ตำแหน่ง + การหมุน + ขนาด + สี" ไม่เก็บข้อมูล 3D ซ้ำ
+ *
+ * ตัวอย่าง:
+ *   { "version": 1, "items": [
+ *       { "id": "k3f9a", "a": "tree_round", "p": [12.5, 0, 40], "r": [0, 35, 0], "s": [1, 1.2, 1], "c": "#5fae3c" },
+ *       { "id": "k3f9b", "a": "car_sedan",  "p": [20, 0.12, 51.5], "r": [0, 90, 0] } ] }
+ *   a = id ของ asset ในคลัง (assetLibrary.ts) · p = ตำแหน่ง (เมตร) · r = มุมหมุนรอบแกน x/y/z (องศา) · s = ย่อ/ขยาย · c = สีหลัก
+ *
+ * เก็บในฐานข้อมูลเป็นการตั้งค่าส่วนกลาง key 'scene-layout' (/api/utilities/settings/scene-layout) — ทุกเครื่องเห็นฉากเดียวกัน
+ * แก้ได้เฉพาะผู้มีสิทธิ์ factory_layout:settings
+ */
+import { create } from 'zustand';
+import { api, API_URL } from '@/api';
+
+export type Vec3 = [number, number, number];
+export interface LayoutItem {
+  id: string;
+  /** asset id */
+  a: string;
+  p: Vec3;
+  /** องศา (ค่าตั้งต้น 0,0,0) */
+  r?: Vec3;
+  /** ค่าตั้งต้น 1,1,1 */
+  s?: Vec3;
+  /** สีหลัก '#rrggbb' (เฉพาะ asset ที่ปรับสีได้) */
+  c?: string;
+  /** ป้ายชื่อ (ไม่บังคับ) */
+  n?: string;
+}
+export interface SceneLayout {
+  version: 1;
+  items: LayoutItem[];
+}
+
+export const LAYOUT_KEY = 'scene-layout';
+export const MAX_ITEMS = 4000;
+export const emptyLayout = (): SceneLayout => ({ version: 1, items: [] });
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const fin = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const vec = (v: unknown, d: number): Vec3 => {
+  const a = Array.isArray(v) ? v : [];
+  return [r3(fin(a[0], d)), r3(fin(a[1], d)), r3(fin(a[2], d))];
+};
+
+export function newItemId(): string {
+  return Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6);
+}
+
+/** ตรวจ/ทำความสะอาดข้อมูลจาก JSON (ฐานข้อมูล หรือไฟล์ที่นำเข้า) */
+export function cleanLayout(raw: unknown): SceneLayout {
+  const src = (raw && typeof raw === 'object' ? (raw as { items?: unknown }).items : null) as unknown[] | null;
+  if (!Array.isArray(src)) return emptyLayout();
+  const seen = new Set<string>();
+  const items: LayoutItem[] = [];
+  for (const x of src.slice(0, MAX_ITEMS)) {
+    if (!x || typeof x !== 'object') continue;
+    const o = x as Record<string, unknown>;
+    if (typeof o.a !== 'string' || !o.a) continue;
+    let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 24) : newItemId();
+    while (seen.has(id)) id = newItemId();
+    seen.add(id);
+    const it: LayoutItem = { id, a: o.a.slice(0, 64), p: vec(o.p, 0) };
+    const r = vec(o.r, 0);
+    if (r.some((v) => v !== 0)) it.r = [r3(r[0] % 360), r3(r[1] % 360), r3(r[2] % 360)];
+    const s = vec(o.s, 1).map((v) => Math.min(50, Math.max(0.05, v))) as Vec3;
+    if (s.some((v) => v !== 1)) it.s = s;
+    if (typeof o.c === 'string' && /^#[0-9a-f]{6}$/i.test(o.c)) it.c = o.c.toLowerCase();
+    if (typeof o.n === 'string' && o.n.trim()) it.n = o.n.trim().slice(0, 60);
+    items.push(it);
+  }
+  return { version: 1, items };
+}
+
+// ---------------- store ----------------
+interface LayoutState {
+  /** ฉากที่แสดงอยู่ (รวมการแก้ไขที่ยังไม่บันทึก) */
+  layout: SceneLayout;
+  /** ฉากที่บันทึกในฐานข้อมูลล่าสุด */
+  saved: SceneLayout;
+  loaded: boolean;
+  loading: boolean;
+  saving: boolean;
+  error: string | null;
+  dirty: boolean;
+  load: (force?: boolean) => Promise<void>;
+  /** แก้ไขฉาก (ยังไม่บันทึก) */
+  setItems: (items: LayoutItem[]) => void;
+  save: () => Promise<boolean>;
+  revert: () => void;
+}
+
+const SETTINGS = () => `${API_URL.UTILITIES}/settings/${LAYOUT_KEY}`;
+
+export const useSceneLayout = create<LayoutState>()((set, get) => ({
+  layout: emptyLayout(),
+  saved: emptyLayout(),
+  loaded: false,
+  loading: false,
+  saving: false,
+  error: null,
+  dirty: false,
+  load: async (force = false) => {
+    const st = get();
+    if (st.loading || (st.loaded && !force)) return;
+    set({ loading: true, error: null });
+    try {
+      const r = await api.get(SETTINGS(), { _skipAuthRedirect: true } as object);
+      const l = cleanLayout(r.data);
+      set({ layout: l, saved: l, loaded: true, loading: false, dirty: false });
+    } catch (e: unknown) {
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      if (status === 404) set({ layout: emptyLayout(), saved: emptyLayout(), loaded: true, loading: false, dirty: false }); // ยังไม่เคยบันทึก
+      else set({ loading: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  },
+  setItems: (items) => set({ layout: { version: 1, items }, dirty: true }),
+  save: async () => {
+    const l = cleanLayout(get().layout);
+    set({ saving: true, error: null });
+    try {
+      await api.put(SETTINGS(), l);
+      set({ layout: l, saved: l, saving: false, dirty: false });
+      return true;
+    } catch (e: unknown) {
+      const d = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      set({ saving: false, error: d || (e instanceof Error ? e.message : String(e)) });
+      return false;
+    }
+  },
+  revert: () => set((s) => ({ layout: s.saved, dirty: false })),
+}));

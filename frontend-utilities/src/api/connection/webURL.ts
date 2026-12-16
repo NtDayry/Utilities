@@ -9,6 +9,7 @@ export const URL = {
   PURIFIED_WATER_SETTINGS: '/purified-water/settings',
   FACTORY_LAYOUT: '/factory-layout',
   FACTORY_LAYOUT_SETTINGS: '/factory-layout/settings',
+  FACTORY_LAYOUT_PLACEMENT: '/factory-layout/placement',
   INSPECTION_LISTS: '/inspection-lists',
   REGISTER: '/register',
   LOGIN: '/login',

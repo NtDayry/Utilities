@@ -15,6 +15,8 @@ import { createDenzaD9 } from './denzaD9Model';
 
 import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, type FactoryBuilding } from './factoryBuildings';
 import { locTh } from './locText';
+import { createLayoutLayer, type LayoutLayer } from './scene3d/layoutLayer';
+import { useSceneLayout } from './scene3d/sceneLayout';
 export { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, type FactoryBuilding };
 
 export interface FactorySceneOptions {
@@ -78,6 +80,22 @@ export interface FactorySceneApi {
   /** ถอดฉากออกจากหน้า (ไม่ทำลาย) และหยุด loop วาดภาพ เพื่อไม่ใช้ CPU/GPU ขณะอยู่หน้าอื่น */
   detach: () => void;
   dispose: () => void;
+  /** เครื่องมือจัดวางวัตถุ (หน้า /factory-layout/placement) — เข้าถึงฉาก กล้อง และชั้นวัตถุจาก JSON */
+  editor: () => FactorySceneEditorCtx;
+}
+/** ถนนสำหรับ snap: แนวกึ่งกลางจาก a ถึง b (x,z) กว้าง w เมตร */
+export type RoadSeg = { a: [number, number]; b: [number, number]; w: number };
+export interface FactorySceneEditorCtx {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  dom: HTMLCanvasElement;
+  layer: LayoutLayer;
+  roads: RoadSeg[];
+  /** โหมดจัดวาง: ปิดการคลิกเลือกอาคาร/ไอคอน และการหมุนอัตโนมัติ */
+  setEditing: (on: boolean) => void;
+  /** ความสูงผิวบนสุด (หลังคา/พื้น) ที่ตำแหน่ง x,z — ไม่นับวัตถุที่จัดวาง */
+  surfaceY: (x: number, z: number) => number;
 }
 
 export function createFactoryScene(host: HTMLElement, opts: FactorySceneOptions = {}): FactorySceneApi {
@@ -4076,13 +4094,14 @@ function setTime(h){h=((h%24)+24)%24;LASTH=h;const sp=sunPos(h),sn=sp.sa,s=Math.
  isNight=nk>.5;NIGHTK=nk;if(hlOn&&hlNight!==isNight)hlApply(hlOn)}   // เปลี่ยนกลางวัน/กลางคืน → สลับแบบไฮไลต์
 
 let dn=null;const rc=new THREE.Raycaster(),pt=new THREE.Vector2();
+let EDIT=false;   // โหมดเครื่องมือจัดวาง: คลิกในฉากเป็นของเครื่องมือ ไม่เลือกอาคาร
 const onDown=e=>{dn=[e.clientX,e.clientY]};
-const onUp=e=>{if(!dn)return;if(Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5){dn=null;userCam();return}dn=null;   // ลากหมุน/เลื่อนกล้องเอง → หยุดหมุนอัตโนมัติ
+const onUp=e=>{if(EDIT){dn=null;return}if(!dn)return;if(Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5){dn=null;userCam();return}dn=null;   // ลากหมุน/เลื่อนกล้องเอง → หยุดหมุนอัตโนมัติ
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
  const hs=rc.intersectObjects(iconTargets()),hi=hs.find(h=>h.object.userData.isIcon)||hs[0];if(hi){stopAuto();select(hi.object.userData.pickId,e.button!==2);return}   // กดไอคอน/ป้ายตัวเลข: ตัวไอคอนได้ก่อนป้าย (ป้ายอีกตัวอาจบังอยู่)
  const h=rc.intersectObjects(pick.filter(o=>o.visible))[0];if(h){stopAuto();select(h.object.userData.id,e.button!==2)}};   // คลิกซ้าย = ซูมกล้องไปที่จุด + ป้ายรายละเอียด ; คลิกขวา (ไม่ลาก) = แสดงป้ายอย่างเดียว กล้องอยู่ที่เดิม           // คลิก object → หยุดหมุนอัตโนมัติ
 const iconTargets=()=>{const a=[];for(const o of ICONS)if(o.visible&&o.userData.pickId){a.push(o);if(o.userData.lb)a.push(o.userData.lb)}return a};
-let mvT=0;const onMove=e=>{if(e.buttons)return;const now=performance.now();if(now-mvT<60)return;mvT=now;              // เคอร์เซอร์รูปมือเมื่อชี้ไอคอน
+let mvT=0;const onMove=e=>{if(e.buttons||EDIT)return;const now=performance.now();if(now-mvT<60)return;mvT=now;              // เคอร์เซอร์รูปมือเมื่อชี้ไอคอน
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
  renderer.domElement.style.cursor=rc.intersectObjects(iconTargets()).length?'pointer':''};
 renderer.domElement.addEventListener('pointermove',onMove);
@@ -4122,7 +4141,7 @@ function detach(){attached=false;stopLoop();ro.disconnect();dn=null;
  if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);if(compassEl.parentNode)compassEl.parentNode.removeChild(compassEl)}
 function attach(h,o){if(!alive)return;if(attached)detach();if(o)Object.assign(opts,o);host=h;attached=true;
  host.appendChild(renderer.domElement);host.appendChild(compassEl);ro.observe(host);size();ready.then(startLoop)}
-function dispose(){alive=false;stopLoop();clearTimeout(BAOT);BAO.dispose();ro.disconnect();
+function dispose(){alive=false;stopLoop();clearTimeout(BAOT);clearTimeout(BAOR);unsubLayout();LAYER.dispose();BAO.dispose();ro.disconnect();
  renderer.domElement.removeEventListener('pointerdown',onDown);renderer.domElement.removeEventListener('pointerup',onUp);renderer.domElement.removeEventListener('pointermove',onMove);renderer.domElement.removeEventListener('wheel',onWheel);ctl.dispose();
  const seen=new Set();scene.traverse(o=>{if(o.geometry&&!seen.has(o.geometry)){seen.add(o.geometry);o.geometry.dispose()}
   const ms=Array.isArray(o.material)?o.material:o.material?[o.material]:[];ms.forEach(m=>{if(seen.has(m))return;seen.add(m);Object.values(m).forEach(v=>{if(v&&v.isTexture)v.dispose()});m.dispose()})});
@@ -4158,8 +4177,23 @@ if(LAND==='factory'){   // เฉพาะโมเดลโรงงาน: ซ
  walk(scene)}
 // เงาแบบอบไว้ล่วงหน้า (baked AO): ซอกมุม ผนังจรดพื้น ใต้ต้นไม้/หลังคา มืดลงนุ่ม ๆ — อบครั้งเดียวหลังเริ่มฉาก 1.5 วินาที (รถที่วิ่งอยู่ไม่ถูกอบ) ต้นทุนต่อเฟรม ≈ อ่าน texture 2 ครั้ง
 const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:2048});BAO.patch(scene);let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
+// ===== วัตถุที่จัดวางจาก JSON (lib/scene3d): โหลดต้นแบบจากคลัง asset แล้ววาดซ้ำด้วย InstancedMesh =====
+let BAOR=0;const LAYER=createLayoutLayer({visibleAt:LAND==='factory'?inFB:undefined,onChange:()=>{if(!BAOT||!alive)return;clearTimeout(BAOR);BAOR=window.setTimeout(()=>{if(alive)BAO.bake()},900)}});   // จัดวางเสร็จ → อบ AO ใหม่ (หน่วงรวมการแก้ต่อเนื่อง)
+LAYER.group.userData.veh=true;scene.add(LAYER.group);
+const unsubLayout=useSceneLayout.subscribe((s,p)=>{if(s.layout!==p.layout)LAYER.sync(s.layout)});
+LAYER.sync(useSceneLayout.getState().layout);useSceneLayout.getState().load().catch(()=>{});
+const ROADS=[{a:[-GR*.75,MRZ],b:[TUN.XC,MRZ],w:MRH*2},{a:[rdX,-60],b:[rdX,MRZ-MRH],w:rdW}];
+const _srm=new THREE.Raycaster(),_dn=new THREE.Vector3(0,-1,0),_or=new THREE.Vector3();
+function surfaceY(x,z){_or.set(x,400,z);_srm.set(_or,_dn);_srm.far=800;let best=0;
+ const walk=o=>{if(!o.visible||o===LAYER.group||o===skyDome||o.isSprite||o.isPoints||o.isLine)return;
+  if(o.isMesh&&!o.isInstancedMesh&&o.material&&!(o.material.transparent&&o.material.opacity<.5)&&o.material.depthWrite!==false){const h=_srm.intersectObject(o,false)[0];if(h&&h.point.y>best&&h.point.y<300)best=h.point.y}
+  else if(o.isInstancedMesh){const h=_srm.intersectObject(o,false)[0];if(h&&h.point.y>best&&h.point.y<300)best=h.point.y}
+  for(const c of o.children)walk(c)};
+ for(const c of scene.children)walk(c);return best}
+function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,
+ setEditing:on=>{EDIT=!!on;if(EDIT){setAutoRotate(false);goal=null}renderer.domElement.style.cursor=''}}}
 ready.then(()=>{BAO.snapshot();BAOT=window.setTimeout(()=>{if(alive)console.info(`[factoryScene3d] baked AO: ${BAO.bake().toFixed(0)} ms`)},1500)});
 console.info(`[factoryScene3d] scene built: ${(performance.now()-T_BUILD).toFixed(0)} ms, objects ${scene.children.length}`);
 ready.then(()=>console.info(`[factoryScene3d] shaders ready: ${(performance.now()-T_BUILD).toFixed(0)} ms from start`));
-return {landscape:LAND,setSun,setRotateSpeed,setTone,select,setView,getCamera,setOverview,setLabels,setSolar,setAutoRotate,setTime,setMeter,setLevel,setAlarm,setIcons,setHiddenIcons,setSurroundings,ready,attach,detach,dispose}
+return {landscape:LAND,setSun,setRotateSpeed,setTone,select,setView,getCamera,setOverview,setLabels,setSolar,setAutoRotate,setTime,setMeter,setLevel,setAlarm,setIcons,setHiddenIcons,setSurroundings,ready,attach,detach,dispose,editor}
 }
