@@ -378,20 +378,41 @@ export class PlacementEditor {
     if (!d || this.dragging || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 5) return;
     this.setNdc(e);
     if (this.placeAsset) {
-      if (this.items.length >= MAX_ITEMS) return;
-      const p = this.hitPoint(true);
-      if (!p) return;
-      let it: LayoutItem = { id: newItemId(), a: this.placeAsset, p: [p.x, p.y, p.z], r: [0, this.ghostRot, 0] };
-      it = this.applyPlacementSnaps(it, !this.ghostRot);
-      if (!this.snap.surface) it.p[1] = r3(p.y);
-      this.pushHistory();
-      this.setItems([...this.items, it]);
+      this.placeHere(this.placeAsset);
       return;
     }
     this.rc.setFromCamera(this.ndc, this.ctx.camera);
     const h = this.ctx.layer.pick(this.rc);
     this.select(h ? h.id : null);
   };
+  /** วางที่จุด ndc ปัจจุบัน ; คืน id ชิ้นใหม่ */
+  private placeHere(asset: string): string | null {
+    if (this.items.length >= MAX_ITEMS) return null;
+    const p = this.hitPoint(true);
+    if (!p) return null;
+    let it: LayoutItem = { id: newItemId(), a: asset, p: [p.x, p.y, p.z], r: [0, this.ghostRot, 0] };
+    it = this.applyPlacementSnaps(it, !this.ghostRot);
+    if (!this.snap.surface) it.p[1] = r3(p.y);
+    this.pushHistory();
+    this.setItems([...this.items, it]);
+    return it.id;
+  }
+  /** ลากโมเดลจากคลังมาปล่อยในฉาก (drag-and-drop) — วางแล้วเลือกชิ้นนั้นทันที */
+  dropAt(asset: string, clientX: number, clientY: number) {
+    const r = this.ctx.dom.getBoundingClientRect();
+    this.ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.setPlaceAsset(null);
+    const id = this.placeHere(asset);
+    if (id) this.select(id);
+  }
+  /** เงาตัวอย่างระหว่างลากจากคลัง */
+  dragOver(asset: string, clientX: number, clientY: number) {
+    if (this.ghostAsset !== asset) void this.setPlaceAsset(asset);
+    this.onMove({ clientX, clientY, buttons: 0 } as PointerEvent);
+  }
+  dragLeave() {
+    if (this.ghost) this.ghost.visible = false;
+  }
   private onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;

@@ -86,6 +86,7 @@ export default function ScenePlacementPage() {
   const [rowStep, setRowStep] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dragAsset = useRef<string | null>(null);
 
   useEffect(() => {
     load();
@@ -237,7 +238,18 @@ export default function ScenePlacementPage() {
               return (
                 <div
                   key={a.id}
-                  className={`group mb-1 flex items-center gap-2 rounded-lg border px-2 py-1.5 ${on ? 'border-sky-400 bg-sky-50 dark:bg-sky-500/15' : 'border-transparent hover:bg-gray-50 dark:hover:bg-white/5'}`}
+                  draggable={ready}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('application/x-asset', a.id);
+                    e.dataTransfer.effectAllowed = 'copy';
+                    dragAsset.current = a.id;
+                  }}
+                  onDragEnd={() => {
+                    dragAsset.current = null;
+                    ed?.dragLeave();
+                  }}
+                  title={L('คลิกแล้วคลิกในฉาก หรือลากไปปล่อยในฉาก', 'Click then click in the scene, or drag into the scene')}
+                  className={`cursor-grab active:cursor-grabbing group mb-1 flex items-center gap-2 rounded-lg border px-2 py-1.5 ${on ? 'border-sky-400 bg-sky-50 dark:bg-sky-500/15' : 'border-transparent hover:bg-gray-50 dark:hover:bg-white/5'}`}
                 >
                   <button disabled={!ready} className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => ed?.setPlaceAsset(on ? null : a.id)}>
                     <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ background: a.tint !== undefined ? `#${a.tint.toString(16).padStart(6, '0')}33` : 'rgba(127,127,127,.15)' }}>
@@ -272,7 +284,24 @@ export default function ScenePlacementPage() {
 
         {/* ฉาก 3 มิติ */}
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-gray-900">
-          <div ref={hostRef} className="absolute inset-0" />
+          <div
+            ref={hostRef}
+            className="absolute inset-0"
+            onDragOver={(e) => {
+              if (!dragAsset.current) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              ed?.dragOver(dragAsset.current, e.clientX, e.clientY);
+            }}
+            onDragLeave={() => ed?.dragLeave()}
+            onDrop={(e) => {
+              const a = e.dataTransfer.getData('application/x-asset') || dragAsset.current;
+              dragAsset.current = null;
+              if (!a) return;
+              e.preventDefault();
+              ed?.dropAt(a, e.clientX, e.clientY);
+            }}
+          />
           {!ready && (
             <div className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
               {loadErr ? `${L('โหลดฉากไม่สำเร็จ', 'Scene failed to load')}: ${loadErr}` : L('กำลังโหลดฉาก 3 มิติ…', 'Loading 3D scene…')}
@@ -324,7 +353,7 @@ export default function ScenePlacementPage() {
                 {placing
                   ? L('คลิกเพื่อวาง (วางต่อได้) · R หมุน 15° · Esc เลิกวาง', 'Click to place (repeatable) · R rotate 15° · Esc stop')
                   : L(
-                      'เลือกโมเดลทางซ้ายเพื่อวาง · คลิกชิ้นที่วางเพื่อแก้ · W/E/S ย้าย/หมุน/ขยาย · Ctrl+D ทำซ้ำ · Del ลบ · F ซูมไปที่ชิ้น',
+                      'ลากโมเดลจากคลังมาปล่อยในฉาก หรือคลิกโมเดลแล้วคลิกในฉาก · คลิกชิ้นที่วางเพื่อแก้ · W/E/S ย้าย/หมุน/ขยาย · Ctrl+D ทำซ้ำ · Del ลบ · F ซูมไปที่ชิ้น',
                       'Pick an asset to place · click an item to edit · W/E/S move/rotate/scale · Ctrl+D duplicate · Del delete · F focus',
                     )}
               </div>
