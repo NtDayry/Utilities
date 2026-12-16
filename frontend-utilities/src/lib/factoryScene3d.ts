@@ -96,6 +96,8 @@ export interface FactorySceneEditorCtx {
   setEditing: (on: boolean) => void;
   /** ความสูงผิวบนสุด (หลังคา/พื้น) ที่ตำแหน่ง x,z — ไม่นับวัตถุที่จัดวาง */
   surfaceY: (x: number, z: number) => number;
+  /** จุดแรกที่รังสีจากกล้องชนฉาก (พื้น/หลังคา) — ไม่นับวัตถุที่จัดวาง */
+  pickPoint: (rc: THREE.Raycaster) => THREE.Vector3 | null;
 }
 
 export function createFactoryScene(host: HTMLElement, opts: FactorySceneOptions = {}): FactorySceneApi {
@@ -4184,13 +4186,14 @@ const unsubLayout=useSceneLayout.subscribe((s,p)=>{if(s.layout!==p.layout)LAYER.
 LAYER.sync(useSceneLayout.getState().layout);useSceneLayout.getState().load().catch(()=>{});
 const ROADS=[{a:[-GR*.75,MRZ],b:[TUN.XC,MRZ],w:MRH*2},{a:[rdX,-60],b:[rdX,MRZ-MRH],w:rdW}];
 const _srm=new THREE.Raycaster(),_dn=new THREE.Vector3(0,-1,0),_or=new THREE.Vector3();
-function surfaceY(x,z){_or.set(x,400,z);_srm.set(_or,_dn);_srm.far=800;let best=0;
- const walk=o=>{if(!o.visible||o===LAYER.group||o===skyDome||o.isSprite||o.isPoints||o.isLine)return;
-  if(o.isMesh&&!o.isInstancedMesh&&o.material&&!(o.material.transparent&&o.material.opacity<.5)&&o.material.depthWrite!==false){const h=_srm.intersectObject(o,false)[0];if(h&&h.point.y>best&&h.point.y<300)best=h.point.y}
-  else if(o.isInstancedMesh){const h=_srm.intersectObject(o,false)[0];if(h&&h.point.y>best&&h.point.y<300)best=h.point.y}
+function castScene(rc){let best=null;   // จุดตัดแรกของรังสีกับฉาก (ไม่นับวัตถุที่จัดวาง ท้องฟ้า สไปรต์ ผิวโปร่ง)
+ const walk=o=>{if(!o.visible||o===LAYER.group||o===skyDome||o.isSprite||o.isPoints||o.isLine||o.renderOrder<0)return;
+  if(o.isMesh){const m=Array.isArray(o.material)?o.material[0]:o.material;if(m&&m.depthWrite!==false&&!(m.transparent&&m.opacity<.5)){const h=rc.intersectObject(o,false)[0];if(h&&(!best||h.distance<best.distance))best=h}}
   for(const c of o.children)walk(c)};
- for(const c of scene.children)walk(c);return best}
-function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,
+ for(const c of scene.children)walk(c);return best?best.point:null}
+function surfaceY(x,z){_or.set(x,300,z);_srm.set(_or,_dn);_srm.far=600;const p=castScene(_srm);return p&&p.y>0?p.y:0}
+function pickPoint(rc){rc.far=6000;return castScene(rc)}
+function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,pickPoint,
  setEditing:on=>{EDIT=!!on;if(EDIT){setAutoRotate(false);goal=null}renderer.domElement.style.cursor=''}}}
 ready.then(()=>{BAO.snapshot();BAOT=window.setTimeout(()=>{if(alive)console.info(`[factoryScene3d] baked AO: ${BAO.bake().toFixed(0)} ms`)},1500)});
 console.info(`[factoryScene3d] scene built: ${(performance.now()-T_BUILD).toFixed(0)} ms, objects ${scene.children.length}`);

@@ -342,21 +342,12 @@ export class PlacementEditor {
   /** จุดในฉากที่เมาส์ชี้ (ผิวบนสุดของวัตถุ / พื้น y = 0) */
   private hitPoint(precise: boolean): THREE.Vector3 | null {
     this.rc.setFromCamera(this.ndc, this.ctx.camera);
-    const p = new THREE.Vector3();
-    if (!this.rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return null;
     if (precise && this.snap.surface) {
-      // หาจุดตกบนหลังคา: เดินตามรังสีจากกล้อง — ตำแหน่งแรกที่ความสูงรังสีต่ำกว่าผิวบนสุด
-      const o = this.rc.ray.origin, d = this.rc.ray.direction, tEnd = o.distanceTo(p);
-      const step = Math.max(0.5, tEnd / 120);
-      for (let t = 0; t < tEnd; t += step) {
-        const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-        if (y < 60) {
-          const sy = this.ctx.surfaceY(x, z);
-          if (sy > 0.3 && y <= sy) return new THREE.Vector3(x, sy, z);
-        }
-      }
+      const h = this.ctx.pickPoint(this.rc);
+      if (h) return h.y < 0 ? h.setY(0) : h;
     }
-    return p;
+    const p = new THREE.Vector3();
+    return this.rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p);
   }
   private setNdc(e: PointerEvent) {
     const r = this.ctx.dom.getBoundingClientRect();
