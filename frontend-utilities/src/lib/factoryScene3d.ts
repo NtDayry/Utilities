@@ -4127,6 +4127,7 @@ const onUp=e=>{if(EDIT){dn=null;return}if(!dn)return;if(Math.hypot(e.clientX-dn[
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
  const hs=rc.intersectObjects(iconTargets()),hi=hs.find(h=>h.object.userData.isIcon)||hs[0];if(hi){stopAuto();select(hi.object.userData.pickId,e.button!==2);return}   // กดไอคอน/ป้ายตัวเลข: ตัวไอคอนได้ก่อนป้าย (ป้ายอีกตัวอาจบังอยู่)
  const h=rc.intersectObjects(pick.filter(o=>o.visible))[0];if(h){stopAuto();select(h.object.userData.id,e.button!==2)}};   // คลิกซ้าย = ซูมกล้องไปที่จุด + ป้ายรายละเอียด ; คลิกขวา (ไม่ลาก) = แสดงป้ายอย่างเดียว กล้องอยู่ที่เดิม           // คลิก object → หยุดหมุนอัตโนมัติ
+const _iw=new THREE.Vector3(),_iw2=new THREE.Vector3();   // ตำแหน่งโลกของไอคอน (ไอคอนอยู่ในกลุ่มชิ้นอาคาร → position เป็นพิกัดในกลุ่ม)
 const iconTargets=()=>{const a=[];for(const o of ICONS)if(o.visible&&o.userData.pickId){a.push(o);if(o.userData.lb)a.push(o.userData.lb)}return a};
 let mvT=0;const onMove=e=>{if(e.buttons||EDIT)return;const now=performance.now();if(now-mvT<60)return;mvT=now;              // เคอร์เซอร์รูปมือเมื่อชี้ไอคอน
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
@@ -4147,8 +4148,8 @@ function loop(){if(!alive||!running)return;raf=requestAnimationFrame(loop);
  if(cam.position.distanceTo(goal.p)<.05&&ctl.target.distanceTo(goal.t)<.05){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null}}  // จบที่ตำแหน่งตรงเป๊ะ
  ctl.update();updateCompass();TRAF.update(dt);
  _cr.setFromMatrixColumn(cam.matrixWorld,0);
- {const sd=ICONS.filter(o=>!o.userData.top);if(sd.length===2){const a=sd[0].position.dot(_cr)<=sd[1].position.dot(_cr);sd[0].userData.lb.userData.side=a?-1:1;sd[1].userData.lb.userData.side=a?1:-1}}   // มิเตอร์หน้าโรงงาน: ไอคอนที่อยู่ซ้ายบนจอ ป้ายอยู่ซ้าย
- for(const o of ICONS){const k=Math.min(6,Math.max(1,cam.position.distanceTo(o.position)/14)),s2=o.userData.sz*k;o.scale.set(s2,s2,1);o.position.y=o.userData.y0+(s2-o.userData.sz)/2;if(o.userData.sh)o.userData.sh.scale.set(k,1,k);if(o.userData.st){const [m,d,rg]=o.userData.st;m.scale.set(k,1,k);d.scale.setScalar(k);rg.scale.setScalar(k)}   // ไอคอนขยายเมื่อซูมออก
+ {const sd=ICONS.filter(o=>!o.userData.top);if(sd.length===2){const a=sd[0].getWorldPosition(_iw).dot(_cr)<=sd[1].getWorldPosition(_iw2).dot(_cr);sd[0].userData.lb.userData.side=a?-1:1;sd[1].userData.lb.userData.side=a?1:-1}}   // มิเตอร์หน้าโรงงาน: ไอคอนที่อยู่ซ้ายบนจอ ป้ายอยู่ซ้าย
+ for(const o of ICONS){const k=Math.min(6,Math.max(1,cam.position.distanceTo(o.parent===scene?o.position:o.getWorldPosition(_iw))/14)),s2=o.userData.sz*k;o.scale.set(s2,s2,1);o.position.y=o.userData.y0+(s2-o.userData.sz)/2;if(o.userData.sh)o.userData.sh.scale.set(k,1,k);if(o.userData.st){const [m,d,rg]=o.userData.st;m.scale.set(k,1,k);d.scale.setScalar(k);rg.scale.setScalar(k)}   // ไอคอนขยายเมื่อซูมออก
   {const mm=METERS[o.userData.key],on=!!(mm&&mm.al&&mm.al.on),ph=on?.5+.5*Math.sin(now*.0126):1,ha=o.userData.halo;o.material.opacity=on?.55+.45*ph:1;if(o.userData.lb)o.userData.lb.material.opacity=on?.5+.5*ph:1;   // alarm: กะพริบ ~2 ครั้ง/วินาที
    if(ha){ha.visible=on&&o.visible;if(on){ha.position.copy(o.position);ha.scale.set(s2*1.9,s2*1.9,1);ha.material.opacity=.25+.75*ph;ha.material.color.setHex(alc(mm.al).halo)}}}
   const lb=o.userData.lb;if(lb){const lh=s2*.42;lb.scale.set(lh*lb.userData.ar,lh,1);
