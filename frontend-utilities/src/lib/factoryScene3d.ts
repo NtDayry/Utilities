@@ -3562,6 +3562,7 @@ if(CITYV){const AG=new THREE.Group();AG.name='airport';const Bx=(a,b,c)=>new THR
 // กันชน: (1) วิ่งชิดซ้ายตามเลน ขาขึ้น (ไปทางโกดัง) เลน x = rdX-1.5, ขาลง (ไปทางประตู) เลน x = rdX+1.5
 //        (2) โซนเทียบท่า/กลับรถ (ลานโกดัง, หน้าเฟส 1, หน้าเฟส 2) เข้าได้ทีละคัน ต่อคิวตามลำดับที่มาถึง (รอที่จุดรอนอกโซน)
 //        (3) ทุกคันตรวจกรอบรถล่วงหน้าตามระยะเบรก ถ้าจะทับคันอื่นให้หยุดรอ
+const _TRAF0=scene.children.length;   // วัตถุของการจราจร (รถ/รถยก/พาเลท) ตั้งตำแหน่งเป็นพิกัดโลกทุกเฟรม → ห้ามย้ายเข้ากลุ่มชิ้นอาคาร
 const TRAF=(()=>{
  const Y0=.12,LN=rdX-1.5,LS=rdX+1.5,H=Math.PI/2,Bx=(a,b,c)=>new THREE.BoxGeometry(a,b,c),Cy=(a,b,h,n=14)=>new THREE.CylinderGeometry(a,b,h,n);
  const part=(par,ge,m,x,y,z,rx=0,ry=0,rz=0)=>{const o=new THREE.Mesh(ge,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=true;o.receiveShadow=true;par.add(o);return o};
@@ -3974,6 +3975,7 @@ const TRAF=(()=>{
   if(GATE.arm){let open=false;for(const V of VEH)if(V.kind==='truck'&&!V.ghost&&Math.hypot(V.x-rdX,V.z-GATE.z)<14)open=true;
    const a=GATE.arm.rotation,tg=open?1.45:0;a.z+=Math.sign(tg-a.z)*Math.min(Math.abs(tg-a.z),dt*1.2)}}
  return {update,VEH,LOCK}})();
+for(let i=_TRAF0;i<scene.children.length;i++)scene.children[i].userData.traf=1;
 // ตัวเลขมิเตอร์ (ค่าจริงจากหน้าเว็บ — เรียก api.setMeter())
 function setMeter(kind,value,unit){const m=METERS[kind];if(!m)return;if(unit!==undefined)m.unit=unit;m.last=value;const AL=m.al&&m.al.on,C=alc(m.al);
  const v=typeof value==='number'?value.toLocaleString('en-US',m.unit==='%'?{minimumFractionDigits:1,maximumFractionDigits:1}:{maximumFractionDigits:2}):String(value),H=128,P=40,GAP=14,fV='700 56px "Segoe UI", system-ui, sans-serif',fU='600 32px "Segoe UI", system-ui, sans-serif',DOT=30;
@@ -4233,7 +4235,7 @@ const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,
   if(id===undefined&&!o.isLight&&!o.isInstancedMesh){if(o.isSprite||o.isLight)_ob.setFromCenterAndSize(o.position,V(.01,.01,.01));else _ob.setFromObject(o);if(!_ob.isEmpty())id=bldPiece(_ob)}
   return id&&PIECES[id]?id:null};
  const put=(o,id)=>{if(o&&o.parent===scene)PIECES[id].g.attach(o)};
- for(const o of [...scene.children]){if(skip.has(o)||o.isCamera||o.renderOrder<0)continue;const id=pidOf(o);if(!id)continue;put(o,id);
+ for(const o of [...scene.children]){if(skip.has(o)||o.isCamera||o.renderOrder<0||o.userData.traf||o.userData.veh)continue;const id=pidOf(o);if(!id)continue;put(o,id);
   if(o.userData&&o.userData.isIcon){put(o.userData.lb,id);put(o.userData.halo,id);put(o.userData.sh,id);for(const x of o.userData.st||[])put(x,id)}}
  for(const pc of Object.values(PIECES)){let n=0;pc.g.traverse(c=>{if(c.isMesh)n++});pc.n=n}}
 // PIECE_T: id → {p:[dx,dy,dz], r:องศารอบแกนตั้ง, h:ซ่อน}
