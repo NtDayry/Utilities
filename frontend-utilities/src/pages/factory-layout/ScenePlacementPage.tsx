@@ -30,7 +30,7 @@ import PageMeta from '@/components/common/page/PageMeta';
 import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
 import { useFactorySensorSettings } from '@/store/factorySensorSettings';
-import { exportAssetGlb, listAssets, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
+import { deleteModel, exportAssetGlb, listAssets, onAssetsChanged, uploadModel, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
 import { nextPointId, POINT_ID_RE, SYSTEM_BY_KEY, SYSTEMS, type SystemKey } from '@/lib/scene3d/systems';
 import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
 import type { ScenePieceInfo } from '@/lib/factoryScene3d';
@@ -46,7 +46,7 @@ const CATS: { id: AssetCategory | 'all'; th: string; en: string }[] = [
   { id: 'street', th: 'ถนน', en: 'Street' },
   { id: 'structure', th: 'สิ่งก่อสร้าง', en: 'Structures' },
   { id: 'prop', th: 'อุปกรณ์', en: 'Props' },
-  { id: 'custom', th: 'ไฟล์ .glb', en: '.glb files' },
+  { id: 'custom', th: 'นำเข้า .glb', en: 'Imported .glb' },
 ];
 const GRIDS = [0, 0.5, 1, 2, 5, 10];
 
@@ -94,10 +94,13 @@ export default function ScenePlacementPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const dragAsset = useRef<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     load();
-    listAssets().then(setAssets);
+    const refresh = () => listAssets().then(setAssets);
+    refresh();
+    return onAssetsChanged(refresh);
   }, [load]);
 
   // ฉาก 3 มิติ (ใช้ฉากเดียวกับหน้าแผนผัง) + เครื่องมือจัดวาง
@@ -264,6 +267,12 @@ export default function ScenePlacementPage() {
           <div className="border-b border-gray-100 p-2 dark:border-gray-800">
             <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-gray-700 dark:text-gray-200">
               <Layers className="h-4 w-4 text-brand-500" /> {L('คลังโมเดล', 'Asset library')}
+              <button
+                className="ml-auto inline-flex items-center gap-1 rounded-md border border-gray-200 px-1.5 py-0.5 text-[11px] font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5"
+                onClick={() => setImporting(true)}
+              >
+                <Upload className="h-3.5 w-3.5" /> {L('นำเข้าโมเดล', 'Import')}
+              </button>
             </div>
             <div className="relative">
               <Search className="absolute left-2 top-2 h-4 w-4 text-gray-400" />
@@ -314,7 +323,7 @@ export default function ScenePlacementPage() {
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-medium text-gray-800 dark:text-gray-100">{th ? a.name[0] : a.name[1]}</span>
                       <span className="block truncate text-[10px] text-gray-400">
-                        {a.id}
+                        {a.source === 'scene' ? L('จากผังโรงงาน', 'from factory') : a.source === 'upload' ? L('นำเข้า', 'imported') : a.id}
                         {counts.get(a.id) ? ` · ${counts.get(a.id)} ${L('ชิ้น', 'placed')}` : ''}
                       </span>
                     </span>
@@ -326,17 +335,32 @@ export default function ScenePlacementPage() {
                   >
                     <Download className="h-3.5 w-3.5" />
                   </button>
+                  {a.source === 'upload' && (
+                    <button
+                      title={L('ลบโมเดลที่นำเข้า', 'Delete imported model')}
+                      className="hidden rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 group-hover:block dark:hover:bg-red-500/10"
+                      onClick={async () => {
+                        const n = counts.get(a.id) || 0;
+                        if (!window.confirm(L(`ลบโมเดล "${a.name[0]}"${n ? ` (วางอยู่ ${n} ชิ้นในฉาก จะหายไป)` : ''} ? ลบแล้วกู้คืนไม่ได้`, `Delete "${a.name[1]}"${n ? ` (${n} placed will disappear)` : ''}? This cannot be undone.`))) return;
+                        try {
+                          await deleteModel(a.id);
+                        } catch {
+                          window.alert(L('ลบไม่สำเร็จ', 'Delete failed'));
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>
           <p className="border-t border-gray-100 p-2 text-[10px] leading-snug text-gray-400 dark:border-gray-800">
-            {L(
-              'เพิ่มโมเดล .glb: วางไฟล์ใน public/models/ แล้วลงทะเบียนใน public/models/library.json',
-              'Add .glb models: put files in public/models/ and list them in public/models/library.json'
-            )}
+            {L('นำเข้าโมเดล .glb จากโปรแกรม 3D อื่น (Blender, SketchUp ฯลฯ) ด้วยปุ่ม "นำเข้าโมเดล" ด้านบน', 'Import .glb models from other 3D tools with the Import button above')}
           </p>
         </aside>
+        {importing && <ImportModelDialog th={th} onClose={() => setImporting(false)} />}
 
         {/* ฉาก 3 มิติ */}
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-gray-900">
@@ -821,6 +845,100 @@ function SystemTagBox({
       ) : (
         <div className="mt-1 text-[10px] text-gray-400">{L('ไอดีไม่ซ้ำกันทั้งผัง ใช้ผูกกับจุดเซ็นเซอร์ภายหลัง', 'Unique in the layout; used to link sensors later')}</div>
       )}
+    </div>
+  );
+}
+
+/** นำเข้าไฟล์ .glb เข้าคลังโมเดล (เก็บที่ server ใช้ได้ทุกเครื่อง) */
+function ImportModelDialog({ th, onClose }: { th: boolean; onClose: () => void }) {
+  const L = (a: string, b: string) => (th ? a : b);
+  const [file, setFile] = useState<File | null>(null);
+  const [name, setName] = useState('');
+  const [nameEn, setNameEn] = useState('');
+  const [sys, setSys] = useState<SystemKey | ''>('');
+  const [scale, setScale] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const fieldCls = 'h-8 w-full rounded-lg border border-gray-300 bg-white px-2 text-xs text-gray-800 outline-none focus:border-brand-500 dark:border-gray-600 dark:bg-gray-900 dark:text-white';
+  const submit = async () => {
+    if (!file || !name.trim()) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await uploadModel(file, { name: name.trim(), nameEn: nameEn.trim(), sys: sys || undefined, scale });
+      onClose();
+    } catch (e) {
+      const st = (e as { response?: { status?: number } })?.response?.status;
+      setErr(
+        st === 403
+          ? L('ไม่มีสิทธิ์นำเข้าโมเดล', 'No permission to import models')
+          : st === 413
+            ? L('ไฟล์ใหญ่เกิน 40 MB', 'File larger than 40 MB')
+            : st === 400
+              ? L('ไฟล์ไม่ใช่ .glb ที่ถูกต้อง', 'Not a valid .glb file')
+              : L('นำเข้าไม่สำเร็จ', 'Import failed'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div className="w-full max-w-sm rounded-xl bg-white p-4 text-xs shadow-xl dark:bg-gray-900">
+        <div className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+          <Upload className="h-4 w-4 text-brand-500" /> {L('นำเข้าโมเดล 3 มิติ', 'Import 3D model')}
+        </div>
+        <label className="mb-2 block">
+          <span className="mb-1 block text-gray-500">{L('ไฟล์ .glb (ไม่เกิน 40 MB)', '.glb file (max 40 MB)')}</span>
+          <input
+            type="file"
+            accept=".glb,model/gltf-binary"
+            className="block w-full text-xs text-gray-600 file:mr-2 file:rounded-md file:border-0 file:bg-gray-100 file:px-2 file:py-1 dark:text-gray-300 dark:file:bg-white/10"
+            onChange={(e) => {
+              const f = e.target.files?.[0] || null;
+              setFile(f);
+              if (f && !name) setName(f.name.replace(/\.glb$/i, ''));
+            }}
+          />
+        </label>
+        <label className="mb-2 block">
+          <span className="mb-1 block text-gray-500">{L('ชื่อ (ไทย)', 'Name (Thai)')}</span>
+          <input className={fieldCls} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="mb-2 block">
+          <span className="mb-1 block text-gray-500">{L('ชื่อ (อังกฤษ)', 'Name (English)')}</span>
+          <input className={fieldCls} value={nameEn} maxLength={60} onChange={(e) => setNameEn(e.target.value)} />
+        </label>
+        <div className="mb-2 grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="mb-1 block text-gray-500">{L('ระบบ', 'System')}</span>
+            <select className={fieldCls} value={sys} onChange={(e) => setSys(e.target.value as SystemKey | '')}>
+              <option value="">{L('— ไม่กำหนด —', '— none —')}</option>
+              {SYSTEMS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.glyph} {th ? s.th : s.en}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-gray-500">{L('ย่อ/ขยาย (1 = เมตร)', 'Scale (1 = metres)')}</span>
+            <input type="number" min={0.001} step={0.1} className={fieldCls} value={scale} onChange={(e) => setScale(Math.max(0.001, +e.target.value || 1))} />
+          </label>
+        </div>
+        <p className="mb-3 text-[10px] text-gray-400">
+          {L('ไฟล์ส่งออกจาก Blender / SketchUp ฯลฯ เป็น .glb ; ถ้าโมเดลเป็นหน่วยเซนติเมตรให้ใส่ 0.01', 'Export from Blender / SketchUp etc. as .glb; use 0.01 if the model is in centimetres')}
+        </p>
+        {err && <div className="mb-2 text-red-500">{err}</div>}
+        <div className="flex justify-end gap-2">
+          <button className="h-8 rounded-lg border border-gray-300 px-3 text-gray-600 dark:border-gray-600 dark:text-gray-300" disabled={busy} onClick={onClose}>
+            {L('ยกเลิก', 'Cancel')}
+          </button>
+          <button className="h-8 rounded-lg bg-brand-500 px-3 font-medium text-white disabled:opacity-40" disabled={busy || !file || !name.trim()} onClick={submit}>
+            {busy ? L('กำลังนำเข้า…', 'Importing…') : L('นำเข้า', 'Import')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

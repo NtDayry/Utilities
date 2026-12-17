@@ -17,6 +17,7 @@ import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, OBJECTS, type FactoryBuil
 import { locTh } from './locText';
 import { createLayoutLayer, type LayoutLayer } from './scene3d/layoutLayer';
 import { useSceneLayout } from './scene3d/sceneLayout';
+import { registerSceneAssets } from './scene3d/assetLibrary';
 import { QUALITY_PRESETS, getSceneQuality, type SceneQuality } from './scene3d/quality';
 export { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, type FactoryBuilding };
 
@@ -4238,6 +4239,20 @@ const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,
  for(const o of [...scene.children]){if(skip.has(o)||o.isCamera||o.renderOrder<0||o.userData.traf||o.userData.veh)continue;const id=pidOf(o);if(!id)continue;put(o,id);
   if(o.userData&&o.userData.isIcon){put(o.userData.lb,id);put(o.userData.halo,id);put(o.userData.sh,id);for(const x of o.userData.st||[])put(x,id)}}
  for(const pc of Object.values(PIECES)){let n=0;pc.g.traverse(c=>{if(c.isMesh)n++});pc.n=n}}
+// ===== แม่แบบอุปกรณ์จากผังนี้ (เครื่องมือจัดวาง): คัดลอกโมเดลของจุดในผัง (ไม่รวมไอคอน/ป้าย/โซนคลิก/ชิ้นลูก) วางฐานที่ y=0 กึ่งกลาง x,z
+{const TPL=[['o_chiller','chiller'],['o_b5chiller','chiller'],['o_pump','water'],['o_b5tank','water'],['o_whtank','water'],['o_tank14','water'],['o_wmeter','water'],
+  ['o_wt_sbr','wastewater'],['o_wt_sand','wastewater'],['o_wt_eq','wastewater'],['o_wt_final','wastewater'],['o_wt_eqpump','wastewater'],['o_wwtp_panel','wastewater'],
+  ['o_tr1','electrical',['หม้อแปลงไฟฟ้าบนเสา','Pole-mounted transformer']],['o_emeter','electrical'],['o_gen','generator'],
+  ['o_guard',null],['o_whlift',null],['o_canteen',null]];
+ const lbl=new Set(labels);
+ const capture=g=>{const root=new THREE.Group(),skip=new Set();
+  for(const o of g.children){const u=o.userData||{};if(u.isIcon){skip.add(o);for(const k of['lb','halo','sh'])if(u[k])skip.add(u[k]);for(const x of u.st||[])skip.add(x)}}
+  for(const o of g.children){if(skip.has(o)||lbl.has(o)||o.userData.pieceId!==undefined||o.isSprite||o.isLight||o.isInstancedMesh)continue;
+   const k=o.clone(true);const rm=[];k.traverse(c=>{if(c!==k&&(c.isSprite||c.isLine||c.isPoints||c.isLight||c.userData.isIcon||lbl.has(c)))rm.push(c)});for(const c of rm)c.parent&&c.parent.remove(c);
+   if(k.isSprite||k.isLine||k.isPoints)continue;root.add(k)}
+  const bb=new THREE.Box3().setFromObject(root);if(!bb.isEmpty()){const c=bb.getCenter(V());for(const o of root.children)o.position.sub(V(c.x,bb.min.y,c.z))}
+  return root};
+ registerSceneAssets(TPL.map(([id,sys,nm])=>{const pc=PIECES[id];if(!pc||!pc.n)return null;return {id:'scene_'+id,name:nm||[pc.name,pc.en],category:sys?'equipment':'structure',sys:sys||undefined,source:'scene',build:()=>capture(pc.g)}}).filter(Boolean))}
 // PIECE_T: id → {p:[dx,dy,dz], r:องศารอบแกนตั้ง, h:ซ่อน}
 const _py=V(0,1,0);
 function setPiece(id,t){const pc=PIECES[id];if(!pc)return;const p=t&&t.p||[0,0,0],r=t&&+t.r||0;

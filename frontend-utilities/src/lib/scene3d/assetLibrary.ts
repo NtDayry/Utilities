@@ -3,6 +3,8 @@
  *
  * แหล่งโมเดล 2 แบบ:
  *  1) ต้นแบบในตัว (builtinAssets.ts) — สร้างด้วยโค้ด
+ *  1b) แม่แบบจากผัง 3D โรงงาน (registerSceneAssets — คัดลอกโมเดลอุปกรณ์ในฉากเดิม ลงทะเบียนตอนสร้างฉาก)
+ *  1c) ไฟล์ .glb ที่นำเข้าผ่านหน้าเว็บ (เก็บที่ backend: /utilities/settings/scene-models)
  *  2) ไฟล์ .glb / .gltf ใน public/models/ ที่ลงทะเบียนใน public/models/library.json (เช่นโมเดลที่ให้ AI สร้างทีละชิ้น)
  *     รูปแบบ library.json: { "assets": [ { "id": "kiosk", "name": ["ซุ้มขายของ", "Kiosk"], "category": "structure",
  *                                          "file": "kiosk.glb", "scale": 1, "tint": "#2f5fa8", "tintMaterial": "Paint" } ] }
@@ -11,7 +13,9 @@
  * โดยใช้ draw call เท่ากับจำนวนวัสดุของต้นแบบเท่านั้น
  */
 import * as THREE from 'three';
+import { api, API_URL } from '@/api';
 import { BUILTIN_ASSETS, type AssetCategory, type AssetDef } from './builtinAssets';
+import type { SystemKey } from './systems';
 
 export type { AssetCategory, AssetDef };
 
@@ -44,9 +48,95 @@ interface ManifestEntry {
 const MODELS_BASE = `${import.meta.env.BASE_URL || '/'}models/`;
 let fileDefsP: Promise<AssetDef[]> | null = null;
 
-/** รายการ asset ทั้งหมด (ในตัว + จากไฟล์ library.json) */
+// ---------- แม่แบบจากผัง 3D โรงงาน ----------
+let SCENE_DEFS: AssetDef[] = [];
+const listeners = new Set<() => void>();
+/** แจ้งเมื่อรายการ asset เปลี่ยน (ลงทะเบียนแม่แบบจากฉาก / นำเข้า / ลบโมเดล) */
+export function onAssetsChanged(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+const emit = () => listeners.forEach((f) => f());
+/** ลงทะเบียนแม่แบบที่คัดลอกจากโมเดลในผัง 3D โรงงาน (เรียกจาก factoryScene3d ทุกครั้งที่สร้างฉาก) */
+export function registerSceneAssets(defs: AssetDef[]) {
+  SCENE_DEFS = defs;
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__assetLib = { listAssets, loadProto }; // dev: ตรวจคลังจาก console
+  for (const d of defs) {
+    // ต้นแบบที่โหลดไม่สำเร็จก่อนลงทะเบียน (null) → ลองใหม่
+    if (!protoReady.has(d.id)) protoCache.delete(d.id);
+  }
+  emit();
+}
+
+// ---------- โมเดล .glb ที่นำเข้าผ่านหน้าเว็บ ----------
+const MODELS_API = () => `${API_URL.UTILITIES}/settings/scene-models`;
+interface UploadEntry {
+  id: string;
+  name: [string, string];
+  scale?: number;
+  sys?: SystemKey;
+  bytes?: number;
+}
+let uploadP: Promise<AssetDef[]> | null = null;
+let uploadDefs: AssetDef[] = [];
+const UPLOAD = new WeakMap<AssetDef, UploadEntry>();
+function loadUploadDefs(): Promise<AssetDef[]> {
+  if (!uploadP)
+    uploadP = api
+      .get(MODELS_API(), { _skipAuthRedirect: true } as object)
+      .then((r) =>
+        (Array.isArray(r.data?.assets) ? (r.data.assets as UploadEntry[]) : [])
+          .filter((e) => e && typeof e.id === 'string' && Array.isArray(e.name))
+          .map((e) => {
+            const def: AssetDef = {
+              id: e.id,
+              name: e.name,
+              category: 'custom',
+              sys: e.sys,
+              source: 'upload',
+              build: () => {
+                throw new Error('upload asset: use loadProto()');
+              },
+            };
+            UPLOAD.set(def, e);
+            return def;
+          }),
+      )
+      .then((d) => (uploadDefs = d))
+      .catch(() => []);
+  return uploadP;
+}
+/** นำเข้าไฟล์ .glb (ต้องมีสิทธิ์ factory_layout:settings) */
+export async function uploadModel(file: File, meta: { name: string; nameEn?: string; sys?: SystemKey; scale?: number }): Promise<void> {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('name', meta.name);
+  fd.append('name_en', meta.nameEn || '');
+  fd.append('sys', meta.sys || '');
+  fd.append('scale', String(meta.scale || 1));
+  await api.post(MODELS_API(), fd);
+  uploadP = null;
+  emit();
+}
+/** ลบโมเดลที่นำเข้า (ชิ้นที่วางไว้แล้วจะหายจากฉาก) */
+export async function deleteModel(id: string): Promise<void> {
+  await api.delete(`${MODELS_API()}/${id}`);
+  uploadP = null;
+  protoCache.delete(id);
+  protoReady.delete(id);
+  gltfCache.delete(id);
+  emit();
+}
+
+/** ระบบตั้งต้นของ asset (ไม่รอโหลด — ใช้ตอนวางชิ้นใหม่) */
+export function assetSys(id: string): SystemKey | undefined {
+  return (SCENE_DEFS.find((d) => d.id === id) || BUILTIN_ASSETS.find((d) => d.id === id) || uploadDefs.find((d) => d.id === id))?.sys;
+}
+
+/** รายการ asset ทั้งหมด (ในตัว + จากผัง 3D โรงงาน + ที่นำเข้า + จากไฟล์ library.json) */
 export async function listAssets(): Promise<AssetDef[]> {
-  return [...BUILTIN_ASSETS, ...(await loadFileDefs())];
+  const [up, files] = await Promise.all([loadUploadDefs(), loadFileDefs()]);
+  return [...SCENE_DEFS, ...BUILTIN_ASSETS, ...up, ...files];
 }
 export function listBuiltinAssets(): AssetDef[] {
   return BUILTIN_ASSETS;
@@ -89,11 +179,14 @@ function fileDef(e: ManifestEntry): AssetDef {
 }
 
 async function loadGltf(def: AssetDef): Promise<THREE.Object3D> {
-  const e = MANIFEST.get(def)!;
+  const up = UPLOAD.get(def);
+  const e: ManifestEntry = MANIFEST.get(def) || { id: def.id, file: '', scale: up?.scale };
   let p = gltfCache.get(def.id);
   if (!p) {
     p = import('three/examples/jsm/loaders/GLTFLoader.js').then(async ({ GLTFLoader }) => {
-      const g = await new GLTFLoader().loadAsync(MODELS_BASE + e.file);
+      const g = up
+        ? await new GLTFLoader().parseAsync((await api.get(`${MODELS_API()}/${def.id}.glb`, { responseType: 'arraybuffer' })).data as ArrayBuffer, '')
+        : await new GLTFLoader().loadAsync(MODELS_BASE + e.file);
       const root = new THREE.Group();
       const s = g.scene;
       if (e.scale && Number.isFinite(e.scale)) s.scale.setScalar(e.scale);
@@ -124,7 +217,7 @@ async function loadGltf(def: AssetDef): Promise<THREE.Object3D> {
 
 /** สร้าง Object3D ของต้นแบบ (ใช้แสดงตัวอย่าง / ส่งออก .glb) — สร้างใหม่ทุกครั้ง */
 export async function buildAssetObject(def: AssetDef): Promise<THREE.Object3D> {
-  if (def.file) return (await loadGltf(def)).clone(true);
+  if (def.file || def.source === 'upload') return (await loadGltf(def)).clone(true);
   return def.build();
 }
 
@@ -141,7 +234,7 @@ export function loadProto(id: string): Promise<AssetProto | null> {
     p = listAssets().then(async (all) => {
       const def = all.find((d) => d.id === id);
       if (!def) return null;
-      const pr = flatten(def, def.file ? await loadGltf(def) : def.build());
+      const pr = flatten(def, def.file || def.source === 'upload' ? await loadGltf(def) : def.build());
       protoReady.set(id, pr);
       return pr;
     });
@@ -169,7 +262,8 @@ function flatten(def: AssetDef, root: THREE.Object3D): AssetProto {
   const m4 = new THREE.Matrix4();
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.visible || (mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh) return;
+    if (!mesh.isMesh || !mesh.visible || (mesh as unknown as THREE.SkinnedMesh).isSkinnedMesh || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
+    if ((Array.isArray(mesh.material) ? mesh.material : [mesh.material]).every((m) => !m || m.visible === false)) return;
     m4.multiplyMatrices(rootInv, mesh.matrixWorld);
     let g = mesh.geometry.clone().applyMatrix4(m4);
     if (g.index) g = g.toNonIndexed();

@@ -9,9 +9,8 @@
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { FactorySceneEditorCtx, RoadSeg } from '@/lib/factoryScene3d';
-import { loadProto, peekProto } from './assetLibrary';
+import { assetSys, loadProto, peekProto } from './assetLibrary';
 import { itemMatrix } from './layoutLayer';
-import { BUILTIN_ASSETS } from './builtinAssets';
 import { nextPointId } from './systems';
 import { MAX_ITEMS, newItemId, useSceneLayout, type LayoutItem, type PieceMove, type SceneLayout, type Vec3, type WallCfg } from './sceneLayout';
 
@@ -549,7 +548,7 @@ export class PlacementEditor {
     const p = this.hitPoint(true);
     if (!p) return null;
     let it: LayoutItem = { id: newItemId(), a: asset, p: [p.x, p.y, p.z], r: [0, this.ghostRot, 0] };
-    const sys = BUILTIN_ASSETS.find((d) => d.id === asset)?.sys;
+    const sys = assetSys(asset);
     if (sys) {
       it.sys = sys;
       it.pid = nextPointId(sys, this.usedPids());

@@ -3,8 +3,12 @@
 ทุกเครื่องเห็นค่าเดียวกัน: อ่าน = ผู้ใช้ที่ login ; แก้ = ตามสิทธิ์ของ key (EDIT_PERMS)
 """
 import json
+import re
+import secrets
+from pathlib import Path
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 from app.utilities.auth import User, current_user, ensure
 from app.utilities.db import pool
@@ -50,6 +54,90 @@ async def _user_id(user: User) -> int:
 def _check_user_key(key: str) -> None:
     if key not in USER_KEYS:
         raise HTTPException(404, f"unknown user setting: {key}")
+
+
+# ---------- โมเดล 3 มิติที่นำเข้าเอง (.glb) สำหรับเครื่องมือจัดวาง ----------
+# เก็บไฟล์ที่ storage/scene-models/<id>.glb + index.json (รายการ asset) ; อ่าน = ผู้ใช้ที่ login ; เพิ่ม/ลบ = factory_layout:settings
+MODELS_DIR = Path("storage") / "scene-models"
+MODEL_MAX_BYTES = 40 * 1024 * 1024
+MODELS_MAX = 200
+_ID_RE = re.compile(r"^u_[a-z0-9]{10}$")
+_SYS = {"electrical", "water", "purified", "wastewater", "chiller", "boiler", "solar", "air", "generator", "other"}
+
+
+def _models_index() -> list[dict]:
+    try:
+        data = json.loads((MODELS_DIR / "index.json").read_text("utf8"))
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _models_save(items: list[dict]) -> None:
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = MODELS_DIR / "index.json.tmp"
+    tmp.write_text(json.dumps(items, ensure_ascii=False), "utf8")
+    tmp.replace(MODELS_DIR / "index.json")
+
+
+@router.get("/scene-models")
+async def list_scene_models(_: User = Depends(current_user)) -> dict:
+    return {"assets": _models_index()}
+
+
+@router.get("/scene-models/{model_id}.glb")
+async def get_scene_model(model_id: str, _: User = Depends(current_user)):
+    if not _ID_RE.match(model_id) or not (MODELS_DIR / f"{model_id}.glb").is_file():
+        raise HTTPException(404, "model not found")
+    return FileResponse(MODELS_DIR / f"{model_id}.glb", media_type="model/gltf-binary")
+
+
+@router.post("/scene-models")
+async def upload_scene_model(
+    file: UploadFile = File(...),
+    name: str = Form(...),
+    name_en: str = Form(""),
+    sys: str = Form(""),
+    scale: float = Form(1.0),
+    user: User = Depends(current_user),
+) -> dict:
+    ensure(user, "factory_layout:settings")
+    items = _models_index()
+    if len(items) >= MODELS_MAX:
+        raise HTTPException(400, "too many models")
+    data = await file.read(MODEL_MAX_BYTES + 1)
+    if len(data) > MODEL_MAX_BYTES:
+        raise HTTPException(413, "model too large (max 40 MB)")
+    if data[:4] != b"glTF":
+        raise HTTPException(400, "not a .glb file")
+    name = name.strip()[:60]
+    if not name:
+        raise HTTPException(400, "name required")
+    if not (0.001 <= scale <= 1000):
+        raise HTTPException(400, "bad scale")
+    model_id = "u_" + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(10))
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    (MODELS_DIR / f"{model_id}.glb").write_bytes(data)
+    entry = {"id": model_id, "name": [name, (name_en.strip()[:60] or name)], "category": "custom", "scale": scale, "bytes": len(data), "by": user.username}
+    if sys in _SYS:
+        entry["sys"] = sys
+    items.append(entry)
+    _models_save(items)
+    return entry
+
+
+@router.delete("/scene-models/{model_id}")
+async def delete_scene_model(model_id: str, user: User = Depends(current_user)) -> dict:
+    ensure(user, "factory_layout:settings")
+    if not _ID_RE.match(model_id):
+        raise HTTPException(404, "model not found")
+    items = _models_index()
+    left = [x for x in items if x.get("id") != model_id]
+    if len(left) == len(items):
+        raise HTTPException(404, "model not found")
+    _models_save(left)
+    (MODELS_DIR / f"{model_id}.glb").unlink(missing_ok=True)
+    return {"ok": True}
 
 
 @router.get("/me")
