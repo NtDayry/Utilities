@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { loadProto, type AssetProto } from './assetLibrary';
 import type { LayoutItem, SceneLayout } from './sceneLayout';
 import { SYSTEM_BY_KEY } from './systems';
+import { paintIcon } from './sceneIcons';
 
 interface Batch {
   proto: AssetProto;
@@ -40,7 +41,7 @@ function tagKey(it: LayoutItem) {
 }
 function makeTagTex(it: LayoutItem) {
   const sys = SYSTEM_BY_KEY[it.sys!];
-  const H = 96, pad = 18, R = 34;
+  const H = 96, pad = 14, R = 34;
   const title = it.pid || sys.en, sub = it.n || '';
   const cv = document.createElement('canvas');
   const cx = cv.getContext('2d')!;
@@ -65,14 +66,12 @@ function makeTagTex(it: LayoutItem) {
   cx.lineTo(W / 2 + 12, H - 4);
   cx.lineTo(W / 2, H + 16);
   cx.fill();
-  cx.beginPath();
-  cx.arc(pad + R, H / 2, R, 0, Math.PI * 2);
-  cx.fill();
-  cx.fillStyle = '#fff';
-  cx.font = '36px "Segoe UI Emoji", "Apple Color Emoji", system-ui, sans-serif';
-  cx.textAlign = 'center';
+  // ไอคอนเดียวกับผัง 3D (หมุดวงกลม) — วาดที่ 256×256 แล้วย่อลงช่องซ้ายของป้าย
+  const ic = document.createElement('canvas');
+  ic.width = ic.height = 256;
+  paintIcon(ic.getContext('2d'), 256, 256, sys.icon);
+  cx.drawImage(ic, 0, 10, 256, 196, pad - 6, 6, R * 2 + 12, ((R * 2 + 12) * 196) / 256);
   cx.textBaseline = 'middle';
-  cx.fillText(sys.glyph, pad + R, H / 2 + 2);
   cx.textAlign = 'left';
   cx.fillStyle = '#111827';
   cx.font = '700 40px system-ui, sans-serif';

@@ -2,7 +2,9 @@
  * ระบบสาธารณูปโภคที่กำหนดให้ชิ้นในฉากได้ (สัญลักษณ์ลอยเหนือชิ้น + ใช้ผูกจุดเซ็นเซอร์ในอนาคต)
  * key ใช้เก็บใน scene-layout JSON (LayoutItem.sys) — ห้ามเปลี่ยน key เดิม เพิ่มได้อย่างเดียว
  */
-export type SystemKey = 'electrical' | 'water' | 'purified' | 'wastewater' | 'chiller' | 'boiler' | 'solar' | 'air' | 'generator' | 'other';
+export type SystemKey = 'electrical' | 'water' | 'purified' | 'wastewater' | 'chiller' | 'boiler' | 'solar' | 'air' | 'generator';
+/** ชนิดไอคอนของผัง 3D (sceneIcons.ts) */
+export type IconKind = 'bolt' | 'drop' | 'pw' | 'ww' | 'chiller' | 'boiler' | 'solar' | 'air' | 'gen';
 
 export interface SystemDef {
   key: SystemKey;
@@ -10,23 +12,22 @@ export interface SystemDef {
   en: string;
   /** สีประจำระบบ (พื้นป้ายสัญลักษณ์) */
   color: string;
-  /** สัญลักษณ์บนป้าย (วาดด้วย canvas) */
-  glyph: string;
+  /** ไอคอนของผัง 3D ที่ใช้เป็นสัญลักษณ์ระบบ */
+  icon: IconKind;
   /** อักษรย่อนำหน้าไอดีที่แนะนำ เช่น CH-01 */
   prefix: string;
 }
 
 export const SYSTEMS: SystemDef[] = [
-  { key: 'electrical', th: 'ระบบไฟฟ้า', en: 'Electrical', color: '#f59e0b', glyph: '⚡', prefix: 'EL' },
-  { key: 'water', th: 'ระบบประปา', en: 'Water supply', color: '#0ea5e9', glyph: '💧', prefix: 'WS' },
-  { key: 'purified', th: 'น้ำบริสุทธิ์', en: 'Purified water', color: '#10b981', glyph: '💎', prefix: 'PW' },
-  { key: 'wastewater', th: 'บำบัดน้ำเสีย', en: 'Wastewater', color: '#14b8a6', glyph: '♻', prefix: 'WW' },
-  { key: 'chiller', th: 'ชิลเลอร์', en: 'Chiller', color: '#06b6d4', glyph: '❄', prefix: 'CH' },
-  { key: 'boiler', th: 'Boiler', en: 'Boiler', color: '#ef4444', glyph: '🔥', prefix: 'BO' },
-  { key: 'solar', th: 'โซลาร์เซลล์', en: 'Solar', color: '#eab308', glyph: '☀', prefix: 'PV' },
-  { key: 'air', th: 'ลมอัด (CDA)', en: 'Compressed air', color: '#6366f1', glyph: '🌀', prefix: 'CA' },
-  { key: 'generator', th: 'เครื่องปั่นไฟ', en: 'Generator', color: '#f97316', glyph: '⚙', prefix: 'GE' },
-  { key: 'other', th: 'อื่น ๆ', en: 'Other', color: '#64748b', glyph: '●', prefix: 'PT' },
+  { key: 'electrical', th: 'ระบบไฟฟ้า', en: 'Electrical', color: '#f6b73c', icon: 'bolt', prefix: 'EL' },
+  { key: 'water', th: 'ระบบประปา', en: 'Water supply', color: '#4aa8f0', icon: 'drop', prefix: 'WS' },
+  { key: 'purified', th: 'น้ำบริสุทธิ์', en: 'Purified water', color: '#6d74f0', icon: 'pw', prefix: 'PW' },
+  { key: 'wastewater', th: 'บำบัดน้ำเสีย', en: 'Wastewater', color: '#7c9a2e', icon: 'ww', prefix: 'WW' },
+  { key: 'chiller', th: 'ชิลเลอร์', en: 'Chiller', color: '#06b6d4', icon: 'chiller', prefix: 'CH' },
+  { key: 'boiler', th: 'Boiler', en: 'Boiler', color: '#ef5a2f', icon: 'boiler', prefix: 'BO' },
+  { key: 'solar', th: 'โซลาร์เซลล์', en: 'Solar', color: '#f2b705', icon: 'solar', prefix: 'PV' },
+  { key: 'air', th: 'ปั๊มลม (CDA)', en: 'Air compressor (CDA)', color: '#64748b', icon: 'air', prefix: 'CA' },
+  { key: 'generator', th: 'เครื่องปั่นไฟ', en: 'Generator', color: '#f08c3a', icon: 'gen', prefix: 'GE' },
 ];
 
 export const SYSTEM_BY_KEY: Record<string, SystemDef> = Object.fromEntries(SYSTEMS.map((s) => [s.key, s]));

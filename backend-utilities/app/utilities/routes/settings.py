@@ -62,7 +62,7 @@ MODELS_DIR = Path("storage") / "scene-models"
 MODEL_MAX_BYTES = 40 * 1024 * 1024
 MODELS_MAX = 200
 _ID_RE = re.compile(r"^u_[a-z0-9]{10}$")
-_SYS = {"electrical", "water", "purified", "wastewater", "chiller", "boiler", "solar", "air", "generator", "other"}
+_SYS = {"electrical", "water", "purified", "wastewater", "chiller", "boiler", "solar", "air", "generator"}
 
 
 def _models_index() -> list[dict]:

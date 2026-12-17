@@ -32,6 +32,7 @@ import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoad
 import { useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { deleteModel, exportAssetGlb, listAssets, onAssetsChanged, uploadModel, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
 import { nextPointId, POINT_ID_RE, SYSTEM_BY_KEY, SYSTEMS, type SystemKey } from '@/lib/scene3d/systems';
+import { iconDataUrl } from '@/lib/scene3d/sceneIcons';
 import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
 import type { ScenePieceInfo } from '@/lib/factoryScene3d';
 import { useSceneQuality } from '@/lib/scene3d/quality';
@@ -817,12 +818,12 @@ function SystemTagBox({
               if (s.key === sys) return onSet({ sys: undefined });
               onSet(pid ? { sys: s.key } : { sys: s.key, pid: nextPointId(s.key, used) });
             }}
-            className={`flex h-8 items-center justify-center rounded-md border text-base transition ${
-              s.key === sys ? 'border-transparent text-white' : 'border-gray-200 bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800'
+            className={`flex h-9 items-center justify-center rounded-md border-2 transition ${
+              s.key === sys ? '' : 'border-transparent hover:bg-gray-50 dark:hover:bg-gray-800'
             }`}
-            style={s.key === sys ? { background: s.color } : undefined}
+            style={s.key === sys ? { borderColor: s.color, background: `${s.color}22` } : undefined}
           >
-            {s.glyph}
+            <img src={iconDataUrl(s.icon)} alt="" className="h-8 w-8 object-contain" draggable={false} />
           </button>
         ))}
       </div>
@@ -916,7 +917,7 @@ function ImportModelDialog({ th, onClose }: { th: boolean; onClose: () => void }
               <option value="">{L('— ไม่กำหนด —', '— none —')}</option>
               {SYSTEMS.map((s) => (
                 <option key={s.key} value={s.key}>
-                  {s.glyph} {th ? s.th : s.en}
+                  {th ? s.th : s.en}
                 </option>
               ))}
             </select>
