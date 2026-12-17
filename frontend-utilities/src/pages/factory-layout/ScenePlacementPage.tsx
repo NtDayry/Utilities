@@ -31,6 +31,7 @@ import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
 import { useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { exportAssetGlb, listAssets, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
+import { nextPointId, POINT_ID_RE, SYSTEM_BY_KEY, SYSTEMS, type SystemKey } from '@/lib/scene3d/systems';
 import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
 import type { ScenePieceInfo } from '@/lib/factoryScene3d';
 import { useSceneQuality } from '@/lib/scene3d/quality';
@@ -39,6 +40,7 @@ import { PIECE, PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementE
 const CATS: { id: AssetCategory | 'all'; th: string; en: string }[] = [
   { id: 'all', th: 'ทั้งหมด', en: 'All' },
   { id: 'factory', th: 'อาคารโรงงาน', en: 'Factory' },
+  { id: 'equipment', th: 'อุปกรณ์ระบบ', en: 'Equipment' },
   { id: 'vehicle', th: 'ยานพาหนะ', en: 'Vehicles' },
   { id: 'nature', th: 'ต้นไม้', en: 'Nature' },
   { id: 'street', th: 'ถนน', en: 'Street' },
@@ -601,6 +603,14 @@ export default function ScenePlacementPage() {
                   onBlur={(e) => e.target.value !== (item.n || '') && ed?.update(item.id, { n: e.target.value || undefined })}
                 />
               </label>
+              <SystemTagBox
+                key={item.id + 'sys'}
+                th={th}
+                sys={item.sys}
+                pid={item.pid}
+                used={ed ? ed.usedPids(item.id) : new Set()}
+                onSet={(patch) => ed?.update(item.id, patch)}
+              />
               <VecRow label={L('ตำแหน่ง (ม.)', 'Position (m)')} v={item.p} step={0.1} onSet={(i, v) => setVec('p', i, v)} />
               <VecRow label={L('หมุน (องศา)', 'Rotation (°)')} v={item.r || [0, 0, 0]} step={5} onSet={(i, v) => setVec('r', i, v)} />
               <VecRow label={L('ย่อ/ขยาย', 'Scale')} v={item.s || [1, 1, 1]} step={0.1} onSet={(i, v) => setVec('s', i, v)} />
@@ -743,6 +753,74 @@ function VecRow({ label, v, step, onSet }: { label: string; v: Vec3; step: numbe
           </label>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** กำหนดระบบ (สัญลักษณ์) + ไอดีจุดของชิ้น — ใช้ผูกจุดเซ็นเซอร์ในอนาคต */
+function SystemTagBox({
+  th,
+  sys,
+  pid,
+  used,
+  onSet,
+}: {
+  th: boolean;
+  sys?: SystemKey;
+  pid?: string;
+  used: Set<string>;
+  onSet: (patch: { sys?: SystemKey; pid?: string }) => void;
+}) {
+  const L = (a: string, b: string) => (th ? a : b);
+  const [draft, setDraft] = useState(pid || '');
+  useEffect(() => setDraft(pid || ''), [pid]);
+  const v = draft.trim();
+  const err = !v ? '' : !POINT_ID_RE.test(v) ? L('ใช้ได้เฉพาะ A–Z 0–9 - _ . (ไม่เกิน 40 ตัว)', 'Only A–Z 0–9 - _ . (max 40)') : used.has(v) ? L('ไอดีนี้ถูกใช้แล้ว', 'ID already used') : '';
+  const def = sys ? SYSTEM_BY_KEY[sys] : undefined;
+  const commit = () => {
+    if (err || v === (pid || '')) return;
+    onSet({ pid: v || undefined });
+  };
+  return (
+    <div className="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+      <div className="mb-1.5 font-semibold text-gray-700 dark:text-gray-200">{L('ระบบและไอดีจุด', 'System & point ID')}</div>
+      <div className="mb-2 grid grid-cols-5 gap-1">
+        {SYSTEMS.map((s) => (
+          <button
+            key={s.key}
+            title={th ? s.th : s.en}
+            onClick={() => {
+              if (s.key === sys) return onSet({ sys: undefined });
+              onSet(pid ? { sys: s.key } : { sys: s.key, pid: nextPointId(s.key, used) });
+            }}
+            className={`flex h-8 items-center justify-center rounded-md border text-base transition ${
+              s.key === sys ? 'border-transparent text-white' : 'border-gray-200 bg-white hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800'
+            }`}
+            style={s.key === sys ? { background: s.color } : undefined}
+          >
+            {s.glyph}
+          </button>
+        ))}
+      </div>
+      <div className="mb-1 text-[11px] text-gray-500">{def ? (th ? def.th : def.en) : L('ยังไม่กำหนดระบบ (ไม่แสดงสัญลักษณ์)', 'No system (no tag shown)')}</div>
+      <label className="block">
+        <span className="mb-1 block text-gray-500">{L('ไอดีจุด', 'Point ID')}</span>
+        <input
+          className={`h-8 w-full rounded-lg border bg-white px-2 font-mono text-xs text-gray-800 outline-none dark:bg-gray-900 dark:text-white ${
+            err ? 'border-red-400' : 'border-gray-300 focus:border-brand-500 dark:border-gray-600'
+          }`}
+          placeholder={def ? `${def.prefix}-01` : 'PT-01'}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+      </label>
+      {err ? (
+        <div className="mt-1 text-[11px] text-red-500">{err}</div>
+      ) : (
+        <div className="mt-1 text-[10px] text-gray-400">{L('ไอดีไม่ซ้ำกันทั้งผัง ใช้ผูกกับจุดเซ็นเซอร์ภายหลัง', 'Unique in the layout; used to link sensors later')}</div>
+      )}
     </div>
   );
 }

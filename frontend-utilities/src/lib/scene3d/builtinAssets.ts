@@ -9,7 +9,9 @@
  */
 import * as THREE from 'three';
 
-export type AssetCategory = 'factory' | 'vehicle' | 'nature' | 'street' | 'structure' | 'prop' | 'custom';
+import type { SystemKey } from './systems';
+
+export type AssetCategory = 'factory' | 'equipment' | 'vehicle' | 'nature' | 'street' | 'structure' | 'prop' | 'custom';
 
 export interface AssetDef {
   id: string;
@@ -22,6 +24,8 @@ export interface AssetDef {
   build: () => THREE.Object3D;
   /** ไฟล์ .glb (เฉพาะโมเดลจากคลังไฟล์) */
   file?: string;
+  /** ระบบตั้งต้นเมื่อวางชิ้นนี้ (กำหนดสัญลักษณ์/ไอดีจุดให้อัตโนมัติ) */
+  sys?: SystemKey;
 }
 
 // ---------- วัสดุ (ใช้ร่วมกันเมื่อค่าเหมือนกัน → instance ของหลายต้นแบบรวมวัสดุเดียวกันได้) ----------
@@ -418,6 +422,211 @@ function buildGatehouse(): THREE.Object3D {
 
 // ---------- utils ----------
 /** ห่อด้วย Group ราก (ตำแหน่ง 0) — ให้ instancing คำนวณ matrix ของชิ้นย่อยเทียบกับราก */
+// ---------- อุปกรณ์ระบบสาธารณูปโภค (แม่แบบสำหรับผูกจุดเซ็นเซอร์) ----------
+const pipeM = () => M(0x8a9099, { metalness: 0.6, roughness: 0.35 });
+const waterM = () => M(0x3f86b8, { roughness: 0.15, metalness: 0.1 });
+const sludgeM = () => M(0x6f7f4a, { roughness: 0.4 });
+/** ฐานคอนกรีตสี่เหลี่ยม */
+function pad(add: Adder, w: number, d: number, h = 0.2) {
+  add(Bx(w, h, d), concreteM(), 0, h / 2, 0).castShadow = false;
+}
+/** ใบพัดลมระบายความร้อน (มองจากด้านบน) */
+function fanTop(add: Adder, x: number, y: number, z: number, r: number) {
+  add(Cy(r, r, 0.25, 20), M(0x2a2d33), x, y, z);
+  add(Cy(r * 0.92, r * 0.92, 0.04, 20), M(0x5a6069, { metalness: 0.4 }), x, y + 0.14, z);
+  for (let i = 0; i < 4; i++) add(Bx(r * 1.6, 0.02, r * 0.28), M(0x9aa0a8, { metalness: 0.5 }), x, y + 0.17, z, 0, (i * Math.PI) / 4, 0);
+}
+function buildChiller(): THREE.Object3D {
+  // ชิลเลอร์ระบายความร้อนด้วยอากาศ 6 × 2.3 ม. สูง 2.4 ม. พัดลม 2 แถว × 3
+  const [g, add] = group();
+  pad(add, 6.6, 2.9);
+  add(Bx(6, 2.2, 2.3), tintM(0xdfe3e8, { roughness: 0.55, metalness: 0.2 }), 0, 1.3, 0);
+  for (const z of [-1.16, 1.16]) for (let i = 0; i < 6; i++) add(Bx(0.85, 1.4, 0.03), M(0x8d939b, { metalness: 0.6, roughness: 0.4 }), -2.5 + i, 1.35, z);   // คอยล์ระบายความร้อน
+  for (const x of [-1.95, 0, 1.95]) for (const z of [-0.55, 0.55]) fanTop(add, x, 2.5, z, 0.48);
+  add(Bx(0.6, 1.2, 0.5), M(0x2b3138), -3.3, 1, 0);                                   // ตู้ควบคุม
+  for (const z of [-0.5, 0.5]) add(Cy(0.11, 0.11, 1.4, 12).rotateZ(Math.PI / 2), pipeM(), 3.6, 0.8, z);   // ท่อน้ำเย็นเข้า-ออก
+  return wrap(g);
+}
+function buildCoolingTower(): THREE.Object3D {
+  const [g, add] = group();
+  pad(add, 4.4, 4.4);
+  add(Bx(3.8, 3.2, 3.8), tintM(0x3b82c4, { roughness: 0.6 }), 0, 1.8, 0);
+  for (const x of [-1.91, 1.91]) for (let i = 0; i < 7; i++) add(Bx(0.02, 2.4, 0.42), M(0x24384d), x, 1.6, -1.5 + i * 0.5);   // บานเกล็ดอากาศเข้า
+  add(Cy(1.4, 1.6, 0.9, 24), tintM(0x3b82c4, { roughness: 0.6 }), 0, 3.85, 0);
+  fanTop(add, 0, 4.35, 0, 1.25);
+  add(Cy(0.15, 0.15, 1.2, 12).rotateZ(Math.PI / 2), pipeM(), 2.4, 0.6, 0);
+  return wrap(g);
+}
+function buildPump(): THREE.Object3D {
+  // ปั๊มหอยโข่ง + มอเตอร์บนแท่นเหล็ก
+  const [g, add] = group();
+  pad(add, 1.8, 0.9, 0.15);
+  add(Bx(1.6, 0.12, 0.6), M(0x30353c), 0, 0.21, 0);
+  add(Cy(0.26, 0.26, 0.8, 18).rotateZ(Math.PI / 2), tintM(0x2f6db5, { roughness: 0.45, metalness: 0.3 }), -0.25, 0.55, 0);   // มอเตอร์
+  for (let i = 0; i < 6; i++) add(Bx(0.7, 0.03, 0.04), M(0x1f4f88), -0.25, 0.55, 0, (i * Math.PI) / 6, 0, 0);
+  add(Cy(0.3, 0.3, 0.22, 20).rotateZ(Math.PI / 2), M(0x2a5d9c, { metalness: 0.4, roughness: 0.4 }), 0.42, 0.55, 0);   // ตัวหอยโข่ง
+  add(Cy(0.09, 0.09, 0.45, 12), pipeM(), 0.42, 0.95, 0);                          // ท่อจ่ายขึ้น
+  add(Cy(0.1, 0.1, 0.5, 12).rotateZ(Math.PI / 2), pipeM(), 0.78, 0.55, 0);         // ท่อดูด
+  return wrap(g);
+}
+function buildTransformer(): THREE.Object3D {
+  const [g, add] = group();
+  pad(add, 2.4, 2, 0.25);
+  add(Bx(1.5, 1.5, 1.1), tintM(0x7d8a7a, { roughness: 0.6, metalness: 0.2 }), 0, 1, 0);
+  for (const z of [-0.62, 0.62]) for (let i = 0; i < 6; i++) add(Bx(0.05, 1.2, 0.2), M(0x6b7769), -0.6 + i * 0.24, 0.95, z);   // ครีบระบายความร้อน
+  for (let i = 0; i < 3; i++) add(Cy(0.06, 0.09, 0.45, 10), M(0x8a5a3c, { roughness: 0.4 }), -0.4 + i * 0.4, 1.98, -0.2);   // บุชชิ่งแรงสูง
+  for (let i = 0; i < 4; i++) add(Cy(0.04, 0.05, 0.25, 8), M(0xd8d8d0), -0.45 + i * 0.3, 1.87, 0.3);
+  add(Cy(0.22, 0.22, 0.9, 16).rotateZ(Math.PI / 2), M(0x6b7769), 0, 2.05, 0.35);  // ถังน้ำมันสำรอง
+  return wrap(g);
+}
+function buildGenerator(): THREE.Object3D {
+  // เครื่องปั่นไฟในตู้เก็บเสียง
+  const [g, add] = group();
+  pad(add, 4.4, 1.8);
+  add(Bx(4, 1.9, 1.4), tintM(0xe2b01e, { roughness: 0.5, metalness: 0.2 }), 0, 1.15, 0);
+  for (let i = 0; i < 5; i++) add(Bx(0.5, 1.2, 0.03), M(0x3a3d42), -1.5 + i * 0.6, 1.2, 0.71);   // ช่องระบายอากาศ
+  add(Bx(0.7, 0.9, 0.03), M(0x5a5d62), 1.5, 1.15, 0.71);                            // ประตูตู้
+  add(Cy(0.1, 0.1, 0.8, 12), M(0x2a2d33), -1.6, 2.4, 0);                           // ท่อไอเสีย
+  return wrap(g);
+}
+function buildBoiler(): THREE.Object3D {
+  // หม้อไอน้ำแบบท่อไฟ (แนวนอน) + ปล่อง
+  const [g, add] = group();
+  pad(add, 5.6, 2.6);
+  for (const x of [-1.8, 1.8]) add(Bx(0.4, 0.6, 1.6), M(0x30353c), x, 0.5, 0);
+  add(Cy(1.05, 1.05, 4.6, 28).rotateZ(Math.PI / 2), tintM(0xc9ccd2, { metalness: 0.55, roughness: 0.3 }), 0, 1.75, 0);
+  for (const x of [-2.3, 2.3]) add(Cy(1.08, 1.08, 0.1, 28).rotateZ(Math.PI / 2), M(0x6a7078, { metalness: 0.5 }), x, 1.75, 0);
+  add(Bx(0.9, 1.4, 0.9), M(0xb3322a, { roughness: 0.5 }), -2.9, 1.5, 0);           // หัวเผา
+  add(Cy(0.3, 0.3, 3.6, 16), M(0x6a7078, { metalness: 0.5 }), 1.8, 4.3, 0);         // ปล่อง
+  add(Cy(0.12, 0.12, 0.7, 10), pipeM(), 0, 3.1, 0);                                  // ท่อไอน้ำ
+  return wrap(g);
+}
+function buildStorageTank(): THREE.Object3D {
+  // ถังสแตนเลสแนวตั้ง (น้ำบริสุทธิ์ / สารเคมี) บนขา
+  const [g, add] = group();
+  for (const [x, z] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) add(Cy(0.07, 0.07, 1, 8), steelM(), x, 0.5, z);
+  add(Cy(1.1, 1.1, 3.2, 28), tintM(0xd8dde3, { metalness: 0.7, roughness: 0.25 }), 0, 2.6, 0);
+  add(new THREE.SphereGeometry(1.1, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2), tintM(0xd8dde3, { metalness: 0.7, roughness: 0.25 }), 0, 4.2, 0).scale.y = 0.3;
+  add(new THREE.SphereGeometry(1.1, 28, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), tintM(0xd8dde3, { metalness: 0.7, roughness: 0.25 }), 0, 1, 0).scale.y = 0.3;
+  add(Cy(0.04, 0.04, 3, 8), M(0x4aa3df, { roughness: 0.2 }), 1.13, 2.6, 0);         // หลอดวัดระดับ
+  return wrap(g);
+}
+function buildGroundTank(): THREE.Object3D {
+  // ถังเก็บน้ำประปาขนาดใหญ่ทรงเตี้ย (เหล็กเคลือบ) ⌀ 8 ม.
+  const [g, add] = group();
+  add(Cy(4.3, 4.3, 0.3, 40), concreteM(), 0, 0.15, 0).castShadow = false;
+  add(Cy(4, 4, 4.5, 40), tintM(0x5b8fc7, { roughness: 0.5, metalness: 0.2 }), 0, 2.55, 0);
+  for (let i = 1; i < 5; i++) add(Cy(4.02, 4.02, 0.04, 40), M(0x4a7aac), 0, 0.3 + i * 0.9, 0);
+  add(new THREE.ConeGeometry(4.1, 0.9, 40), M(0xc9ccd2, { metalness: 0.4 }), 0, 5.25, 0);
+  for (let i = 0; i < 18; i++) add(Bx(0.05, 0.05, 0.5), steelM(), 4.05, 0.3 + i * 0.27, 0, 0, 0, 0);   // บันไดลิง
+  return wrap(g);
+}
+function buildAerationTank(): THREE.Object3D {
+  // บ่อเติมอากาศ (คอนกรีต 12 × 6 ม.) + น้ำ + เครื่องเติมอากาศ 2 ตัว + ทางเดิน
+  const [g, add] = group();
+  const L = 12, W = 6, H = 1.6, t = 0.3;
+  for (const z of [-W / 2, W / 2]) add(Bx(L + t, H, t), concreteM(), 0, H / 2, z);
+  for (const x of [-L / 2, L / 2]) add(Bx(t, H, W), concreteM(), x, H / 2, 0);
+  add(Bx(L - t, 0.05, W - t), tintM(0x5e8a6a, { roughness: 0.2 }), 0, H - 0.35, 0).castShadow = false;
+  for (const x of [-3, 3]) {
+    add(Cy(0.7, 0.7, 0.35, 16), M(0xd2d6dc, { metalness: 0.3 }), x, H - 0.25, 0);   // ทุ่นเติมอากาศ
+    add(Cy(0.22, 0.25, 0.5, 12), M(0x2f6db5), x, H + 0.1, 0);
+    add(Cy(1.1, 1.1, 0.02, 24), M(0xeef6f2, { roughness: 0.1, transparent: true, opacity: 0.7 }), x, H - 0.31, 0);   // ฟองน้ำ
+  }
+  add(Bx(L + 0.6, 0.08, 0.9), M(0x8a9099, { metalness: 0.5 }), 0, H + 0.05, -W / 2 - 0.3);   // ทางเดิน
+  for (let i = 0; i <= 6; i++) add(Bx(0.05, 1, 0.05), M(0xf2c230), -L / 2 + i * 2, H + 0.55, -W / 2 - 0.72);
+  add(Bx(L + 0.6, 0.05, 0.05), M(0xf2c230), 0, H + 1.05, -W / 2 - 0.72);
+  return wrap(g);
+}
+function buildClarifier(): THREE.Object3D {
+  // ถังตกตะกอนกลม ⌀ 10 ม. + สะพานกวาดตะกอน
+  const [g, add] = group();
+  add(Cy(5.15, 5.15, 1.8, 40), concreteM(), 0, 0.9, 0);
+  add(Cy(4.85, 4.85, 0.05, 40), waterM(), 0, 1.6, 0).castShadow = false;
+  add(Cy(0.8, 0.8, 0.9, 20), M(0xc9ccd2), 0, 1.9, 0);
+  add(Bx(10.6, 0.25, 0.9), M(0x8a9099, { metalness: 0.5 }), 0, 2.05, 0);
+  for (const s of [-1, 1]) for (const z of [-0.45, 0.45]) add(Bx(0.05, 0.9, 0.05), M(0xf2c230), s * 2.5, 2.6, z);
+  add(Bx(5.4, 0.05, 0.05), M(0xf2c230), 2.6, 3.05, 0.45);
+  add(Bx(5.4, 0.05, 0.05), M(0xf2c230), -2.6, 3.05, 0.45);
+  return wrap(g);
+}
+function buildSludgePond(): THREE.Object3D {
+  // บ่อพักตะกอน / บ่อปรับสภาพ (ดินขอบลาด) 10 × 8 ม.
+  const [g, add] = group();
+  add(Bx(10, 0.6, 8), M(0x9c8f72, { roughness: 1 }), 0, 0.3, 0).castShadow = false;
+  add(Bx(8.6, 0.05, 6.6), sludgeM(), 0, 0.58, 0).castShadow = false;
+  add(Cy(0.12, 0.12, 2, 10).rotateZ(Math.PI / 2), pipeM(), 5.6, 0.5, 2);
+  return wrap(g);
+}
+function buildRoUnit(): THREE.Object3D {
+  // ชุดกรอง RO บนโครงเหล็ก: ไส้กรอง 2 แถว × 4 + ถังกรองหยาบ 2 ใบ + ตู้ควบคุม
+  const [g, add] = group();
+  pad(add, 4.6, 1.8, 0.1);
+  for (const x of [-1.8, 1.8]) for (const z of [-0.6, 0.6]) add(Bx(0.08, 1.8, 0.08), steelM(), x, 1, z);
+  for (const y of [0.8, 1.4]) for (let i = 0; i < 4; i++) add(Cy(0.11, 0.11, 3.4, 14).rotateZ(Math.PI / 2), tintM(0xf2f4f7, { roughness: 0.35 }), 0, y, -0.45 + i * 0.3);
+  for (const x of [-2.6, 2.6]) add(Cy(0.35, 0.35, 1.6, 18), M(0x2f6db5, { roughness: 0.4 }), x, 0.9, 0);
+  add(Bx(0.7, 1.2, 0.35), M(0xe8e9eb), 0, 0.7, 0.85);
+  return wrap(g);
+}
+function buildAirCompressor(): THREE.Object3D {
+  const [g, add] = group();
+  pad(add, 3.2, 1.6, 0.12);
+  add(Bx(1.6, 1.7, 1.1), tintM(0x2f6db5, { roughness: 0.5 }), -0.6, 0.97, 0);
+  for (let i = 0; i < 4; i++) add(Bx(0.03, 1, 0.8), M(0x1f3f66), -1.41, 1, -0.3 + i * 0.2);
+  add(Cy(0.45, 0.45, 1.6, 18), M(0xd8dde3, { metalness: 0.5 }), 0.9, 1, 0);       // ถังลม
+  add(Cy(0.06, 0.06, 0.8, 8).rotateZ(Math.PI / 2), pipeM(), 0.2, 1.5, 0);
+  return wrap(g);
+}
+function buildAhu(): THREE.Object3D {
+  // เครื่องส่งลมเย็น (AHU) + ท่อลม
+  const [g, add] = group();
+  pad(add, 5.6, 2.2, 0.12);
+  add(Bx(5, 1.8, 1.8), tintM(0xe6e8eb, { roughness: 0.5, metalness: 0.2 }), 0, 1.02, 0);
+  for (let i = 0; i < 4; i++) add(Bx(0.02, 1.6, 1.6), M(0xa9aeb5), -1.9 + i * 1.25, 1.02, 0);
+  add(Bx(1.2, 0.9, 1.2), M(0xb8bcc4, { metalness: 0.6 }), 2.2, 2.35, 0);            // ท่อลมจ่าย
+  for (const z of [-0.5, 0.5]) add(Cy(0.08, 0.08, 1, 10).rotateZ(Math.PI / 2), M(0x3d74b8), -3, 0.6, z);   // ท่อน้ำเย็น
+  return wrap(g);
+}
+function buildSolarArray(): THREE.Object3D {
+  // แผงโซลาร์บนพื้น 2 แถว × 5 แผง เอียง 15°
+  const [g, add] = group();
+  const pv = M(0x1d3557, { metalness: 0.5, roughness: 0.25 });
+  for (let i = 0; i < 5; i++) for (const z of [-0.55, 0.55]) {
+    const x = -4.4 + i * 2.2;
+    add(Bx(2.1, 0.05, 1.05), pv, x, 1 + z * -0.27, z, -0.26, 0, 0);
+  }
+  for (let i = 0; i < 6; i++) for (const z of [-0.9, 0.9]) add(Bx(0.06, z < 0 ? 1.35 : 0.75, 0.06), steelM(), -5.5 + i * 2.2, z < 0 ? 0.68 : 0.38, z);
+  return wrap(g);
+}
+function buildElectricPanel(): THREE.Object3D {
+  // ตู้ไฟ MDB 3 ตู้ + มิเตอร์
+  const [g, add] = group();
+  add(Bx(2.6, 0.1, 0.9), concreteM(), 0, 0.05, 0);
+  for (let i = 0; i < 3; i++) {
+    add(Bx(0.82, 2, 0.6), tintM(0xd8dbdf, { roughness: 0.5, metalness: 0.3 }), -0.85 + i * 0.85, 1.1, 0);
+    add(Bx(0.04, 1.8, 0.02), M(0x7a7f87), -0.85 + i * 0.85 + 0.38, 1.1, 0.31);
+    add(Bx(0.3, 0.22, 0.02), M(0x1a2a3a, { emissive: 0x2a7f6a, emissiveIntensity: 0.4 }), -0.85 + i * 0.85, 1.55, 0.31);   // จอมิเตอร์
+  }
+  return wrap(g);
+}
+function buildWaterMeter(): THREE.Object3D {
+  // มิเตอร์น้ำบนท่อ + บ่อพัก
+  const [g, add] = group();
+  add(Bx(1.6, 0.3, 0.9), concreteM(), 0, 0.15, 0);
+  add(Cy(0.1, 0.1, 1.8, 12).rotateZ(Math.PI / 2), pipeM(), 0, 0.5, 0);
+  add(Cy(0.2, 0.2, 0.35, 16).rotateZ(Math.PI / 2), M(0x2f6db5), 0, 0.5, 0);
+  add(Cy(0.14, 0.14, 0.1, 16), M(0x1d1f23), 0, 0.72, 0);
+  for (const x of [-0.55, 0.55]) add(Cy(0.04, 0.04, 0.3, 8), M(0xc42b2b), x, 0.7, 0);   // วาล์ว
+  return wrap(g);
+}
+function buildPipeRun(): THREE.Object3D {
+  // ท่อคู่บนขาตั้ง 6 ม. (ต่อกันเป็นแนวได้)
+  const [g, add] = group();
+  for (const x of [-2.5, 2.5]) { add(Bx(0.1, 1.2, 0.1), steelM(), x, 0.6, 0); add(Bx(0.1, 0.08, 0.9), steelM(), x, 1.2, 0); }
+  for (const z of [-0.25, 0.25]) add(Cy(0.12, 0.12, 6, 14).rotateZ(Math.PI / 2), tintM(0x3d74b8, { roughness: 0.4, metalness: 0.3 }), 0, 1.36, z);
+  return wrap(g);
+}
+
 function wrap(inner: THREE.Object3D): THREE.Object3D {
   const root = new THREE.Group();
   root.add(inner);
@@ -458,7 +667,6 @@ export const BUILTIN_ASSETS: AssetDef[] = [
   { id: 'fence_3m', name: ['รั้วตาข่าย 3 ม.', 'Mesh fence 3 m'], category: 'structure', tint: 0x5d7f5a, build: buildFence },
   { id: 'shelter', name: ['โรงจอดหลังคา', 'Shelter'], category: 'structure', tint: 0x2f5fa8, build: buildShelter },
   { id: 'container_20ft', name: ['ตู้คอนเทนเนอร์ 20 ฟุต', '20 ft container'], category: 'structure', tint: 0x2f6ea8, build: buildContainer },
-  { id: 'water_tank', name: ['ถังเก็บน้ำ', 'Water tank'], category: 'structure', tint: 0x3d74b8, build: buildWaterTank },
   { id: 'bench', name: ['ม้านั่ง', 'Bench'], category: 'prop', tint: 0x9a6a3c, build: buildBench },
   { id: 'factory_hall', name: ['อาคารโรงงาน 40×20 ม.', 'Factory hall 40×20 m'], category: 'factory', tint: 0xe9ecef, build: buildFactoryHall },
   { id: 'factory_sawtooth', name: ['โรงงานหลังคาฟันเลื่อย', 'Sawtooth-roof factory'], category: 'factory', tint: 0xe2e6ea, build: buildSawtooth },
@@ -467,5 +675,24 @@ export const BUILTIN_ASSETS: AssetDef[] = [
   { id: 'chimney', name: ['ปล่องควัน 26 ม.', 'Chimney 26 m'], category: 'factory', tint: 0xd22d2d, build: buildChimney },
   { id: 'silo', name: ['ไซโล', 'Silo'], category: 'factory', tint: 0xc9ced6, build: buildSilo },
   { id: 'gatehouse', name: ['ป้อมยาม + ไม้กั้น', 'Gatehouse + barrier'], category: 'factory', tint: 0xf4f4f2, build: buildGatehouse },
+  { id: 'chiller_unit', name: ['ชิลเลอร์ (ระบายความร้อนด้วยอากาศ)', 'Air-cooled chiller'], category: 'equipment', tint: 0xdfe3e8, sys: 'chiller', build: buildChiller },
+  { id: 'cooling_tower', name: ['หอผึ่งเย็น', 'Cooling tower'], category: 'equipment', tint: 0x3b82c4, sys: 'chiller', build: buildCoolingTower },
+  { id: 'ahu', name: ['เครื่องส่งลมเย็น (AHU)', 'Air handling unit'], category: 'equipment', tint: 0xe6e8eb, sys: 'chiller', build: buildAhu },
+  { id: 'pump_set', name: ['ปั๊มน้ำ + มอเตอร์', 'Pump set'], category: 'equipment', tint: 0x2f6db5, sys: 'water', build: buildPump },
+  { id: 'ground_tank', name: ['ถังเก็บน้ำประปา ⌀ 8 ม.', 'Water storage tank ⌀ 8 m'], category: 'equipment', tint: 0x5b8fc7, sys: 'water', build: buildGroundTank },
+  { id: 'water_tank', name: ['ถังเก็บน้ำ', 'Water tank'], category: 'equipment', tint: 0x3d74b8, sys: 'water', build: buildWaterTank },
+  { id: 'water_meter', name: ['มิเตอร์น้ำ', 'Water meter'], category: 'equipment', sys: 'water', build: buildWaterMeter },
+  { id: 'pipe_run', name: ['แนวท่อ 6 ม.', 'Pipe run 6 m'], category: 'equipment', tint: 0x3d74b8, sys: 'water', build: buildPipeRun },
+  { id: 'storage_tank', name: ['ถังสแตนเลส (น้ำบริสุทธิ์/สารเคมี)', 'Stainless tank'], category: 'equipment', tint: 0xd8dde3, sys: 'purified', build: buildStorageTank },
+  { id: 'ro_unit', name: ['ชุดกรอง RO', 'RO unit'], category: 'equipment', tint: 0xf2f4f7, sys: 'purified', build: buildRoUnit },
+  { id: 'aeration_tank', name: ['บ่อเติมอากาศ 12 × 6 ม.', 'Aeration tank 12 × 6 m'], category: 'equipment', tint: 0x5e8a6a, sys: 'wastewater', build: buildAerationTank },
+  { id: 'clarifier', name: ['ถังตกตะกอน ⌀ 10 ม.', 'Clarifier ⌀ 10 m'], category: 'equipment', sys: 'wastewater', build: buildClarifier },
+  { id: 'sludge_pond', name: ['บ่อพักตะกอน 10 × 8 ม.', 'Sludge pond 10 × 8 m'], category: 'equipment', sys: 'wastewater', build: buildSludgePond },
+  { id: 'transformer', name: ['หม้อแปลงไฟฟ้า', 'Transformer'], category: 'equipment', tint: 0x7d8a7a, sys: 'electrical', build: buildTransformer },
+  { id: 'electric_panel', name: ['ตู้ไฟ MDB + มิเตอร์', 'MDB panel + meter'], category: 'equipment', tint: 0xd8dbdf, sys: 'electrical', build: buildElectricPanel },
+  { id: 'generator_set', name: ['เครื่องปั่นไฟ', 'Generator set'], category: 'equipment', tint: 0xe2b01e, sys: 'generator', build: buildGenerator },
+  { id: 'boiler_unit', name: ['หม้อไอน้ำ (Boiler)', 'Fire-tube boiler'], category: 'equipment', tint: 0xc9ccd2, sys: 'boiler', build: buildBoiler },
+  { id: 'solar_array', name: ['แผงโซลาร์บนพื้น 10 แผง', 'Ground solar array (10)'], category: 'equipment', sys: 'solar', build: buildSolarArray },
+  { id: 'air_compressor', name: ['ปั๊มลม + ถังลม', 'Air compressor'], category: 'equipment', tint: 0x2f6db5, sys: 'air', build: buildAirCompressor },
   { id: 'ac_unit', name: ['คอมเพรสเซอร์แอร์', 'AC condenser'], category: 'prop', tint: 0xe8e8e4, build: buildAcUnit },
 ];

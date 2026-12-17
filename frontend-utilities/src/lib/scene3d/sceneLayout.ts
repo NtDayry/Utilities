@@ -10,6 +10,7 @@
  * เก็บในฐานข้อมูลเป็นการตั้งค่าส่วนกลาง key 'scene-layout' (/api/utilities/settings/scene-layout) — ทุกเครื่องเห็นฉากเดียวกัน
  * แก้ได้เฉพาะผู้มีสิทธิ์ factory_layout:settings
  */
+import { POINT_ID_RE, SYSTEM_BY_KEY, type SystemKey } from './systems';
 import { create } from 'zustand';
 import { api, API_URL } from '@/api';
 
@@ -27,6 +28,10 @@ export interface LayoutItem {
   c?: string;
   /** ป้ายชื่อ (ไม่บังคับ) */
   n?: string;
+  /** ระบบที่ชิ้นนี้สังกัด (systems.ts) → สัญลักษณ์ลอยเหนือชิ้น */
+  sys?: SystemKey;
+  /** ไอดีจุด (ใช้ผูกเซ็นเซอร์/ข้อมูลสดในอนาคต) — ไม่ซ้ำกันทั้ง layout */
+  pid?: string;
 }
 /** การย้ายชิ้นอาคาร/จุดของโรงงานเดิม: p = ระยะเลื่อนจากตำแหน่งเดิม (เมตร), r = หมุนรอบแกนตั้ง (องศา), h = ซ่อน */
 export interface PieceMove {
@@ -98,7 +103,7 @@ export function cleanLayout(raw: unknown): SceneLayout {
     return l;
   };
   if (!Array.isArray(src)) return extra(emptyLayout());
-  const seen = new Set<string>();
+  const seen = new Set<string>(), pids = new Set<string>();
   const items: LayoutItem[] = [];
   for (const x of src.slice(0, MAX_ITEMS)) {
     if (!x || typeof x !== 'object') continue;
@@ -114,6 +119,8 @@ export function cleanLayout(raw: unknown): SceneLayout {
     if (s.some((v) => v !== 1)) it.s = s;
     if (typeof o.c === 'string' && /^#[0-9a-f]{6}$/i.test(o.c)) it.c = o.c.toLowerCase();
     if (typeof o.n === 'string' && o.n.trim()) it.n = o.n.trim().slice(0, 60);
+    if (typeof o.sys === 'string' && SYSTEM_BY_KEY[o.sys]) it.sys = o.sys as SystemKey;
+    if (typeof o.pid === 'string' && POINT_ID_RE.test(o.pid.trim()) && !pids.has(o.pid.trim())) pids.add((it.pid = o.pid.trim()));
     items.push(it);
   }
   return extra({ version: 1, items });

@@ -11,6 +11,8 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import type { FactorySceneEditorCtx, RoadSeg } from '@/lib/factoryScene3d';
 import { loadProto, peekProto } from './assetLibrary';
 import { itemMatrix } from './layoutLayer';
+import { BUILTIN_ASSETS } from './builtinAssets';
+import { nextPointId } from './systems';
 import { MAX_ITEMS, newItemId, useSceneLayout, type LayoutItem, type PieceMove, type SceneLayout, type Vec3, type WallCfg } from './sceneLayout';
 
 /** id ที่ส่งให้ onSelect เมื่อเลือกชิ้นอาคารเดิม = PIECE + id อาคาร */
@@ -174,6 +176,10 @@ export class PlacementEditor {
     this.setItems(this.items.filter((i) => i.id !== id));
     if (id === this.selected) this.select(null);
   }
+  /** ไอดีจุดที่ใช้แล้วทั้ง layout */
+  usedPids(except?: string): Set<string> {
+    return new Set(this.items.filter((i) => i.pid && i.id !== except).map((i) => i.pid!));
+  }
   /** ทำซ้ำชิ้นที่เลือก n ชิ้น เรียงเป็นแถวตามแกน x ของชิ้น (ระยะ step เมตร) */
   duplicate(count = 1, step = 0, id = this.selected) {
     const src = this.items.find((i) => i.id === id);
@@ -188,6 +194,11 @@ export class PlacementEditor {
     const out: LayoutItem[] = [];
     for (let k = 1; k <= n; k++) {
       const it: LayoutItem = { ...src, id: newItemId(), p: [r3(src.p[0] + dx * k), src.p[1], r3(src.p[2] + dz * k)] };
+      if (src.pid) {
+        const used = this.usedPids();
+        for (const o of out) if (o.pid) used.add(o.pid);
+        it.pid = src.sys ? nextPointId(src.sys, used) : undefined;
+      }
       if (this.snap.surface) it.p[1] = r3(this.ctx.surfaceY(it.p[0], it.p[2]));
       out.push(it);
     }
@@ -538,6 +549,11 @@ export class PlacementEditor {
     const p = this.hitPoint(true);
     if (!p) return null;
     let it: LayoutItem = { id: newItemId(), a: asset, p: [p.x, p.y, p.z], r: [0, this.ghostRot, 0] };
+    const sys = BUILTIN_ASSETS.find((d) => d.id === asset)?.sys;
+    if (sys) {
+      it.sys = sys;
+      it.pid = nextPointId(sys, this.usedPids());
+    }
     it = this.applyPlacementSnaps(it, !this.ghostRot);
     if (!this.snap.surface) it.p[1] = r3(p.y);
     this.pushHistory();
@@ -609,5 +625,7 @@ function clean(it: LayoutItem): LayoutItem {
   if (it.s && it.s.some((v) => v !== 1)) o.s = it.s;
   if (it.c) o.c = it.c;
   if (it.n) o.n = it.n;
+  if (it.sys) o.sys = it.sys;
+  if (it.pid) o.pid = it.pid;
   return o;
 }
