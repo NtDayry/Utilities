@@ -22,16 +22,18 @@ ALLOWED_KEYS = {
     "pump-station-tank",  # lib/tankCalculations.ts — ขนาดบ่อประปาหลัก (ใช้คำนวณปริมาตร)
     "alarm-display",  # lib/alarmDisplay.ts — การแจ้งเตือนบนหน้าจอแยกตามความรุนแรง (กระดิ่ง / ผัง 3D / เสียง / popup)
     "scene-layout",  # lib/scene3d/sceneLayout.ts — วัตถุที่จัดวางในฉาก 3 มิติ (asset id + ตำแหน่ง/หมุน/ขนาด) จากเครื่องมือจัดวาง
+    "scene-layout-default",  # ฉากค่าเริ่มต้นสำหรับปุ่ม "คืนค่าเริ่มต้น" (รูปแบบเดียวกับ scene-layout) ; ไม่มี = โรงงานตามแบบเดิม
 }
 MAX_BYTES = 64 * 1024
 # key ที่ข้อมูลใหญ่กว่าปกติ (ฉาก 3 มิติ: สูงสุด 4,000 ชิ้น × ~100 ไบต์)
-KEY_MAX_BYTES = {"scene-layout": 512 * 1024}
+KEY_MAX_BYTES = {"scene-layout": 512 * 1024, "scene-layout-default": 512 * 1024}
 # สิทธิ์แก้ไขของแต่ละ key
 EDIT_PERMS = {
     "factory-sensors": "factory_layout:settings",
     "pump-station-tank": "water:settings",
     "alarm-display": "alarm:display_settings",
     "scene-layout": "factory_layout:settings",
+    "scene-layout-default": "factory_layout:settings",
 }
 # ส่วนของ 'factory-sensors' ที่แก้ได้เฉพาะ super admin (เพิ่ม/ลบรายการช่องรายละเอียดของแต่ละจุด)
 SUPER_ADMIN_PARTS = {"factory-sensors": ("extraFields", "removedFields")}

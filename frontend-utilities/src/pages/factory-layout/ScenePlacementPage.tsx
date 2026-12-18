@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
+  BookmarkCheck,
   Box,
   Copy,
   Crosshair,
@@ -19,6 +20,7 @@ import {
   Redo2,
   RotateCw,
   Route,
+  RotateCcw,
   Save,
   Scaling,
   Search,
@@ -34,7 +36,7 @@ import { useFactorySensorSettings } from '@/store/factorySensorSettings';
 import { deleteModel, exportAssetGlb, listAssets, onAssetsChanged, uploadModel, type AssetCategory, type AssetDef } from '@/lib/scene3d/assetLibrary';
 import { nextPointId, POINT_ID_RE, SYSTEM_BY_KEY, SYSTEMS, type SystemKey } from '@/lib/scene3d/systems';
 import { iconDataUrl } from '@/lib/scene3d/sceneIcons';
-import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
+import { cleanLayout, emptyLayout, loadDefaultLayout, saveDefaultLayout, useSceneLayout, type LayoutItem, type PieceMove, type SceneLayout, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
 import type { FactorySceneApi, ScenePieceInfo } from '@/lib/factoryScene3d';
 import { DataSourceBox, PlacementLive } from '@/components/factory-layout/PlacedPointPanel';
 import { useSceneQuality } from '@/lib/scene3d/quality';
@@ -202,6 +204,41 @@ export default function ScenePlacementPage() {
   const onSave = async () => {
     if (await save()) flash(L('บันทึกฉากแล้ว', 'Layout saved'));
   };
+  const [busyDefault, setBusyDefault] = useState(false);
+  const layoutInfo = (l: SceneLayout) =>
+    L(
+      `ชิ้นที่วาง ${l.items.length} · อาคารเดิมที่ย้าย ${Object.keys(l.pieces || {}).length}${l.wall ? ' · ปรับกำแพง' : ''}`,
+      `${l.items.length} placed · ${Object.keys(l.pieces || {}).length} moved buildings${l.wall ? ' · wall edited' : ''}`,
+    );
+  const setAsDefault = async () => {
+    setBusyDefault(true);
+    try {
+      const old = await loadDefaultLayout();
+      const ask = L(`เก็บฉากที่เห็นตอนนี้เป็นค่าเริ่มต้น ?\n${layoutInfo(layout)}`, `Keep the current scene as the default?\n${layoutInfo(layout)}`);
+      const warn = old ? L(`\n\nค่าเริ่มต้นเดิมจะถูกแทนที่: ${layoutInfo(old)}`, `\n\nThis replaces the previous default: ${layoutInfo(old)}`) : '';
+      if (!window.confirm(ask + warn)) return;
+      await saveDefaultLayout(layout);
+      flash(L('ตั้งเป็นค่าเริ่มต้นแล้ว', 'Saved as default'));
+    } catch {
+      window.alert(L('ตั้งค่าเริ่มต้นไม่สำเร็จ', 'Could not save the default'));
+    } finally {
+      setBusyDefault(false);
+    }
+  };
+  const restoreDefault = async () => {
+    setBusyDefault(true);
+    try {
+      const l = await loadDefaultLayout();
+      const what = l ? layoutInfo(l) : L('โรงงานตามแบบเดิม ไม่มีชิ้นที่วางเพิ่ม', 'the original factory with nothing added');
+      if (!window.confirm(L(`คืนฉากเป็นค่าเริ่มต้น ?\n${what}\n\nกดย้อนกลับได้ และยังไม่มีผลจนกว่าจะกด "บันทึกฉาก"`, `Restore the default scene?\n${what}\n\nYou can undo, and nothing changes until you press "Save layout".`))) return;
+      ed?.replaceLayout(l ?? emptyLayout());
+      flash(L('คืนค่าเริ่มต้นแล้ว (ยังไม่บันทึก)', 'Default restored (not saved)'));
+    } catch {
+      window.alert(L('โหลดค่าเริ่มต้นไม่สำเร็จ', 'Could not load the default'));
+    } finally {
+      setBusyDefault(false);
+    }
+  };
   const exportJson = () => download('scene-layout.json', new Blob([JSON.stringify(cleanLayout(layout), null, 1)], { type: 'application/json' }));
   const importJson = async (f: File) => {
     try {
@@ -253,6 +290,12 @@ export default function ScenePlacementPage() {
           </SmallBtn>
           <SmallBtn onClick={exportJson} icon={<Download className="h-3.5 w-3.5" />}>
             {L('ส่งออก JSON', 'Export JSON')}
+          </SmallBtn>
+          <SmallBtn disabled={busyDefault || !loaded || !ready} onClick={setAsDefault} icon={<BookmarkCheck className="h-3.5 w-3.5" />}>
+            {L('ตั้งเป็นค่าเริ่มต้น', 'Set as default')}
+          </SmallBtn>
+          <SmallBtn disabled={busyDefault || saving || !loaded || !ready} onClick={restoreDefault} icon={<RotateCcw className="h-3.5 w-3.5" />}>
+            {L('คืนค่าเริ่มต้น', 'Restore default')}
           </SmallBtn>
           <SmallBtn disabled={!dirty || saving} onClick={revert}>
             {L('ยกเลิกการแก้ไข', 'Discard')}

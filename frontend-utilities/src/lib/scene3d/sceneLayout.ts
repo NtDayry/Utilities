@@ -176,6 +176,21 @@ function cleanPieces(raw: unknown): Record<string, PieceMove> | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+// ---------------- ค่าเริ่มต้น (ปุ่ม "คืนค่าเริ่มต้น" ในเครื่องมือจัดวาง) ----------------
+const DEFAULT_URL = () => `${API_URL.UTILITIES}/settings/${LAYOUT_KEY}-default`;
+
+/** ฉากค่าเริ่มต้นที่เก็บไว้ ; null = ยังไม่เคยตั้ง (ใช้โรงงานตามแบบเดิม) */
+export async function loadDefaultLayout(): Promise<SceneLayout | null> {
+  try {
+    const r = await api.get(DEFAULT_URL(), { _skipAuthRedirect: true } as object);
+    return cleanLayout(r.data);
+  } catch (e: unknown) {
+    if ((e as { response?: { status?: number } })?.response?.status === 404) return null;
+    throw e;
+  }
+}
+export const saveDefaultLayout = (l: SceneLayout) => api.put(DEFAULT_URL(), cleanLayout(l));
+
 // ---------------- store ----------------
 interface LayoutState {
   /** ฉากที่แสดงอยู่ (รวมการแก้ไขที่ยังไม่บันทึก) */
