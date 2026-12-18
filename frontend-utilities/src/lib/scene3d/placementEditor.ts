@@ -198,6 +198,7 @@ export class PlacementEditor {
         for (const o of out) if (o.pid) used.add(o.pid);
         it.pid = src.sys ? nextPointId(src.sys, used) : undefined;
       }
+      delete it.src; // จุดใหม่ = เลือกแหล่งข้อมูลใหม่ (ไม่ให้ 2 จุดแสดงค่าเดียวกันโดยไม่ตั้งใจ)
       if (this.snap.surface) it.p[1] = r3(this.ctx.surfaceY(it.p[0], it.p[2]));
       out.push(it);
     }
@@ -532,6 +533,16 @@ export class PlacementEditor {
       return;
     }
     this.rc.setFromCamera(this.ndc, this.ctx.camera);
+    // ไอคอน/ป้ายค่าก่อน (แบบเดียวกับหน้าแผนผัง): ชิ้นที่วางเอง หรือชิ้นโรงงานที่มีจุดนั้น
+    const icon = this.ctx.pickIcon(this.rc);
+    if (icon?.item) {
+      this.select(icon.item);
+      return;
+    }
+    if (icon?.piece) {
+      this.selectPiece(icon.piece);
+      return;
+    }
     const h = this.ctx.layer.pick(this.rc);
     if (h) {
       this.select(h.id);
@@ -626,5 +637,6 @@ function clean(it: LayoutItem): LayoutItem {
   if (it.n) o.n = it.n;
   if (it.sys) o.sys = it.sys;
   if (it.pid) o.pid = it.pid;
+  if (it.src) o.src = it.src;
   return o;
 }

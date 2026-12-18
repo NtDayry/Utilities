@@ -11,6 +11,7 @@ import {
   Copy,
   Crosshair,
   Download,
+  Gauge,
   Grid3x3,
   Layers,
   Magnet,
@@ -34,7 +35,8 @@ import { deleteModel, exportAssetGlb, listAssets, onAssetsChanged, uploadModel, 
 import { nextPointId, POINT_ID_RE, SYSTEM_BY_KEY, SYSTEMS, type SystemKey } from '@/lib/scene3d/systems';
 import { iconDataUrl } from '@/lib/scene3d/sceneIcons';
 import { cleanLayout, useSceneLayout, type LayoutItem, type PieceMove, type Vec3, type WallCfg } from '@/lib/scene3d/sceneLayout';
-import type { ScenePieceInfo } from '@/lib/factoryScene3d';
+import type { FactorySceneApi, ScenePieceInfo } from '@/lib/factoryScene3d';
+import { DataSourceBox, PlacementLive } from '@/components/factory-layout/PlacedPointPanel';
 import { useSceneQuality } from '@/lib/scene3d/quality';
 import { PIECE, PlacementEditor, type GizmoMode } from '@/lib/scene3d/placementEditor';
 
@@ -77,6 +79,8 @@ export default function ScenePlacementPage() {
   const hostRef = useRef<HTMLDivElement>(null);
   const edRef = useRef<PlacementEditor | null>(null);
   const [ready, setReady] = useState(false);
+  const [scene, setScene] = useState<FactorySceneApi | null>(null);
+  const [icons, setIcons] = useState(true); // ไอคอน + ค่าสดของทุกจุด (แบบเดียวกับหน้าแผนผัง)
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [assets, setAssets] = useState<AssetDef[]>([]);
   const [cat, setCat] = useState<AssetCategory | 'all'>('all');
@@ -121,7 +125,7 @@ export default function ScenePlacementPage() {
             return;
           }
           scene.setAutoRotate(false);
-          scene.setIcons(false);
+          setScene(scene);
           edRef.current = new PlacementEditor(scene.editor(), {
             onSelect: setSel,
             onPlaceMode: setPlacing,
@@ -142,12 +146,14 @@ export default function ScenePlacementPage() {
       cancelAnimationFrame(raf);
       edRef.current?.dispose();
       edRef.current = null;
+      setScene(null);
       releaseFactoryScene(host);
     };
   }, [landscape, quality]);
 
   useEffect(() => edRef.current?.setSnap({ grid, surface, road, angle }), [grid, surface, road, angle, ready]);
   useEffect(() => edRef.current?.setGizmo(gizmo), [gizmo, ready]);
+  useEffect(() => scene?.setIcons(icons), [scene, icons]);
   // ออกจากหน้าโดยยังไม่บันทึก → เตือน
   useEffect(() => {
     if (!dirty) return;
@@ -388,6 +394,7 @@ export default function ScenePlacementPage() {
               {loadErr ? `${L('โหลดฉากไม่สำเร็จ', 'Scene failed to load')}: ${loadErr}` : L('กำลังโหลดฉาก 3 มิติ…', 'Loading 3D scene…')}
             </div>
           )}
+          {scene && <PlacementLive scene={scene} />}
           {ready && (
             <>
               <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1.5 rounded-xl bg-black/45 p-1.5 backdrop-blur">
@@ -425,6 +432,10 @@ export default function ScenePlacementPage() {
                 </ToolBtn>
                 <ToolBtn on={angle > 0} onClick={() => setAngle(angle ? 0 : 15)} title={L('หมุนทีละ 15°', '15° rotation steps')}>
                   <span>15°</span>
+                </ToolBtn>
+                <ToolBtn on={icons} onClick={() => setIcons(!icons)} title={L('แสดงไอคอนและค่าของจุด', 'Show point icons and values')}>
+                  <Gauge className="h-4 w-4" />
+                  <span>{L('ไอคอน', 'Icons')}</span>
                 </ToolBtn>
                 <span className="mx-1 h-5 w-px bg-white/25" />
                 <ToolBtn disabled={!hist[0]} onClick={() => ed?.undoStep()} title={L('ย้อนกลับ (Ctrl+Z)', 'Undo (Ctrl+Z)')}>
@@ -636,6 +647,7 @@ export default function ScenePlacementPage() {
                 used={ed ? ed.usedPids(item.id) : new Set()}
                 onSet={(patch) => ed?.update(item.id, patch)}
               />
+              {item.sys && <DataSourceBox key={item.id + 'src'} th={th} item={item} onSet={(src) => ed?.update(item.id, { src })} />}
               <VecRow label={L('ตำแหน่ง (ม.)', 'Position (m)')} v={item.p} step={0.1} onSet={(i, v) => setVec('p', i, v)} />
               <VecRow label={L('หมุน (องศา)', 'Rotation (°)')} v={item.r || [0, 0, 0]} step={5} onSet={(i, v) => setVec('r', i, v)} />
               <VecRow label={L('ย่อ/ขยาย', 'Scale')} v={item.s || [1, 1, 1]} step={0.1} onSet={(i, v) => setVec('s', i, v)} />
@@ -782,7 +794,7 @@ function VecRow({ label, v, step, onSet }: { label: string; v: Vec3; step: numbe
   );
 }
 
-/** กำหนดระบบ (สัญลักษณ์) + ไอดีจุดของชิ้น — ใช้ผูกจุดเซ็นเซอร์ในอนาคต */
+/** กำหนดระบบ (ไอคอน) + ไอดีจุดของชิ้น */
 function SystemTagBox({
   th,
   sys,
@@ -844,7 +856,7 @@ function SystemTagBox({
       {err ? (
         <div className="mt-1 text-[11px] text-red-500">{err}</div>
       ) : (
-        <div className="mt-1 text-[10px] text-gray-400">{L('ไอดีไม่ซ้ำกันทั้งผัง ใช้ผูกกับจุดเซ็นเซอร์ภายหลัง', 'Unique in the layout; used to link sensors later')}</div>
+        <div className="mt-1 text-[10px] text-gray-400">{L('ไอดีไม่ซ้ำกันทั้งผัง', 'Unique in the layout')}</div>
       )}
     </div>
   );

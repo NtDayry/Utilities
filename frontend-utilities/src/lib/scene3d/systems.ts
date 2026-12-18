@@ -44,3 +44,12 @@ export function nextPointId(sys: SystemKey, used: Set<string>): string {
   }
   return `${p}-${Date.now()}`;
 }
+
+/** ไอคอนของชิ้นบนผัง: ค่าหลักเป็นระดับน้ำ → ไอคอนระดับน้ำ (แบบเดียวกับถัง/บ่อเดิม) ไม่เช่นนั้นไอคอนของระบบ */
+export function itemIconKind(sys: SystemKey, metric?: string): IconKind | 'level' | 'wwlevel' {
+  if (metric && /^level(_pct)?$/.test(metric)) {
+    if (sys === 'water') return 'level';
+    if (sys === 'wastewater') return 'wwlevel';
+  }
+  return SYSTEM_BY_KEY[sys].icon;
+}

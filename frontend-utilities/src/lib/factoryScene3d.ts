@@ -15,6 +15,7 @@ import { createDenzaD9 } from './denzaD9Model';
 
 import { BUILDINGS_RAW, BUILDINGS, TOTAL, C, N, ROOMS, OBJECTS, type FactoryBuilding } from './factoryBuildings';
 import { locTh } from './locText';
+import { SYSTEM_BY_KEY, itemIconKind } from '@/lib/scene3d/systems';
 import { createLayoutLayer, type LayoutLayer } from './scene3d/layoutLayer';
 import { useSceneLayout } from './scene3d/sceneLayout';
 import { registerSceneAssets } from './scene3d/assetLibrary';
@@ -105,6 +106,8 @@ export interface FactorySceneEditorCtx {
   /** ชิ้นอาคาร/จุดของโรงงานเดิม (แยกได้ในเครื่องมือจัดวาง) */
   pieces: () => ScenePieceInfo[];
   pickPiece: (rc: THREE.Raycaster) => string | null;
+  /** ไอคอน/ป้ายค่าที่ชี้: item = ชิ้นที่วางเอง, piece = ชิ้นโรงงานของจุดนั้น */
+  pickIcon: (rc: THREE.Raycaster) => { item?: string; piece?: string } | null;
   /** เลื่อน/หมุน/ซ่อนชิ้น ทันที (ไม่บันทึก) — null = ตำแหน่งเดิม */
   setPiece: (id: string, t: PieceTransform | null) => void;
   pieceBox: (id: string) => THREE.Box3 | null;
@@ -3943,7 +3946,7 @@ function setMeter(kind,value,unit){const m=METERS[kind];if(!m)return;if(unit!==u
 function setLevel(kind,pct){const m=METERS[kind];if(m&&m.lv&&typeof pct==='number'&&Number.isFinite(pct))m.lv(pct/100)}
 function setAlarm(kind,on,sev,dir){const m=METERS[kind],s=on?(sev||'critical'):null,d=on?(dir||null):null;if(!m||!m.al||(m.al.on===!!on&&m.al.sev===s&&(m.al.dir||null)===d))return;const rd=m.al.on!==!!on||m.al.sev!==s;m.al.on=!!on;m.al.sev=s;m.al.dir=d;if(rd)m.rd();setMeter(kind,m.last,m.unit)}   // sev: critical / warning / info ; dir: 'hi' ▲ / 'lo' ▼ หน้าตัวเลข
 for(const k of Object.keys(METERS))setMeter(k,'–');   // ยังไม่มีข้อมูล — หน้าเว็บส่งค่าจริงผ่าน api.setMeter()
-let sel=null,goal=null;
+let sel=null,goal=null,LAYR=null;   // LAYR = ชั้นวัตถุที่จัดวาง (สร้างท้ายไฟล์)
 function hlClear(){for(const o of HLM[hlOn]||[])if(o.userData.m0){o.material=o.userData.m0;delete o.userData.m0}hlC.forEach(c=>c.dispose());hlC=[];hlOn=null}
 function hlApply(id){hlClear();const L=HLM[id];if(!L)return;hlOn=id;hlNight=isNight;const cache=new Map();
  const tw=m=>{if(cache.has(m))return cache.get(m);const c=m.clone();
@@ -3955,6 +3958,7 @@ const _hc=new THREE.Color();
 function select(id,fly=true){sel=id;hlApply(id);if(fly==='ov'){setView('ov');fly=false}   // 'ov' = รีเซ็ตมุมกล้องเป็นภาพรวม (เลือกจากรายการ)                                                         // ไม่แสดงกรอบสีแดงรอบอาคารที่เลือก
 
  const pcm=PIECES[pieceOf(id)];if(pcm&&(PIECE_T[pcm.id]||(pcm.parent&&PIECE_T[pcm.parent]))&&!ROOMP[id]){if(fly){const bb=new THREE.Box3().setFromObject(pcm.g),c=bb.getCenter(V()),d=Math.max(bb.getSize(V()).length()*1.1,10);goal={p:V(c.x+d*.7,c.y+d*.5,c.z+d*.6),t:c}}opts.onSelect&&opts.onSelect(id);return}   // ชิ้นที่ถูกย้ายในเครื่องมือจัดวาง: บินไปตำแหน่งใหม่
+ if(String(id).startsWith('it:')){const bb=LAYR&&LAYR.itemBox(id.slice(3));if(bb&&fly){const c=bb.getCenter(V()),d=Math.max(bb.getSize(V()).length()*1.6,12);goal={p:V(c.x+d*.7,c.y+d*.55,c.z+d*.6),t:c}}opts.onSelect&&opts.onSelect(id);return}   // ชิ้นที่วางด้วยเครื่องมือจัดวาง
  const zn=ZONES[id];
  if(zn){if(fly){const d=Math.max(zn.s*2.2,zn.s<5?8:26);const sx=zn.dir||(zn.x<0?-1:1);goal={p:V(zn.x+sx*d*.75,zn.y+d*.55,zn.z+d*.35),t:V(zn.x,zn.y,zn.z)}}opts.onSelect&&opts.onSelect(id);return}
  const rm=ROOMS.find(x=>x.id===id);
@@ -4086,7 +4090,9 @@ const onDown=e=>{dn=[e.clientX,e.clientY]};
 const onUp=e=>{if(EDIT){dn=null;return}if(!dn)return;if(Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5){dn=null;userCam();return}dn=null;   // ลากหมุน/เลื่อนกล้องเอง → หยุดหมุนอัตโนมัติ
  const r=renderer.domElement.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);rc.setFromCamera(pt,cam);
  const hs=rc.intersectObjects(iconTargets()),hi=hs.find(h=>h.object.userData.isIcon)||hs[0];if(hi){stopAuto();select(hi.object.userData.pickId,e.button!==2);return}   // กดไอคอน/ป้ายตัวเลข: ตัวไอคอนได้ก่อนป้าย (ป้ายอีกตัวอาจบังอยู่)
- const h=rc.intersectObjects(pick.filter(o=>o.visible))[0];if(h){stopAuto();select(h.object.userData.id,e.button!==2)}};   // คลิกซ้าย = ซูมกล้องไปที่จุด + ป้ายรายละเอียด ; คลิกขวา (ไม่ลาก) = แสดงป้ายอย่างเดียว กล้องอยู่ที่เดิม           // คลิก object → หยุดหมุนอัตโนมัติ
+ const h=rc.intersectObjects(pick.filter(o=>o.visible))[0],lh=LAYR&&LAYR.pick(rc);
+ if(lh&&METERS['it:'+lh.id]&&(!h||lh.point.distanceTo(cam.position)<=h.distance)){stopAuto();select('it:'+lh.id,e.button!==2);return}   // คลิกตัวโมเดลที่วางเอง (เฉพาะชิ้นที่กำหนดระบบ)
+ if(h){stopAuto();select(h.object.userData.id,e.button!==2)}};   // คลิกซ้าย = ซูมกล้องไปที่จุด + ป้ายรายละเอียด ; คลิกขวา (ไม่ลาก) = แสดงป้ายอย่างเดียว กล้องอยู่ที่เดิม           // คลิก object → หยุดหมุนอัตโนมัติ
 const _iw=new THREE.Vector3(),_iw2=new THREE.Vector3();   // ตำแหน่งโลกของไอคอน (ไอคอนอยู่ในกลุ่มชิ้นอาคาร → position เป็นพิกัดในกลุ่ม)
 const iconTargets=()=>{const a=[];for(const o of ICONS)if(o.visible&&o.userData.pickId){a.push(o);if(o.userData.lb)a.push(o.userData.lb)}return a};
 let mvT=0;const onMove=e=>{if(e.buttons||EDIT)return;const now=performance.now();if(now-mvT<60)return;mvT=now;              // เคอร์เซอร์รูปมือเมื่อชี้ไอคอน
@@ -4137,7 +4143,7 @@ function dispose(){alive=false;stopLoop();clearTimeout(BAOT);clearTimeout(BAOR);
  renderer.dispose();if(renderer.domElement.parentNode===host)host.removeChild(renderer.domElement);if(compassEl.parentNode===host)host.removeChild(compassEl)}
 function setSurroundings(on){if(SURR_BLD)SURR_BLD.visible=!!on&&LAND!=='factory';if(typeof BAO!=='undefined'&&BAOT&&alive)BAO.bake()}   // อบ AO ใหม่ (ตึก/ต้นไม้รอบนอกเปิด-ปิด)
 let ICONS_ON=true,ICON_HIDE=new Set();   // ICONS_ON = ปุ่มไอคอน/ตัวเลข, ICON_HIDE = key เซ็นเซอร์ที่ปิดใช้งาน (หน้าตั้งค่า)
-function applyIcons(){for(const sp of ICONS){const v=ICONS_ON&&!ICON_HIDE.has(sp.userData.key);sp.visible=v;if(sp.userData.lb)sp.userData.lb.visible=v;for(const o of sp.userData.st||[])o.visible=v;if(sp.userData.sh)sp.userData.sh.visible=v}}
+function applyIcons(){for(const sp of ICONS){const v=ICONS_ON&&!sp.userData.off&&!ICON_HIDE.has(sp.userData.key);sp.visible=v;if(sp.userData.lb)sp.userData.lb.visible=v;for(const o of sp.userData.st||[])o.visible=v;if(sp.userData.sh)sp.userData.sh.visible=v}}
 function setIcons(on){ICONS_ON=!!on;applyIcons()}
 function setHiddenIcons(keys){ICON_HIDE=new Set(keys||[]);applyIcons()}
 if(LAND==='factory'){   // เฉพาะโมเดลโรงงาน: ซ่อนทุกอย่างนอกเขต + ตัดส่วนของ mesh รวมที่ล้นออกนอกเขต (ถนน ทางเท้า เสาไฟ ฯลฯ)
@@ -4213,7 +4219,22 @@ function pickPiece(rc){const roots=[...Object.values(PIECES).filter(p=>!p.parent
 function pieceInfo(){return Object.values(PIECES).filter(p=>p.n>0).map(p=>({id:p.id,name:p.name,en:p.en,parent:p.parent,base:p.base.toArray()}))}
 function pieceBox(id){if(id==='wall')return new THREE.Box3().setFromObject(WALLG);const pc=PIECES[id];return pc?new THREE.Box3().setFromObject(pc.g):null}
 // ===== วัตถุที่จัดวางจาก JSON (lib/scene3d): โหลดต้นแบบจากคลัง asset แล้ววาดซ้ำด้วย InstancedMesh =====
-let BAOR=0;const LAYER=createLayoutLayer({visibleAt:LAND==='factory'?inFB:undefined,onChange:()=>{if(!BAOT||!alive)return;clearTimeout(BAOR);BAOR=window.setTimeout(()=>{if(alive)BAO.bake()},900)}});   // จัดวางเสร็จ → อบ AO ใหม่ (หน่วงรวมการแก้ต่อเนื่อง)
+// ไอคอนลอย + ป้ายค่า + alarm ของชิ้นที่กำหนดระบบ = icon() ตัวเดียวกับจุดเดิม (key 'it:<id>') ; ย้าย/ลบตามชิ้น
+const ITG=new THREE.Group(),ITI=new Map(),ITV={};ITG.userData.veh=true;scene.add(ITG);   // ITV = ค่าล่าสุดที่หน้าเว็บส่งมา (ใช้ซ้ำเมื่อสร้างไอคอนใหม่)
+const isIt=k=>String(k).startsWith('it:');
+function dropItemIcon(id){const e=ITI.get(id);if(!e)return;ITI.delete(id);const key='it:'+id,u=e.sp.userData,m=METERS[key];
+ for(const o of e.parts){ITG.remove(o);if(o.isMesh)o.geometry.dispose();if(o.material.map)o.material.map.dispose();o.material.dispose()}
+ for(const [A,L] of [[ICONS,[e.sp]],[ICONX,u.st],[ANIMK,u.st]])for(const o of L){const i=A.indexOf(o);if(i>=0)A.splice(i,1)}
+ if(m&&m.tx)m.tx.dispose();delete METERS[key];delete ICONID[key]}
+function writeItemIcon(it,bb,vis){if(!it.sys||!SYSTEM_BY_KEY[it.sys])return dropItemIcon(it.id);
+ const kind=itemIconKind(it.sys,it.src&&it.src.m),key='it:'+it.id,x=bb?(bb.min.x+bb.max.x)/2:it.p[0],z=bb?(bb.min.z+bb.max.z)/2:it.p[2],y=bb?bb.max.y:it.p[1]+2;
+ let e=ITI.get(it.id);if(e&&e.kind!==kind){dropItemIcon(it.id);e=null}
+ if(!e){ICONID[key]=key;const sp=icon(kind,x,y+1.75,z,1.1,y+.1,key,true),u=sp.userData;e={sp,kind,at:[x,y,z],parts:[sp,u.lb,u.halo,...u.st]};for(const o of e.parts)ITG.add(o);ITI.set(it.id,e);
+  const v=ITV[key]||{};setMeter(key,...(v.m||[it.pid||'–','']));if(v.l)setLevel(key,...v.l);if(v.a)setAlarm(key,...v.a)}
+ const dx=x-e.at[0],dy=y-e.at[1],dz=z-e.at[2];if(dx||dy||dz){for(const o of e.parts){o.position.x+=dx;o.position.y+=dy;o.position.z+=dz}e.sp.userData.y0+=dy;e.at=[x,y,z]}
+ e.sp.userData.off=!vis;applyIcons()}
+const meterIn=(f,fn)=>(k,...a)=>{if(isIt(k))(ITV[k]=ITV[k]||{})[f]=a;fn(k,...a)};
+let BAOR=0;const LAYER=LAYR=createLayoutLayer({onItem:writeItemIcon,onItemGone:dropItemIcon,visibleAt:LAND==='factory'?inFB:undefined,onChange:()=>{if(!BAOT||!alive)return;clearTimeout(BAOR);BAOR=window.setTimeout(()=>{if(alive)BAO.bake()},900)}});   // จัดวางเสร็จ → อบ AO ใหม่ (หน่วงรวมการแก้ต่อเนื่อง)
 LAYER.group.userData.veh=true;scene.add(LAYER.group);
 const unsubLayout=useSceneLayout.subscribe((s,p)=>{if(s.layout!==p.layout)LAYER.sync(s.layout)});
 LAYER.sync(useSceneLayout.getState().layout);useSceneLayout.getState().load().catch(()=>{});
@@ -4221,16 +4242,17 @@ const unsubPieces=useSceneLayout.subscribe((s,p)=>{if(s.layout.pieces!==p.layout
 const ROADS=[{a:[-GR*.75,MRZ],b:[TUN.XC,MRZ],w:MRH*2},{a:[rdX,-60],b:[rdX,MRZ-MRH],w:rdW}];
 const _srm=new THREE.Raycaster(),_dn=new THREE.Vector3(0,-1,0),_or=new THREE.Vector3();
 function castScene(rc){let best=null;   // จุดตัดแรกของรังสีกับฉาก (ไม่นับวัตถุที่จัดวาง ท้องฟ้า สไปรต์ ผิวโปร่ง)
- const walk=o=>{if(!o.visible||o===LAYER.group||o===skyDome||o.isSprite||o.isPoints||o.isLine||o.renderOrder<0)return;
+ const walk=o=>{if(!o.visible||o===LAYER.group||o===ITG||o===skyDome||o.isSprite||o.isPoints||o.isLine||o.renderOrder<0)return;
   if(o.isMesh){const m=Array.isArray(o.material)?o.material[0]:o.material;if(m&&m.depthWrite!==false&&!(m.transparent&&m.opacity<.5)){const h=rc.intersectObject(o,false)[0];if(h&&(!best||h.distance<best.distance))best=h}}
   for(const c of o.children)walk(c)};
  for(const c of scene.children)walk(c);return best?best.point:null}
 function surfaceY(x,z){_or.set(x,300,z);_srm.set(_or,_dn);_srm.far=600;const p=castScene(_srm);return p&&p.y>0?p.y:0}
+function pickIcon(rc){const hs=rc.intersectObjects(iconTargets()),h=hs.find(h=>h.object.userData.isIcon)||hs[0];if(!h)return null;const id=h.object.userData.pickId;if(isIt(id))return {item:id.slice(3)};const p=pieceOf(id);return PIECES[p]?{piece:p}:null}
 function pickPoint(rc){rc.far=6000;return castScene(rc)}
-function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,pickPoint,pieces:pieceInfo,pickPiece,setPiece,pieceBox,pieceObject:id=>PIECES[id]?PIECES[id].g:null,
+function editor(){return {scene,camera:cam,controls:ctl,dom:renderer.domElement,layer:LAYER,roads:ROADS,surfaceY,pickPoint,pickIcon,pieces:pieceInfo,pickPiece,setPiece,pieceBox,pieceObject:id=>PIECES[id]?PIECES[id].g:null,
  setEditing:on=>{EDIT=!!on;if(EDIT){setAutoRotate(false);goal=null}renderer.domElement.style.cursor=''}}}
 ready.then(()=>{BAO.snapshot();BAOT=window.setTimeout(()=>{if(alive)console.info(`[factoryScene3d] baked AO: ${BAO.bake().toFixed(0)} ms`)},1500)});
 console.info(`[factoryScene3d] scene built: ${(performance.now()-T_BUILD).toFixed(0)} ms, objects ${scene.children.length}`);
 ready.then(()=>console.info(`[factoryScene3d] shaders ready: ${(performance.now()-T_BUILD).toFixed(0)} ms from start`));
-return {landscape:LAND,setSun,setRotateSpeed,setTone,select,setView,getCamera,setOverview,setLabels,setSolar,setAutoRotate,setTime,setMeter,setLevel,setAlarm,setIcons,setHiddenIcons,setSurroundings,ready,attach,detach,dispose,editor}
+return {landscape:LAND,setSun,setRotateSpeed,setTone,select,setView,getCamera,setOverview,setLabels,setSolar,setAutoRotate,setTime,setMeter:meterIn('m',setMeter),setLevel:meterIn('l',setLevel),setAlarm:meterIn('a',setAlarm),setIcons,setHiddenIcons,setSurroundings,ready,attach,detach,dispose,editor}
 }

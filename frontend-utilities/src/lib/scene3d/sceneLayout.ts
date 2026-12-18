@@ -15,6 +15,22 @@ import { create } from 'zustand';
 import { api, API_URL } from '@/api';
 
 export type Vec3 = [number, number, number];
+/** ระบบของแหล่งข้อมูล (ตรงกับ source ของ alarm) */
+export type SourceDomain = 'electrical' | 'water' | 'purified' | 'wastewater' | 'chiller' | 'boiler' | 'solar';
+const SOURCE_DOMAIN_IDS: SourceDomain[] = ['electrical', 'water', 'purified', 'wastewater', 'chiller', 'boiler', 'solar'];
+/** แหล่งข้อมูลสดของชิ้น (lib/placedPoints.ts) */
+export interface ItemSource {
+  d: SourceDomain;
+  /** id ของจุด/ระบบน้ำในฐานข้อมูล ('pw' = ระบบน้ำบริสุทธิ์) */
+  id: string;
+  /** ค่าหลัก (metric) ที่แสดงบนป้าย */
+  m: string;
+  /** ค่าอื่นที่แสดงในกล่องข้อมูล */
+  f?: string[];
+  /** false = ไม่แสดง alarm ของจุดนี้บนผัง */
+  al?: false;
+}
+export const MAX_SOURCE_FIELDS = 24;
 export interface LayoutItem {
   id: string;
   /** asset id */
@@ -30,8 +46,10 @@ export interface LayoutItem {
   n?: string;
   /** ระบบที่ชิ้นนี้สังกัด (systems.ts) → สัญลักษณ์ลอยเหนือชิ้น */
   sys?: SystemKey;
-  /** ไอดีจุด (ใช้ผูกเซ็นเซอร์/ข้อมูลสดในอนาคต) — ไม่ซ้ำกันทั้ง layout */
+  /** ไอดีจุด — ไม่ซ้ำกันทั้ง layout */
   pid?: string;
+  /** แหล่งข้อมูลสด → ป้ายค่า / alarm / กล่องข้อมูลบนผัง 3D */
+  src?: ItemSource;
 }
 /** การย้ายชิ้นอาคาร/จุดของโรงงานเดิม: p = ระยะเลื่อนจากตำแหน่งเดิม (เมตร), r = หมุนรอบแกนตั้ง (องศา), h = ซ่อน */
 export interface PieceMove {
@@ -92,6 +110,19 @@ export function newItemId(): string {
   return Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 6);
 }
 
+const METRIC_RE = /^[\w.:-]{1,64}$/;
+function cleanSource(raw: unknown): ItemSource | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const d = SOURCE_DOMAIN_IDS.find((x) => x === o.d);
+  if (!d || typeof o.id !== 'string' || !o.id || o.id.length > 64 || typeof o.m !== 'string' || !METRIC_RE.test(o.m)) return undefined;
+  const src: ItemSource = { d, id: o.id, m: o.m };
+  const f = Array.isArray(o.f) ? [...new Set(o.f.filter((x): x is string => typeof x === 'string' && METRIC_RE.test(x)))].slice(0, MAX_SOURCE_FIELDS) : [];
+  if (f.length) src.f = f;
+  if (o.al === false) src.al = false;
+  return src;
+}
+
 /** ตรวจ/ทำความสะอาดข้อมูลจาก JSON (ฐานข้อมูล หรือไฟล์ที่นำเข้า) */
 export function cleanLayout(raw: unknown): SceneLayout {
   const src = (raw && typeof raw === 'object' ? (raw as { items?: unknown }).items : null) as unknown[] | null;
@@ -121,6 +152,8 @@ export function cleanLayout(raw: unknown): SceneLayout {
     if (typeof o.n === 'string' && o.n.trim()) it.n = o.n.trim().slice(0, 60);
     if (typeof o.sys === 'string' && SYSTEM_BY_KEY[o.sys]) it.sys = o.sys as SystemKey;
     if (typeof o.pid === 'string' && POINT_ID_RE.test(o.pid.trim()) && !pids.has(o.pid.trim())) pids.add((it.pid = o.pid.trim()));
+    const from = cleanSource(o.src);
+    if (from) it.src = from;
     items.push(it);
   }
   return extra({ version: 1, items });

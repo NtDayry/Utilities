@@ -6,21 +6,12 @@ import { API_URL } from '@/api/connection/apiURL';
 // ข้อมูลอาคารโหลดทันที (ไฟล์เล็ก ไม่มี three.js) ส่วนฉาก 3 มิติโหลดแยกภายหลังเมื่อหน้าเว็บแสดงผลเสร็จ
 import { BUILDINGS, N, OBJECTS, ROOMS } from '@/lib/factoryBuildings';
 import type { FactorySceneApi } from '@/lib/factoryScene3d';
-import {
-  SENSORS,
-  detailFields,
-  fieldsWithCustom,
-  hiddenOf,
-  primaryOf,
-  sensorKeys,
-  mainValueName,
-  type DetailId,
-  type ExtraField,
-  type MeterKey,
-} from '@/lib/factorySensors';
-import { maxSev, useFactoryLive, useSensorNames, type AlarmDir, type LiveValue } from '@/lib/factoryLive';
+import { SENSORS, primaryOf, sensorKeys, mainValueName } from '@/lib/factorySensors';
+import { maxSev, useSensorNames, type AlarmDir } from '@/lib/factoryLive';
+import { ALL_METER_KEYS, fmtMain } from '@/lib/factoryPointViews';
+import { useFactoryPointViews } from '@/hooks/useFactoryPointViews';
 import type { AlarmSeverity } from '@/lib/utilityAlarms/types';
-import { useFactorySensorSettings, buildingDims, locNameOf, sceneToneOf, type LocName } from '@/store/factorySensorSettings';
+import { useFactorySensorSettings, buildingDims, locNameOf, sceneToneOf } from '@/store/factorySensorSettings';
 import { METER_OF, resolveDetailPath } from '@/lib/factoryDetailLinks';
 import { URL } from '@/api';
 import { acquireFactoryScene, releaseFactoryScene } from '@/lib/factorySceneLoader';
@@ -66,7 +57,6 @@ async function fetchServerOffset(): Promise<number> {
 }
 
 // ===== ค่าจริงของทุกจุด (lib/factoryLive): ค่าล่าสุดจาก backend (MQTT) + alarm ที่ยังไม่จบจาก alarm engine =====
-type DetailRow = { id: DetailId; th: string; en: string; v: string; u: string; al: boolean; sev?: AlarmSeverity; dir?: AlarmDir };
 // ลูกศรเส้นหน้าค่าที่ alarm: ↑ สูงกว่าค่าที่กำหนด / ↓ ต่ำกว่าค่าที่กำหนด
 const DirArrow = ({ dir }: { dir?: AlarmDir }) =>
   dir ? (
@@ -89,72 +79,6 @@ const AL_BG: Record<AlarmSeverity, string> = { critical: 'bg-red-600', warning: 
 const AL_BG_SOFT: Record<AlarmSeverity, string> = { critical: 'bg-red-600/80', warning: 'bg-amber-500/85', info: 'bg-sky-500/80' };
 const AL_TEXT: Record<AlarmSeverity, string> = { critical: 'text-red-400', warning: 'text-amber-300', info: 'text-sky-300' };
 const AL_ACK: Record<AlarmSeverity, string> = { critical: 'text-red-700', warning: 'text-amber-800', info: 'text-sky-800' };
-// รายชื่อช่อง/หน่วยมาจาก detailFields() ใน lib/factorySensors — หน้าตั้งค่าเลือกได้ว่าจะแสดงช่องไหน ; labels = ชื่อช่องที่ admin ตั้งเอง
-// extra / removed = รายการที่ super admin เพิ่ม/ลบในหน้าตั้งค่า (เก็บตาม key หลัก → ใส่เฉพาะ key หลักของแถว)
-function detailRows(
-  k: MeterKey,
-  m: LiveValue,
-  hidden: DetailId[] = [],
-  showAl = true,
-  labels: Partial<Record<DetailId, LocName>> = {},
-  extra?: ExtraField[],
-  removed?: DetailId[]
-): DetailRow[] {
-  return fieldsWithCustom(detailFields(k), primaryOf(k) === k ? extra : undefined, removed)
-    .filter((d) => !hidden.includes(d.id) && !m.off?.includes(d.id))
-    .map((d) => ({
-      ...d,
-      th: locNameOf(labels[d.id], 'th') ?? d.th,
-      en: locNameOf(labels[d.id], 'en') ?? d.en,
-      v: m.details[d.id] ?? '–',
-      al: showAl && !!m.fieldAlarm[d.id],
-      sev: m.sev.field[d.id] ?? 'critical',
-      dir: showAl && m.fieldAlarm[d.id] ? m.dir.field[d.id] : undefined,
-    }));
-}
-const fmtMain = (m: LiveValue) =>
-  m.value === null
-    ? '–'
-    : m.value.toLocaleString('en-US', { minimumFractionDigits: Math.min(m.dp, m.unit === '%' ? 1 : 0), maximumFractionDigits: m.dp });
-/**
- * ค่าที่แสดงของจุด (ป้ายบนโมเดล + หัวกล่องข้อมูล)
- *   ค่าหลัก: ช่องที่เลือกในหน้าตั้งค่า (หน่วยตามช่องนั้น) ไม่เช่นนั้นค่าหลักตั้งต้น
- *   alarm: เฉพาะค่าหลักที่แสดง + ขาดการสื่อสาร + ช่องรายละเอียดที่เลือกแสดง (rows กรองช่องที่ซ่อนแล้ว)
- */
-type PointView = { text: string; label: number | string; unit: string; level: number | null; mainAl: boolean; al: boolean; custom: boolean; sev: AlarmSeverity; dir?: AlarmDir };
-function pointView(m: LiveValue, rows: DetailRow[], main: DetailRow | undefined, showAl: boolean): PointView {
-  const level = m.unit === '%' ? m.value : null; // ระดับน้ำของไอคอนถัง/บ่อ = ค่าหลักตั้งต้น (%) เสมอ
-  const mainAl = showAl && (main ? !!m.fieldAlarm[main.id] : m.alarm);
-  const al = mainAl || (showAl && m.comm) || rows.some((r) => r.al);
-  // สีของจุด = ความรุนแรงสูงสุดของ alarm ที่แสดงอยู่ (ค่าหลัก / ขาดการสื่อสาร / ช่องที่แสดง)
-  let sev: AlarmSeverity | undefined;
-  if (mainAl) sev = maxSev(sev, main ? m.sev.field[main.id] : m.sev.main);
-  if (showAl && m.comm) sev = maxSev(sev, m.sev.comm);
-  for (const r of rows) if (r.al) sev = maxSev(sev, r.sev);
-  const sv: AlarmSeverity = sev ?? 'critical';
-  // ลูกศร ▲/▼ หน้าตัวเลขบนป้าย: ทิศของค่าหลักที่ alarm ก่อน ไม่เช่นนั้นทิศของช่องรายละเอียดที่ alarm (รุนแรงสุดก่อน)
-  let dir: AlarmDir | undefined = mainAl ? (main ? m.dir.field[main.id] : m.dir.main) : undefined;
-  if (!dir) {
-    const rank: Record<AlarmSeverity, number> = { critical: 3, warning: 2, info: 1 };
-    const r = rows.filter((x) => x.al && x.dir).sort((x, y) => rank[y.sev ?? 'critical'] - rank[x.sev ?? 'critical'])[0];
-    dir = r?.dir;
-  }
-  if (main) return { text: main.v, label: main.v, unit: main.u, level, mainAl, al, custom: true, sev: sv, dir };
-  return { text: fmtMain(m), label: m.value === null ? '–' : +m.value.toFixed(m.dp), unit: m.unit, level, mainAl, al, custom: false, sev: sv, dir };
-}
-// ส่งค่าเข้าโมเดล 3 มิติ — sent = ค่าที่ส่งไปแล้วของแต่ละจุด (วาดป้ายใหม่เฉพาะจุดที่ค่าเปลี่ยน)
-const pushMeters = (scene: FactorySceneApi, keys: MeterKey[], viewOf: (k: MeterKey) => PointView, sent: Map<MeterKey, string>) =>
-  keys.forEach((k) => {
-    const v = viewOf(k);
-    const sig = `${v.label}|${v.unit}|${v.level}|${v.al}|${v.sev}|${v.dir}`;
-    if (sent.get(k) === sig) return;
-    sent.set(k, sig);
-    scene.setMeter(k, v.label, v.unit);
-    if (v.custom) scene.setLevel(k, v.level);
-    scene.setAlarm(k, v.al, v.sev, v.dir);
-  });
-const ALL_METER_KEYS: MeterKey[] = SENSORS.flatMap(sensorKeys);
-
 function formatTime(h: number) {
   const hh = Math.floor(h);
   const mm = Math.round((h - hh) * 60) % 60;
@@ -184,17 +108,12 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   const [live, setLive] = useState(true);
   const offsetRef = useRef(0);
   const [loading, setLoading] = useState(true);
-  const disabled = useFactorySensorSettings((s) => s.disabled);
-  const hiddenFields = useFactorySensorSettings((s) => s.hiddenFields);
-  const alarmsOn = useFactorySensorSettings((s) => s.alarms);
-  const alarmOff = useFactorySensorSettings((s) => s.alarmOff);
+  // ค่า/alarm ของทุกจุดบนผัง (จุดเดิม + ชิ้นที่วางด้วยเครื่องมือจัดวาง)
+  const { meters, placed, rowsOf, mainRowOf, viewOf, showAlarm, offKeys, offSig, pushAll, settingsKey } = useFactoryPointViews();
+  const { alarmsOn, alarmOff } = settingsKey;
   const detailLinks = useFactorySensorSettings((s) => s.detailLinks);
   const customNames = useSensorNames(); // ชื่อที่ตั้งในหน้าตั้งค่าแผนผัง / ชื่อจุดวัดไฟฟ้าในฐานข้อมูล
-  const customFieldNames = useFactorySensorSettings((s) => s.fieldNames);
   const customBuildings = useFactorySensorSettings((s) => s.buildings); // ชื่อ/รายละเอียดอาคารที่ตั้งในหน้าตั้งค่า (ไม่เปลี่ยนโมเดล)
-  const extraFields = useFactorySensorSettings((s) => s.extraFields);
-  const removedFields = useFactorySensorSettings((s) => s.removedFields);
-  const mainField = useFactorySensorSettings((s) => s.mainField);
   // มุมกล้อง "ภาพรวม" ที่ admin บันทึก (ฐานข้อมูล ใช้ร่วมกันทุกเครื่อง) — null = มุมตั้งต้นของฉาก
   const overviewCam = useFactorySensorSettings((s) => s.overviewCam);
   const setOverviewCam = useFactorySensorSettings((s) => s.setOverviewCam);
@@ -214,39 +133,15 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
     },
     []
   );
-  const rowsOf = (k: MeterKey) =>
-    detailRows(
-      k,
-      meters[k],
-      hiddenOf(hiddenFields, primaryOf(k)),
-      showAlarm(k),
-      customFieldNames[primaryOf(k)],
-      extraFields[primaryOf(k)],
-      removedFields[primaryOf(k)]
-    );
-  // ช่องที่เลือกเป็นค่าหลัก (ไม่ขึ้นกับการซ่อนช่องในกล่องข้อมูล) — ช่องถูกลบ/ไม่มีแล้ว = ใช้ค่าหลักตั้งต้น
-  const mainRowOf = (k: MeterKey) => {
-    const id = mainField[primaryOf(k)];
-    return id
-      ? detailRows(k, meters[k], [], showAlarm(k), customFieldNames[primaryOf(k)], extraFields[primaryOf(k)], removedFields[primaryOf(k)]).find(
-          (r) => r.id === id
-        )
-      : undefined;
-  };
-  const viewOf = (k: MeterKey) => pointView(meters[k], rowsOf(k), mainRowOf(k), showAlarm(k));
-  const viewRef = useRef(viewOf);
-  viewRef.current = viewOf;
-  const showAlarm = (k: MeterKey) => alarmsOn && !alarmOff.includes(primaryOf(k)); // หน้าตั้งค่า: สวิตช์ alarm รวม + รายจุด
-  const offKeys = ALL_METER_KEYS.filter((k) => disabled.includes(primaryOf(k))); // key ที่ปิด (รวม key ย่อยของแถวเดียวกัน)
-  const offSig = offKeys.join(',');
+  const pushRef = useRef(pushAll);
+  pushRef.current = pushAll;
   const disabledRef = useRef(offKeys);
   disabledRef.current = offKeys;
-  const meters = useFactoryLive();
   // ป้ายรายละเอียดเมื่อมี alarm บนผัง: แสดงเฉพาะชื่อจุดที่ alarm + ค่าที่ alarm (ทุกจุดบนผัง ไม่ขึ้นกับจุดที่เลือก)
   // ใช้เกณฑ์เดียวกับไอคอนบนโมเดล (pointView): ค่าหลัก / ช่องรายละเอียดที่เลือกแสดง / ขาดการสื่อสาร ; เซ็นเซอร์ที่ปิด หรือปิด alarm ไว้ ไม่นับ
   const thLang = i18n.language?.startsWith('th');
   type AlarmRow = { label: string; v: string; u: string; sev: AlarmSeverity; dir?: AlarmDir };
-  const alarmList: { key: MeterKey; name: string; rows: AlarmRow[] }[] = [];
+  const alarmList: { key: string; objId?: string; name: string; rows: AlarmRow[] }[] = [];
   for (const sn of SENSORS) {
     const rows: AlarmRow[] = [];
     const seen = new Set<string>();
@@ -274,12 +169,22 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
       }
       if (m.comm) add({ label: t('factory_layout3d.comm_lost'), v: '', u: '', sev: m.sev.comm ?? 'warning' });
     }
-    if (rows.length) alarmList.push({ key: sn.key, name: locNameOf(customNames[sn.key], i18n.language) ?? (thLang ? sn.th : sn.en), rows });
+    const objId = Object.entries(METER_OF).find(([, ks]) => ks.includes(sn.key))?.[0];
+    if (rows.length) alarmList.push({ key: sn.key, objId, name: locNameOf(customNames[sn.key], i18n.language) ?? (thLang ? sn.th : sn.en), rows });
+  }
+  for (const p of placed) {
+    if (!p.view.al) continue;
+    const rows: AlarmRow[] = [p.main, ...p.rows].flatMap((r) => (r?.al ? [{ label: thLang ? r.th : r.en, v: r.v, u: r.u, sev: r.sev ?? 'critical', dir: r.dir }] : []));
+    if (p.live.comm) rows.push({ label: t('factory_layout3d.comm_lost'), v: '', u: '', sev: p.live.sev.comm ?? 'warning' });
+    alarmList.push({ key: p.key, objId: p.key, name: thLang ? p.th : p.en, rows });
   }
   // ภาพรวม (ยังไม่ได้กดเลือกอาคาร/จุด): มี alarm → ป้ายแสดงรายการ alarm ตลอดจนกว่า alarm จะหาย (รับทราบแล้วก็ยังแสดง)
   // ไม่มี alarm + หมุนอัตโนมัติ → ป้ายวนแสดงรายละเอียดของจุดต่าง ๆ ทีละจุด จุดละ CYCLE_MS (กล้องไม่ย้ายตาม)
   const showAlarmList = !picked && alarmList.length > 0;
-  const cyclePoints = Object.keys(METER_OF).filter((id) => METER_OF[id].some((k) => !offKeys.includes(k)));
+  const cyclePoints = [
+    ...Object.keys(METER_OF).filter((id) => METER_OF[id].some((k) => !offKeys.includes(k))),
+    ...placed.filter((p) => p.source).map((p) => p.key),
+  ];
   const cycling = !picked && auto && alarmList.length === 0 && !loading && cyclePoints.length > 0;
   const [cycleIdx, setCycleIdx] = useState(0);
   useEffect(() => {
@@ -288,20 +193,28 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
     return () => clearInterval(id);
   }, [cycling]);
   const shownId = cycling ? cyclePoints[cycleIdx % cyclePoints.length] : selected; // จุด/อาคารที่ป้ายรายละเอียดแสดงอยู่
+  const placedSel = placed.find((p) => p.key === shownId); // จุดที่วางด้วยเครื่องมือจัดวาง
   const isAdmin = useHasPermission('factory_layout:settings');
   const navigate = useNavigate();
-  const detailPath = resolveDetailPath(shownId, detailLinks); // ปุ่ม "ดูรายละเอียด": ค่าเริ่มต้น หรือระบบที่เลือกในหน้าตั้งค่า
+  const detailPath = placedSel ? placedSel.path : resolveDetailPath(shownId, detailLinks); // ปุ่ม "ดูรายละเอียด": ค่าเริ่มต้น หรือระบบที่เลือกในหน้าตั้งค่า
   const selectedSensor = METER_OF[shownId]?.[0];
   const customTitle = selectedSensor ? locNameOf(customNames[primaryOf(selectedSensor)], i18n.language) : undefined; // ชื่อเซ็นเซอร์ที่ตั้งเองในหน้าตั้งค่า → หัวกล่องข้อมูล
   const meterKeys = (METER_OF[shownId] ?? []).filter((k) => !offKeys.includes(k)); // จุดที่เลือก: เฉพาะเซ็นเซอร์ที่เปิดใช้งาน
+  // ค่าในกล่องข้อมูลของจุดที่แสดงอยู่ (จุดเดิม / ชิ้นที่วางเอง ใช้รูปแบบเดียวกัน)
+  const shownValues = placedSel
+    ? placedSel.source
+      ? [{ key: placedSel.key, m: placedSel.live, pv: placedSel.view, main: placedSel.main, rows: placedSel.rows, showAl: placedSel.showAl }]
+      : []
+    : meterKeys.map((k) => ({ key: k as string, m: meters[k], pv: viewOf(k), main: mainRowOf(k), rows: rowsOf(k), showAl: showAlarm(k) }));
   // alarm ของจุดที่เลือก (ตามการตั้งค่าการแสดงบนผัง 3D + สวิตช์ alarm ของจุด) — รับทราบได้จากกล่องข้อมูล
   const alarmCenter = useActiveAlarms();
   const canAck = useHasPermission('alarm:acknowledge');
   const pointAlarms = useMemo(() => {
     const keys = new Set(meterKeys.filter((k) => showAlarm(k)).flatMap((k) => meters[k]?.alarmKeys ?? []));
+    if (placedSel?.showAl) for (const k of placedSel.live.alarmKeys) keys.add(k);
     return alarmCenter.map.filter((a) => keys.has(a.key));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alarmCenter.map, meters, shownId, offSig, alarmsOn, alarmOff]);
+  }, [alarmCenter.map, meters, placed, shownId, offSig, alarmsOn, alarmOff]);
   const [ackBusy, setAckBusy] = useState(false);
   // โหมด HMI: แผนที่เต็มจอ → เมาส์อยู่บนแผนที่ตลอด (hover ไม่มีวันจบ)
   // จึงแสดงแถบควบคุมเมื่อขยับเมาส์ แล้วซ่อนเองเมื่อเมาส์นิ่ง HMI_CTL_IDLE_MS (ยกเว้นเมาส์อยู่บนแถบ / dropdown เปิดอยู่)
@@ -336,7 +249,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   useEffect(() => {
     if (!focusAlarm || loading || !sceneRef.current) return;
     const k = ALL_METER_KEYS.find((x) => meters[x]?.alarmKeys.includes(focusAlarm));
-    const objId = k && Object.entries(METER_OF).find(([, ks]) => ks.includes(k))?.[0];
+    const objId = (k && Object.entries(METER_OF).find(([, ks]) => ks.includes(k))?.[0]) ?? placed.find((p) => p.live.alarmKeys.includes(focusAlarm))?.key;
     if (!objId) return; // ข้อมูลจุด/alarm อาจยังโหลดไม่ครบ — รอรอบถัดไป (หมดเวลาด้านล่าง)
     sceneRef.current.setAutoRotate(false);
     setAuto(false);
@@ -347,7 +260,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
       return p;
     }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusAlarm, loading, meters]);
+  }, [focusAlarm, loading, meters, placed]);
   useEffect(() => {
     if (!focusAlarm || loading) return;
     const id = setTimeout(() => {
@@ -404,10 +317,10 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
   // โหลดโมเดลหลังหน้าเว็บแสดงผลเสร็จ: รอให้เบราว์เซอร์วาดหน้าก่อน (2 เฟรม + ช่วงว่าง) แล้วค่อยขอฉากจาก lib/factorySceneLoader
   // (โค้ดฉากถูกโหลดล่วงหน้าตั้งแต่หลัง login ; ฉากที่สร้างแล้วเก็บไว้ข้ามการเปลี่ยนหน้า → กลับมาหน้านี้ใช้ฉากเดิม ไม่สร้างใหม่)
   // ค่าที่ผู้ใช้ปรับระหว่างรอ (ป้าย/โซลาร์/หมุน/เวลา) จะถูกส่งเข้าโมเดลตอนพร้อม
-  const sentRef = useRef(new Map<MeterKey, string>());
+  const sentRef = useRef(new Map<string, string>());
   useEffect(() => {
-    if (sceneRef.current) pushMeters(sceneRef.current, ALL_METER_KEYS, viewRef.current, sentRef.current);
-  }, [meters, alarmsOn, alarmOff, mainField, hiddenFields, extraFields, removedFields, customFieldNames]);
+    if (sceneRef.current) pushRef.current(sceneRef.current, sentRef.current);
+  }, [meters, placed, settingsKey]);
 
   useEffect(() => {
     sceneRef.current?.setHiddenIcons(disabledRef.current); // เซ็นเซอร์ที่ปิดใช้งาน (หน้าตั้งค่า) → ซ่อนไอคอน
@@ -490,7 +403,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
               sceneRef.current = scene;
               setLoading(false);
               sentRef.current.clear();
-              pushMeters(scene, ALL_METER_KEYS, viewRef.current, sentRef.current);
+              pushRef.current(scene, sentRef.current);
               if (!st.icons) scene.setIcons(false);
               scene.setHiddenIcons(disabledRef.current);
             })
@@ -599,6 +512,15 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                 </option>
               ))}
             </optgroup>
+            {placed.length > 0 && (
+              <optgroup label={isTh ? 'จุดที่เพิ่มเอง' : 'Added points'}>
+                {placed.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {isTh ? p.th : p.en}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <select
             aria-label={t('factory_layout3d.camera')}
@@ -724,7 +646,7 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
             // มี alarm: เฉพาะชื่อจุด + ค่าที่ alarm (คลิกชื่อจุด → เลือกจุดนั้นบนผัง)
             <div className="pointer-events-auto custom-scrollbar -mr-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain pr-2">
               {alarmList.map((p, i) => {
-                const objId = Object.entries(METER_OF).find(([, ks]) => ks.includes(p.key))?.[0];
+                const objId = p.objId;
                 return (
                   <div key={p.key} className={i > 0 ? 'border-t border-white/15 pt-1.5' : ''}>
                     <button
@@ -751,25 +673,36 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                 );
               })}
             </div>
-          ) : room || obj ? (
+          ) : room || obj || placedSel ? (
             <>
               {/* เนื้อหายาวเกินความสูงผัง → เลื่อน (scroll) ได้ในกล่อง ; ปุ่มดูรายละเอียดอยู่นอกส่วนเลื่อน (เห็นเสมอ) */}
               <div className="pointer-events-auto custom-scrollbar -mr-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2">
-              <div className="text-sm font-bold leading-tight">{placeName || customTitle || (isTh ? (room ?? obj)!.name : (room ?? obj)!.en)}</div>
+              <div className="text-sm font-bold leading-tight">
+                {placedSel ? (isTh ? placedSel.th : placedSel.en) : placeName || customTitle || (isTh ? (room ?? obj)!.name : (room ?? obj)!.en)}
+              </div>
+              {placedSel && (
+                <div className="text-[11px] opacity-85">
+                  {isTh ? placedSel.sysTh : placedSel.sysEn}
+                  {placedSel.item.pid && ` · ${placedSel.item.pid}`}
+                </div>
+              )}
+              {placedSel && !placedSel.source && (
+                <div className="mt-1 text-[11px] leading-snug opacity-90">
+                  {placedSel.item.src ? (isTh ? 'ไม่พบแหล่งข้อมูลที่เชื่อมไว้' : 'Linked data source not found') : isTh ? 'ยังไม่ได้เชื่อมข้อมูล' : 'No data source linked'}
+                </div>
+              )}
               {(room || obj?.parent) && <div className="text-[11px] opacity-85">{nameOf(b)}</div>}
               {placeDetail ? (
                 <div className="mt-1 whitespace-pre-line text-[11px] leading-snug opacity-90">{placeDetail}</div>
               ) : (
                 obj?.note && <div className="mt-1 text-[11px] leading-snug opacity-90">{isTh ? obj.note : (obj.noteEn ?? obj.note)}</div>
               )}
-              {meterKeys.map((k) => {
-                const m = meters[k];
-                const pv = viewOf(k);
-                const al = pv.mainAl || (showAlarm(k) && m.comm);
-                const alSev: AlarmSeverity = maxSev(pv.mainAl ? (mainRowOf(k) ? m.sev.field[mainRowOf(k)!.id] : m.sev.main) : undefined, showAlarm(k) && m.comm ? m.sev.comm : undefined) ?? 'critical';
+              {shownValues.map(({ key: k, m, pv, main, showAl }) => {
+                const al = pv.mainAl || (showAl && m.comm);
+                const alSev: AlarmSeverity = maxSev(pv.mainAl ? (main ? m.sev.field[main.id] : m.sev.main) : undefined, showAl && m.comm ? m.sev.comm : undefined) ?? 'critical';
                 return (
                   <div key={k} className={`mt-1 font-mono text-lg font-bold tabular-nums ${al ? `animate-pulse rounded px-1.5 ${AL_BG[alSev]}` : ''}`}>
-                    {pv.mainAl && <DirArrow dir={mainRowOf(k) ? m.dir.field[mainRowOf(k)!.id] : m.dir.main} />}
+                    {pv.mainAl && <DirArrow dir={main ? m.dir.field[main.id] : m.dir.main} />}
                     {pv.text} <span className="text-xs font-normal opacity-80">{pv.unit}</span>
                     {m.stale && !al && (
                       <span className="ml-1.5 rounded bg-white/20 px-1 text-[10px] font-semibold">{t('factory_layout3d.stale')}</span>
@@ -778,10 +711,10 @@ export default function FactoryLayout3D({ hmi = false, hmiBarVisible = true }: {
                   </div>
                 );
               })}
-              {meterKeys.some((k) => rowsOf(k).length > 0) && (
+              {shownValues.some((x) => x.rows.length > 0) && (
                 <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-t border-white/20 pt-1.5 text-[11px] tabular-nums">
-                  {meterKeys.flatMap((k) =>
-                    rowsOf(k).map((r) => [
+                  {shownValues.flatMap(({ key: k, rows }) =>
+                    rows.map((r) => [
                       <div key={`${k}-${r.id}-l`} className={r.al ? `font-bold ${AL_TEXT[r.sev ?? 'critical']}` : 'opacity-75'}>
                         {isTh ? r.th : r.en}
                       </div>,

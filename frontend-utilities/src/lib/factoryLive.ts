@@ -22,15 +22,16 @@ import { WATER_SUPPLY_SYSTEM_ID } from '@/api/utilities/utilitiesApi';
 import { useActiveAlarms as useAlarmCenter, type AlarmSource, type CenterAlarm } from '@/lib/alarmCenter';
 import { periodTotal, usePoints, usePointsLatest, usePointsSummary } from '@/hooks/usePoints';
 import { usePwTankLevel } from '@/hooks/usePwTankLevel';
-import { PW_DEFAULT_DEFS, usePwFactoryFields } from '@/store/pwFactoryFields';
+import { PW_DEFAULT_DEFS, usePwFactoryFields, type PwFieldDef } from '@/store/pwFactoryFields';
 import { useWaterSystems } from '@/store/waterSystems';
 import { useFactorySensorSettings, type LocName } from '@/store/factorySensorSettings';
 import { capacityM3, findMainMeter } from '@/lib/waterSystems/model';
 import { METER_OF } from '@/lib/factoryDetailLinks';
-import { CH_KEYS, EL_KEYS, SENSORS, TR_KVA, TR_PF, sensorKeys, type DetailId, type ExtraField, type MeterKey } from '@/lib/factorySensors';
+import { CH_KEYS, EL_KEYS, SENSORS, TR_KVA, TR_PF, sensorKeys, type DetailField, type DetailId, type ExtraField, type MeterKey } from '@/lib/factorySensors';
 import { locEn, locTh } from '@/lib/locText';
 import { chillerReadingOf, meterReadingOf, moduleCount } from '@/lib/chiller';
 import type { PointConfig, PointDomain, PointLatest } from '@/types/point.types';
+import type { WaterSystemConfig } from '@/types/waterSystem.types';
 import type { AlarmSeverity, UtilitySystem } from '@/lib/utilityAlarms/types';
 import type { PwSensorStatus } from '@/hooks/usePwSensors';
 
@@ -230,7 +231,7 @@ export function builtinMetrics(k: MeterKey, pwDefs: { id: DetailId; metric: stri
 
 /** ค่าที่เลือกเพิ่มได้ของแต่ละจุด (หน้าตั้งค่าแผนผัง) */
 export type MetricOption = { metric: string; th: string; en: string; u: string; dp: number };
-const labelOf = (key: string, ref: string) => {
+export const labelOf = (key: string, ref: string) => {
   const th = locTh(key), en = locEn(key);
   return th === key ? { th: ref, en: ref } : { th, en };
 };
@@ -277,7 +278,41 @@ export function useFactoryMetricCatalog(): Partial<Record<MeterKey, MetricOption
   }, [el, ww, bo, so, ch, lWater, lEl, lWw, lBo, lSo, lCh, systems, pwDefs, pwFields]);
 }
 
-export function useFactoryLive(): LiveValues {
+/** ข้อมูลดิบชุดเดียวกับที่ใช้คำนวณจุดบนผัง — ใช้กับจุดที่เพิ่มด้วยเครื่องมือจัดวาง (lib/placedPoints) */
+export interface FactoryLiveCtx {
+  points: Record<PointDomain, PointConfig[]>;
+  systems: WaterSystemConfig[];
+  latest: Record<PointDomain | 'water', Record<string, PointLatest>>;
+  alarms: CenterAlarm[];
+  pw: {
+    value: (metric: string) => number | null;
+    percent: number | null;
+    level: number | null;
+    unit: string;
+    offline: boolean;
+    comm: boolean;
+    defs: PwFieldDef[];
+    fields: DetailField[];
+    /** ทิศของ alarm PW จากเกณฑ์ของกฎ (เหตุการณ์ PW ไม่มีระดับ H/L) */
+    dirOf: (e: CenterAlarm) => AlarmDir | undefined;
+  };
+}
+
+/** ทิศของ alarm PW: เทียบค่าที่ทำให้เกิด alarm (หรือค่าปัจจุบัน) กับเกณฑ์ต่ำสุด/สูงสุดของกฎ */
+function pwRuleDir(e: CenterAlarm, rules: AlertRule[], cur: number | null): AlarmDir | undefined {
+  const r = rules.find((x) => x.device_name === e.ref && x.metric_name === e.metric);
+  if (!r) return undefined;
+  const val = e.value ?? cur;
+  if (val !== null && r.threshold_max !== null && val > r.threshold_max) return 'hi';
+  if (val !== null && r.threshold_min !== null && val < r.threshold_min) return 'lo';
+  if (r.threshold_max !== null && r.threshold_min === null) return 'hi';
+  if (r.threshold_min !== null && r.threshold_max === null) return 'lo';
+  return undefined;
+}
+
+export const useFactoryLive = (): LiveValues => useFactoryLiveCtx().meters;
+
+export function useFactoryLiveCtx(): { meters: LiveValues; ctx: FactoryLiveCtx } {
   const el = usePoints('electrical');
   const ww = usePoints('wastewater');
   const bo = usePoints('boiler');
@@ -330,7 +365,7 @@ export function useFactoryLive(): LiveValues {
   // คำนวณใหม่เฉพาะเมื่อข้อมูลเปลี่ยน (ค่า PW มาถี่ทาง MQTT — ไม่ต้องคำนวณทุก render)
   const { percent: pwPercent, volumeM3: pwVol, capacityM3: pwCap, level: pwLevel, unit: pwUnit, status: pwStatus } = pw;
   const { value: pwValue, has: pwHas, sensorStatus: pwSensorStatus } = pw.sensors;
-  return useMemo(() => {
+  const meters = useMemo(() => {
   const latest: Record<PointDomain | 'water', Record<string, PointLatest>> = { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo, chiller: lCh };
   const out = {} as LiveValues;
   for (const k of ALL_KEYS) out[k] = { ...EMPTY, details: {}, fieldAlarm: {}, alarmKeys: [], sev: { field: {} }, dir: { field: {} }, unit: SENSORS.find((s) => s.key === k)?.unit ?? '' };
@@ -524,14 +559,8 @@ export function useFactoryLive(): LiveValues {
         if (e.ref !== device || e.metric !== metric) continue;
         const d = alarmDir(e);
         if (d) return d;
-        // เทียบค่าที่ทำให้เกิด alarm (หรือค่าปัจจุบัน) กับเกณฑ์ต่ำสุด/สูงสุดของกฎ
-        const r = pwRules.find((x) => x.device_name === device && x.metric_name === metric);
-        if (!r) continue;
-        const val = e.value ?? s.value(metric);
-        if (val !== null && r.threshold_max !== null && val > r.threshold_max) return 'hi';
-        if (val !== null && r.threshold_min !== null && val < r.threshold_min) return 'lo';
-        if (r.threshold_max !== null && r.threshold_min === null) return 'hi';
-        if (r.threshold_min !== null && r.threshold_max === null) return 'lo';
+        const rd = pwRuleDir(e, pwRules, s.value(metric));
+        if (rd) return rd;
       }
       return undefined;
     };
@@ -584,6 +613,29 @@ export function useFactoryLive(): LiveValues {
 
   return out;
   }, [el.points, ww.points, bo.points, so.points, ch.points, lWater, lEl, lWw, lBo, lSo, lCh, solarSummary, systems, alarmIdx, alarms, pwPercent, pwVol, pwCap, pwLevel, pwUnit, pwStatus, pwValue, pwHas, pwSensorStatus, pwDefs, extraFields, pwRules]);
+
+  const pwFields = usePwFactoryFields((s) => s.fields);
+  const ctx = useMemo<FactoryLiveCtx>(
+    () => ({
+      points: { electrical: el.points, wastewater: ww.points, boiler: bo.points, solar: so.points, chiller: ch.points },
+      systems,
+      latest: { water: lWater, electrical: lEl, wastewater: lWw, boiler: lBo, solar: lSo, chiller: lCh },
+      alarms,
+      pw: {
+        value: pwValue,
+        percent: pwPercent === null ? null : +pwPercent.toFixed(1),
+        level: pwLevel,
+        unit: pwUnit,
+        offline: pwStatus === 'offline',
+        comm: pwHas('water_level') && PW_COMM.includes(pwSensorStatus('distribution_loop', 'water_level')),
+        defs: pwDefs,
+        fields: pwFields,
+        dirOf: (e) => pwRuleDir(e, pwRules, pwValue(e.metric)),
+      },
+    }),
+    [el.points, ww.points, bo.points, so.points, ch.points, systems, lWater, lEl, lWw, lBo, lSo, lCh, alarms, pwValue, pwPercent, pwLevel, pwUnit, pwStatus, pwHas, pwSensorStatus, pwDefs, pwFields, pwRules],
+  );
+  return { meters, ctx };
 }
 
 /** มี alarm ที่จุดนี้ (ค่าหลัก / ขาดการสื่อสาร / ช่องใดช่องหนึ่ง) — ไม่กรองตามช่องที่แสดง ; แผนผังใช้ alarm เฉพาะช่องที่เลือกแสดง (FactoryLayout3D) */
