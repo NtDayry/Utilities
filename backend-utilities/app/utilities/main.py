@@ -17,11 +17,12 @@ from app.utilities.mqtt.hub import hub
 from app.utilities.points import repository as points_repo
 from app.utilities.points.builtins import BUILTINS
 from app.utilities.modbus import template_store
-from app.utilities.modbus.templates import upgrade_el_line_voltages, upgrade_smartlogger_fields
+from app.utilities.modbus.templates import upgrade_el_line_voltages, upgrade_smartlogger_fields, upgrade_tica_comp_on
 from app.utilities.points.model import normalize_point
 from app.utilities.routes import alarms, history, mqtt, points, settings as settings_routes, state_events, water_supply, water_systems, ws
-from app.utilities.routes import chiller, generator
+from app.utilities.routes import chiller, chiller_pumps, generator
 from app.utilities.services.alarms import engine
+from app.utilities.services.chiller_pumps import pumps as chiller_pumps_svc
 from app.utilities.services.gen_events import gen_events
 from app.utilities.services.ingest import ingestor
 from app.utilities.water.supply_source import source as supply_source
@@ -54,7 +55,7 @@ async def utilities_health() -> dict:
 
 def utilities_routers() -> list[tuple[APIRouter, str]]:
     p = settings.API_PREFIX
-    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (generator.router, p), (chiller.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
+    return [(health_router, p), (water_systems.router, p), (alarms.router, p), (mqtt.router, p), (settings_routes.router, p), (water_supply.router, p), (points.router, p), (generator.router, p), (chiller.router, p), (chiller_pumps.router, p), (history.router, p), (state_events.router, p), (ws.router, "")]
 
 
 # ลองเริ่มใหม่อัตโนมัติเมื่อเริ่มไม่สำเร็จ (เช่น DB / TimescaleDB ยังไม่พร้อมตอน Docker เพิ่งขึ้น)
@@ -92,16 +93,25 @@ async def _start_once() -> None:
         if norm:
             await points_repo.upsert("electrical", norm, "system")
             log.info("electrical point %s: added line-to-line voltage registers", cfg.get("id"))
+    # ชิลเลอร์ TICA ที่สร้างก่อนมีสถานะเดินคอมเพรสเซอร์ (FC04 off7) → เติม m<n>_comp_on
+    for cfg in await points_repo.list_points("chiller"):
+        up = upgrade_tica_comp_on(cfg)
+        norm = normalize_point("chiller", up) if up else None
+        if norm:
+            await points_repo.upsert("chiller", norm, "system")
+            log.info("chiller point %s: added compressor running registers", cfg.get("id"))
     if settings.ALARM_ENGINE_ENABLED:
         await engine.start()
     await gen_events.start()
     await ingestor.start()
+    # ระบบปั๊มน้ำเย็นชิลเลอร์ (dry-run จนกว่าจะยืนยันการเดินสาย — services/chiller_pumps.py)
+    await chiller_pumps_svc.start()
 
 
 async def _cleanup_failed_start() -> None:
     # ปิดเฉพาะส่วนของ Utilities ให้กลับเป็นสถานะ "ยังไม่เริ่ม" (API ตอบ 503 ชัดเจน แทนการทำงานครึ่งๆ กลางๆ)
     # ไม่ปิด MQTT hub: Purified Water ใช้ hub ร่วมกัน และ ingestor.resync() เทียบ subscription เดิมให้เองตอนลองใหม่
-    for step in (ingestor.stop, gen_events.stop, engine.stop, db.close_db):
+    for step in (chiller_pumps_svc.stop, ingestor.stop, gen_events.stop, engine.stop, db.close_db):
         try:
             await step()
         except Exception:
@@ -150,6 +160,7 @@ async def stop_utilities() -> None:
         await asyncio.gather(_retry_task, return_exceptions=True)
         _retry_task = None
     if _started:
+        await chiller_pumps_svc.stop()
         await ingestor.stop()
         await gen_events.stop()
         await engine.stop()

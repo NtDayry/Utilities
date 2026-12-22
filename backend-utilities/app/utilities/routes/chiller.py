@@ -30,6 +30,7 @@ from app.utilities.auth import User, current_user, ensure
 from app.utilities.modbus.client import ModbusError, ModbusException
 from app.utilities.modbus.poller import poller
 from app.utilities.points import repository
+from app.utilities.services.chiller_pumps import pumps
 from app.utilities.services.ingest import ingestor
 
 router = APIRouter(prefix="/chiller", tags=["chiller"])
@@ -174,6 +175,9 @@ async def send_command(
         "before": {k: m.get(k) for k in ("unit_on", "mode", *SETPOINTS, *SERVICE, *CHOICES, "total_iwt_c", "total_owt_c")},
     }
     reason = parsed if isinstance(parsed, str) else check_command(cfg, latest, parsed[1], parsed[2])
+    # ลำดับแบบ 2 (D187 = 1): เปิด/ปิดชิลเลอร์ต้องผ่าน PLC (D102) เท่านั้น — ห้ามเขียน reg 0 ตรง
+    if not isinstance(parsed, str) and parsed[1] == "unit_on" and pumps.seq_mode(point_id) == 2:
+        reason = "use_plc"
     now = time.monotonic()
     if reason is None and now - _last_cmd.get(point_id, 0) < MIN_INTERVAL_SEC:
         reason = "too_fast"

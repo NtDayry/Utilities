@@ -45,13 +45,19 @@ function useOptions(period: ChartPeriod, h: { isBar: boolean; start: Date; end: 
               stroke: { show: false },
               plotOptions: { bar: { columnWidth: period === 'month' ? '75%' : '55%', borderRadius: 2 } },
               xaxis: { categories: h.labels, labels: { rotate: -45, hideOverlappingLabels: true }, tooltip: { enabled: false } },
-              tooltip: { shared: true, intersect: false },
+              tooltip: { shared: true, followCursor: true, intersect: false },
             }
           : {
               chart: { type: 'line' },
               stroke: { curve: 'smooth', width: 1.8 },
-              xaxis: { type: 'datetime', min: h.start.getTime(), max: h.end.getTime(), labels: { datetimeUTC: false, format: TREND[period].fmt }, tooltip: { enabled: false } },
-              tooltip: { shared: true, x: { format: TREND[period].tip } },
+              xaxis: {
+                type: 'datetime',
+                min: h.start.getTime(),
+                max: h.end.getTime(),
+                labels: { datetimeUTC: false, format: TREND[period].fmt },
+                tooltip: { enabled: false },
+              },
+              tooltip: { shared: true, followCursor: true, x: { format: TREND[period].tip } },
             }),
         ...extra,
       }),
@@ -69,7 +75,10 @@ export function LoadPanel({ unit, meter }: { unit: PointConfig; meter: ChillerMe
   const isEn = !!i18n.language?.startsWith('en');
   const { period, picker } = useEffPeriod();
   const n = moduleCount(unit.fields);
-  const fieldKey = unit.fields.filter((f) => f.enabled).map((f) => f.key).join(',');
+  const fieldKey = unit.fields
+    .filter((f) => f.enabled)
+    .map((f) => f.key)
+    .join(',');
   const { states, ambients } = useMemo(() => {
     const on = new Set(fieldKey.split(','));
     const states: string[] = [];
@@ -141,10 +150,21 @@ export function LoadPanel({ unit, meter }: { unit: PointConfig; meter: ChillerMe
     {
       colors: ['#0ea5e9', '#06b6d4', '#f97316'],
       ...(h.isBar
-        ? { stroke: { show: true, curve: 'smooth' as const, width: [0, 2, 2], dashArray: [0, 0, 4] }, fill: { opacity: [0.85, 1, 1] }, markers: { size: [0, 3, 3] } }
-        : { stroke: { curve: 'stepline' as const, width: [2, 2, 1.8], dashArray: [0, 0, 4] }, fill: { type: ['gradient', 'solid', 'solid'], gradient: { opacityFrom: 0.35, opacityTo: 0.05 } } }),
+        ? {
+            stroke: { show: true, curve: 'smooth' as const, width: [0, 2, 2], dashArray: [0, 0, 4] },
+            fill: { opacity: [0.85, 1, 1] },
+            markers: { size: [0, 3, 3] },
+          }
+        : { stroke: { curve: 'stepline' as const, width: [2, 2, 1.8], dashArray: [0, 0, 4] }, fill: { type: 'solid', opacity: [0.15, 1, 1] } }),
       yaxis: [
-        { seriesName: runName, min: 0, max: Math.max(2, states.length), tickAmount: Math.max(2, states.length), title: { text: t('chiller_eff.comp_unit') }, labels: { formatter: (v: number) => fmtNum(v, 0) } },
+        {
+          seriesName: runName,
+          min: 0,
+          max: Math.max(2, states.length),
+          tickAmount: Math.max(2, states.length),
+          title: { text: t('chiller_eff.comp_unit') },
+          labels: { formatter: (v: number) => fmtNum(v, 0) },
+        },
         { seriesName: [owtName, ambName], opposite: true, title: { text: '°C' }, labels: { formatter: (v: number) => fmtNum(v, 0) } },
       ],
     },
@@ -239,7 +259,10 @@ export function EnergyPanel({ meter }: { meter: ChillerMeter | null }) {
   }, [data, win]);
   const total = kwh.reduce<number>((a, b) => a + (b ?? 0), 0);
   const labels = useMemo(() => win.slots.map((d) => energyLabel(period, d, isEn)), [win, period, isEn]);
-  const peak = kwh.reduce<{ v: number | null; at: string }>((p, v, i) => (v !== null && (p.v === null || v > p.v) ? { v, at: labels[i] } : p), { v: null, at: '' });
+  const peak = kwh.reduce<{ v: number | null; at: string }>((p, v, i) => (v !== null && (p.v === null || v > p.v) ? { v, at: labels[i] } : p), {
+    v: null,
+    at: '',
+  });
   const options = useMemo<ApexOptions>(
     () =>
       base({
@@ -251,7 +274,7 @@ export function EnergyPanel({ meter }: { meter: ChillerMeter | null }) {
         // เวลา/วันที่เอียง 45° เสมอ (ไม่รอให้ป้ายชนกันก่อน)
         xaxis: { categories: labels, labels: { rotate: -45, rotateAlways: true, hideOverlappingLabels: true }, tooltip: { enabled: false } },
         yaxis: { min: 0, title: { text: 'kWh' }, labels: { formatter: (v: number) => fmtNum(v, 0) } },
-        tooltip: { y: { formatter: (v: number) => `${fmtNum(v, 1)} kWh` } },
+        tooltip: { followCursor: true, y: { formatter: (v: number) => `${fmtNum(v, 1)} kWh` } },
         legend: { show: false },
         noData: { text: t('points.no_history') },
       }),
@@ -263,7 +286,12 @@ export function EnergyPanel({ meter }: { meter: ChillerMeter | null }) {
       <LegendChart key={period} options={options} series={[{ name: 'kWh', data: kwh }]} type="bar" height={CHART_H} />
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Tile label={t('chiller_eff.energy_total')} value={fmtNum(total, 1)} unit="kWh" />
-        <Tile label={t('chiller_eff.energy_peak')} value={peak.v === null ? '—' : fmtNum(peak.v, 1)} unit="kWh" hint={peak.v === null ? undefined : peak.at} />
+        <Tile
+          label={t('chiller_eff.energy_peak')}
+          value={peak.v === null ? '—' : fmtNum(peak.v, 1)}
+          unit="kWh"
+          hint={peak.v === null ? undefined : peak.at}
+        />
         <Tile label={t(`chiller_eff.energy_avg_${agg === '1h' ? 'h' : agg === '1mo' ? 'mo' : 'd'}`)} value={fmtNum(avg(kwh), 1)} unit="kWh" />
       </div>
     </Panel>
@@ -276,7 +304,10 @@ export function DischargePanel({ unit }: { unit: PointConfig }) {
   const isEn = !!i18n.language?.startsWith('en');
   const { period, picker } = useEffPeriod();
   const n = moduleCount(unit.fields);
-  const fieldKey = unit.fields.filter((f) => f.enabled).map((f) => f.key).join(',');
+  const fieldKey = unit.fields
+    .filter((f) => f.enabled)
+    .map((f) => f.key)
+    .join(',');
   const keys = useMemo(() => {
     const on = new Set(fieldKey.split(','));
     const out: { key: string; label: string }[] = [];
@@ -289,15 +320,24 @@ export function DischargePanel({ unit }: { unit: PointConfig }) {
   const options = useOptions(
     period,
     h,
-    { colors: COMP_COLORS, yaxis: { title: { text: '°C' }, labels: { formatter: (v: number) => fmtNum(v, 0) } }, tooltip: h.isBar ? { shared: true, intersect: false, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } } : { shared: true, x: { format: TREND[period].tip }, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } } },
+    {
+      colors: COMP_COLORS,
+      yaxis: { title: { text: '°C' }, labels: { formatter: (v: number) => fmtNum(v, 0) } },
+      tooltip: h.isBar
+        ? { shared: true, intersect: false, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } }
+        : { shared: true, x: { format: TREND[period].tip }, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } },
+    },
     []
   );
   if (!keys.length) return null;
   const chartSeries = keys.map((k) => ({ name: k.label, data: toData(h, h.values[k.key] ?? []) }));
-  const top = keys.reduce<{ v: number | null; label: string }>((p, k) => {
-    const m = (h.values[k.key] ?? []).reduce<number | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
-    return m !== null && (p.v === null || m > p.v) ? { v: m, label: k.label } : p;
-  }, { v: null, label: '' });
+  const top = keys.reduce<{ v: number | null; label: string }>(
+    (p, k) => {
+      const m = (h.values[k.key] ?? []).reduce<number | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
+      return m !== null && (p.v === null || m > p.v) ? { v: m, label: k.label } : p;
+    },
+    { v: null, label: '' }
+  );
   return (
     <Panel title={t(`chiller_eff.discharge_${period}`)} icon={<Flame className="h-4 w-4" />} action={picker} className="flex h-full flex-col">
       <LegendChart key={period} options={options} series={chartSeries} type={h.isBar ? 'bar' : 'line'} height={CHART_H} />

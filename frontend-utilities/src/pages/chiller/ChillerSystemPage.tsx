@@ -2,7 +2,29 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { ApexOptions } from 'apexcharts';
-import { Activity, AlertTriangle, ChevronRight, Fan, Gauge, Loader2, Lock, Pencil, Plus, Power, PowerOff, RotateCcw, Info, Settings2, ShieldAlert, Snowflake, Thermometer, Wifi, WifiOff } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  CircleHelp,
+  Search,
+  ChevronRight,
+  Fan,
+  Gauge,
+  Loader2,
+  Lock,
+  Pencil,
+  Plus,
+  Power,
+  PowerOff,
+  RotateCcw,
+  Info,
+  Settings2,
+  ShieldAlert,
+  Snowflake,
+  Thermometer,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import PageMeta from '@/components/common/page/PageMeta';
 import BackNav from '@/components/common/navigation/BackNav';
 import { Panel, toneBadgeCls, type Tone } from '@/components/common/widgets/StatusWidgets';
@@ -14,6 +36,9 @@ import { MeterPanel, MeterStrip, useChillerMeters } from '@/components/chiller/C
 import { CHART_H, DischargePanel, EnergyPanel, LoadPanel, Tile } from '@/components/chiller/ChillerEfficiency';
 import Chiller3D from '@/components/chiller/Chiller3D';
 import LegendChart from '@/components/chiller/LegendChart';
+import ChillerPumps from '@/components/chiller/ChillerPumps';
+import SeqLines from '@/components/chiller/SeqLines';
+import { getChillerPumps, sendChillerPumpAction, seqInfo, type PumpView } from '@/lib/chillerPumps';
 import type { ChillerSceneState } from '@/lib/chillerScene3d';
 import useSwalAlert from '@/hooks/useSwalAlert';
 import { fmtNum } from '@/utils/format';
@@ -37,7 +62,10 @@ import {
   CHOICE_KEYS,
   SERVICE_KEYS,
   chillerReadingOf,
+  TICA_ERROR_CODES,
+  chillerVariant,
   moduleCount,
+  normalizeModel3d,
   sendChillerCommand,
   setChillerControlEnabled,
   type ChillerCommand,
@@ -83,7 +111,12 @@ function ChillerOverview({ units, loaded, missingId }: { units: PointConfig[]; l
   const swal = useSwalAlert();
 
   const { byUnit } = useChillerMeters(units);
-  const rows = units.map((u) => ({ u, r: chillerReadingOf(latest[u.id], moduleCount(u.fields)), alarms: active.filter((a) => a.source === 'chiller' && a.ref === u.id), meter: byUnit[u.id] ?? null }));
+  const rows = units.map((u) => ({
+    u,
+    r: chillerReadingOf(latest[u.id], moduleCount(u.fields)),
+    alarms: active.filter((a) => a.source === 'chiller' && a.ref === u.id),
+    meter: byUnit[u.id] ?? null,
+  }));
   const online = rows.filter(({ u, r }) => isConnected(u) && r.at !== null && !r.stale).length;
   const running = rows.filter(({ r }) => r.on === true && !r.stale).length;
   const alarmCount = rows.reduce((s, x) => s + x.alarms.length, 0);
@@ -96,7 +129,10 @@ function ChillerOverview({ units, loaded, missingId }: { units: PointConfig[]; l
       const base = newPoint('chiller');
       setAdding({
         ...base,
-        id: uniqueId(`chiller${n}`, all.map((p) => p.id)),
+        id: uniqueId(
+          `chiller${n}`,
+          all.map((p) => p.id)
+        ),
         type: 'chiller',
         name: `ชิลเลอร์ ${n}`,
         nameEn: `Chiller ${n}`,
@@ -117,7 +153,7 @@ function ChillerOverview({ units, loaded, missingId }: { units: PointConfig[]; l
       <PageMeta title={t('chiller_page.title')} description="Chiller overview" />
       <div className={`${card} flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-brand-500 text-white shadow">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500 text-white">
             <Snowflake className="h-6 w-6" />
           </div>
           <div>
@@ -133,7 +169,12 @@ function ChillerOverview({ units, loaded, missingId }: { units: PointConfig[]; l
             </span>
           )}
           {canSettings && (
-            <button type="button" disabled={busy} onClick={() => void add()} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-2 text-sm font-bold text-white hover:bg-brand-600 disabled:opacity-50">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void add()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-2 text-sm font-bold text-white hover:bg-brand-600 disabled:opacity-50"
+            >
               <Plus className="h-4 w-4" />
               {t('chiller_page.add')}
             </button>
@@ -147,13 +188,19 @@ function ChillerOverview({ units, loaded, missingId }: { units: PointConfig[]; l
         </div>
       )}
 
-      {units.length > 0 && <ChillerDashboardSummary rows={rows.map(({ u, r, alarms, meter }) => ({ u, r, alarms: alarms.length, meter }))} loaded={loaded} />}
+      {units.length > 0 && (
+        <ChillerDashboardSummary rows={rows.map(({ u, r, alarms, meter }) => ({ u, r, alarms: alarms.length, meter }))} loaded={loaded} />
+      )}
 
       {loaded && units.length === 0 ? (
         <div className={card}>
           <p className="text-sm text-gray-500 dark:text-gray-400">{t('chiller_page.empty')}</p>
           {canSettings && (
-            <button type="button" onClick={() => void restore('chiller')} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-bold text-gray-700 dark:border-gray-700 dark:text-gray-200">
+            <button
+              type="button"
+              onClick={() => void restore('chiller')}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-bold text-gray-700 dark:border-gray-700 dark:text-gray-200"
+            >
               <RotateCcw className="h-4 w-4" />
               {t('chiller_page.restore')}
             </button>
@@ -162,7 +209,16 @@ function ChillerOverview({ units, loaded, missingId }: { units: PointConfig[]; l
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3">
           {rows.map(({ u, r, alarms, meter }) => (
-            <ChillerCard key={u.id} unit={u} r={r} meter={meter} alarms={alarms.length} critical={alarms.some((a) => a.severity === 'critical')} isEn={isEn} onOpen={() => setParams({ id: u.id })} />
+            <ChillerCard
+              key={u.id}
+              unit={u}
+              r={r}
+              meter={meter}
+              alarms={alarms.length}
+              critical={alarms.some((a) => a.severity === 'critical')}
+              isEn={isEn}
+              onOpen={() => setParams({ id: u.id })}
+            />
           ))}
         </div>
       )}
@@ -233,25 +289,31 @@ function ChillerCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className={`flex h-10 w-10 items-center justify-center rounded-xl text-white ${r.on && !offline ? 'bg-cyan-500' : 'bg-gray-400 dark:bg-gray-600'}`}>
+          <div
+            className={`flex h-10 w-10 items-center justify-center rounded-xl text-white ${r.on && !offline ? 'bg-cyan-500' : 'bg-gray-400 dark:bg-gray-600'}`}
+          >
             <Snowflake className="h-5 w-5" />
           </div>
           <div>
             <div className="text-base font-bold text-gray-900 dark:text-white">{pointName(unit, isEn)}</div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">{loc || (connected ? sourceAddress(unit) : t('points.status.not_connected'))}</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">
+              {loc || (connected ? sourceAddress(unit) : t('points.status.not_connected'))}
+            </div>
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
           <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${state.cls}`}>{state.text}</span>
           {alarms > 0 && (
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${critical ? toneBadgeCls.error : toneBadgeCls.warn}`}>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${critical ? toneBadgeCls.error : toneBadgeCls.warn}`}
+            >
               <AlertTriangle className="h-3 w-3" />
               {t('chiller_page.alarm_count', { n: alarms })}
             </span>
           )}
         </div>
       </div>
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-3 gap-3 px-3">
         {stat(t('chiller_page.kpi.total_owt'), fmtNum(r.totalOwt, 1), '°C', 'text-cyan-600 dark:text-cyan-400')}
         {stat(t('chiller_page.kpi.total_iwt'), fmtNum(r.totalIwt, 1), '°C', 'text-orange-500')}
         {stat('ΔT', fmtNum(dT, 1), '°C')}
@@ -261,7 +323,9 @@ function ChillerCard({
       </div>
       <MeterStrip meter={meter} />
       <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs dark:border-gray-800">
-        <span className="text-gray-400">{r.at ? t('chiller_page.updated', { time: new Date(r.at).toLocaleTimeString() }) : t('chiller_page.no_data_short')}</span>
+        <span className="text-gray-400">
+          {r.at ? t('chiller_page.updated', { time: new Date(r.at).toLocaleTimeString() }) : t('chiller_page.no_data_short')}
+        </span>
         <span className="inline-flex items-center gap-1 font-semibold text-brand-600 group-hover:underline dark:text-brand-400">
           {t('chiller_page.open')}
           <ChevronRight className="h-3.5 w-3.5" />
@@ -285,7 +349,10 @@ function ChillerDetail({ unit }: { unit: PointConfig }) {
   const base = latest[unit.id];
   const fresh = !applied || (base?.at != null && Date.parse(base.at) > applied.at);
   const shown = fresh || !base ? base : { ...base, metrics: { ...base.metrics, ...applied.metrics } };
-  const onApplied = useCallback((key: string, value: number) => setApplied((a) => ({ at: Date.now(), metrics: { ...(a?.metrics ?? {}), [key]: value } })), []);
+  const onApplied = useCallback(
+    (key: string, value: number) => setApplied((a) => ({ at: Date.now(), metrics: { ...(a?.metrics ?? {}), [key]: value } })),
+    []
+  );
   const r = chillerReadingOf(shown, moduleCount(unit.fields));
   const connected = isConnected(unit);
   const offline = connected && (r.at === null || r.stale);
@@ -294,6 +361,7 @@ function ChillerDetail({ unit }: { unit: PointConfig }) {
   const compTotal = r.modules.length * 2;
   const one = useMemo(() => [unit], [unit]);
   const meter = useChillerMeters(one).byUnit[unit.id] ?? null;
+  const look = normalizeModel3d(unit.model3d);
   // ฉาก 3 มิติ: แบบเครื่องตามตำแหน่งในผัง 3D โรงงาน (o_b5chiller = บนดาดฟ้าอาคาร 5 ; อื่น ๆ = ลานข้างโรงงาน)
   const { active: activeAlarms } = useActiveAlarms();
   const hasAlarm = activeAlarms.some((a) => a.source === 'chiller' && a.ref === unit.id);
@@ -306,25 +374,41 @@ function ChillerDetail({ unit }: { unit: PointConfig }) {
   return (
     <div className="space-y-6 pb-12">
       <PageMeta title={`${pointName(unit, isEn)} — ${t('chiller_page.title')}`} description="Chiller — Carrier / TICA modular chiller" />
-      <BackNav to={URL.CHILLER} label={t('chiller_page.overview')} crumbs={[{ label: t('chiller_page.overview'), to: URL.CHILLER }, { label: pointName(unit, isEn) }]} />
+      <BackNav
+        to={URL.CHILLER}
+        label={t('chiller_page.overview')}
+        crumbs={[{ label: t('chiller_page.overview'), to: URL.CHILLER }, { label: pointName(unit, isEn) }]}
+      />
 
       {/* Header */}
       <div className={`${card} flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-brand-500 text-white shadow">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500 text-white">
             <Snowflake className="h-6 w-6" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-gray-900 dark:text-white">{t('chiller_page.title')}</h1>
             <p className="text-sm text-gray-500 dark:text-gray-400">
               {pointName(unit, isEn)} · {t('chiller_page.gateway')}:{' '}
-              <span className="font-mono text-xs font-semibold text-brand-600 dark:text-brand-400">{connected ? sourceAddress(unit) : t('points.status.not_connected')}</span>
+              <span className="font-mono text-xs font-semibold text-brand-600 dark:text-brand-400">
+                {connected ? sourceAddress(unit) : t('points.status.not_connected')}
+              </span>
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ${!connected ? toneBadgeCls.idle : offline ? toneBadgeCls.warn : r.on ? toneBadgeCls.run : toneBadgeCls.idle}`}>
-            {!connected ? t('points.status.not_connected') : offline ? t('chiller_page.offline') : r.on === null ? '—' : r.on ? t('chiller_page.state_on') : t('chiller_page.state_off')}
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-bold ${!connected ? toneBadgeCls.idle : offline ? toneBadgeCls.warn : r.on ? toneBadgeCls.run : toneBadgeCls.idle}`}
+          >
+            {!connected
+              ? t('points.status.not_connected')
+              : offline
+                ? t('chiller_page.offline')
+                : r.on === null
+                  ? '—'
+                  : r.on
+                    ? t('chiller_page.state_on')
+                    : t('chiller_page.state_off')}
           </span>
           {canSettings && (
             <button
@@ -354,8 +438,20 @@ function ChillerDetail({ unit }: { unit: PointConfig }) {
 
       {/* KPI */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi icon={<Thermometer className="h-4 w-4" />} label={t('chiller_page.kpi.total_owt')} value={fmtNum(r.totalOwt, 1)} unit="°C" tone="text-cyan-600 dark:text-cyan-400" />
-        <Kpi icon={<Thermometer className="h-4 w-4" />} label={t('chiller_page.kpi.total_iwt')} value={fmtNum(r.totalIwt, 1)} unit="°C" tone="text-orange-500" />
+        <Kpi
+          icon={<Thermometer className="h-4 w-4" />}
+          label={t('chiller_page.kpi.total_owt')}
+          value={fmtNum(r.totalOwt, 1)}
+          unit="°C"
+          tone="text-cyan-600 dark:text-cyan-400"
+        />
+        <Kpi
+          icon={<Thermometer className="h-4 w-4" />}
+          label={t('chiller_page.kpi.total_iwt')}
+          value={fmtNum(r.totalIwt, 1)}
+          unit="°C"
+          tone="text-orange-500"
+        />
         <Kpi icon={<Activity className="h-4 w-4" />} label={t('chiller_page.kpi.delta_t')} value={fmtNum(dT, 1)} unit="°C" />
         <Kpi icon={<Gauge className="h-4 w-4" />} label={t('chiller_page.kpi.sp_cool')} value={fmtNum(r.sp.sp_cool_owt, 0)} unit="°C" />
         <Kpi icon={<Fan className="h-4 w-4" />} label={t('chiller_page.kpi.compressors')} value={r.at ? `${r.running} / ${compTotal}` : '—'} />
@@ -366,18 +462,27 @@ function ChillerDetail({ unit }: { unit: PointConfig }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <Chiller3D
           title={t('chiller_page.scene.title')}
-          variant={unit.objectId === 'o_b5chiller' ? 'roof' : 'yard'}
-          modules={Math.max(1, r.modules.length)}
+          variant={chillerVariant(unit.objectId)}
+          modules={look.modules || Math.max(1, r.modules.length)}
+          look={{ box: look.preset === 'box', fans: look.fans, length: look.length }}
           state={sceneState}
           className="h-[440px] lg:h-full lg:min-h-[440px]"
         />
-        <StatusInfoPanel r={r} connected={connected} offline={offline} meter={meter} alarms={activeAlarms.filter((a) => a.source === 'chiller' && a.ref === unit.id).length} />
+        <StatusInfoPanel
+          r={r}
+          connected={connected}
+          offline={offline}
+          meter={meter}
+          alarms={activeAlarms.filter((a) => a.source === 'chiller' && a.ref === unit.id).length}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <ControlPanel unit={unit} r={r} canControl={canControl} canSettings={canSettings} onApplied={onApplied} />
         <ParamPanel kind="sp" unit={unit} r={r} canControl={canControl} onApplied={onApplied} />
       </div>
+      {/* ระบบปั๊มน้ำเย็น (Waveshare relay — dry-run จนกว่าจะยืนยันการเดินสาย) */}
+      <ChillerPumps pointId={unit.id} canControl={canControl} canSettings={canSettings} />
 
       {/* โมดูล */}
       <div className={`grid grid-cols-1 gap-6 ${r.modules.length >= 3 ? 'lg:grid-cols-3' : r.modules.length === 2 ? 'lg:grid-cols-2' : ''}`}>
@@ -423,7 +528,19 @@ function modeText(t: T, mode: number | null) {
   return t(`chiller_page.mode.${mode}`, { defaultValue: String(mode) });
 }
 
-function Kpi({ icon, label, value, unit, tone = 'text-gray-900 dark:text-white' }: { icon: ReactNode; label: string; value: string; unit?: string; tone?: string }) {
+function Kpi({
+  icon,
+  label,
+  value,
+  unit,
+  tone = 'text-gray-900 dark:text-white',
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  unit?: string;
+  tone?: string;
+}) {
   return (
     <div className={card}>
       <div className="flex items-center gap-2 text-xs font-semibold text-gray-500 dark:text-gray-400">
@@ -440,14 +557,35 @@ function Kpi({ icon, label, value, unit, tone = 'text-gray-900 dark:text-white' 
 
 /* ------------------------------------------------------------------ โมดูล */
 /* ------------------------------------------------------------------ การ์ดสถานะเครื่อง (คู่กับฉาก 3D) */
-function StatusInfoPanel({ r, connected, offline, meter, alarms }: { r: ChillerReading; connected: boolean; offline: boolean; meter: ChillerMeter | null; alarms: number }) {
+function StatusInfoPanel({
+  r,
+  connected,
+  offline,
+  meter,
+  alarms,
+}: {
+  r: ChillerReading;
+  connected: boolean;
+  offline: boolean;
+  meter: ChillerMeter | null;
+  alarms: number;
+}) {
   const { t } = useTranslation();
+  const [codesOpen, setCodesOpen] = useState(false);
   const spKey = controlKeyOf(r);
   const amb = r.modules.map((m) => m.ambient).filter((v): v is number => v !== null);
   const ambAvg = amb.length ? amb.reduce((a, b) => a + b, 0) / amb.length : null;
   const mr = meter?.m ?? null;
   const stateCls = !connected ? toneBadgeCls.idle : offline ? toneBadgeCls.warn : r.on ? toneBadgeCls.run : toneBadgeCls.idle;
-  const stateTxt = !connected ? t('points.status.not_connected') : offline ? t('chiller_page.offline') : r.on === null ? '—' : r.on ? t('chiller_page.state_on') : t('chiller_page.state_off');
+  const stateTxt = !connected
+    ? t('points.status.not_connected')
+    : offline
+      ? t('chiller_page.offline')
+      : r.on === null
+        ? '—'
+        : r.on
+          ? t('chiller_page.state_on')
+          : t('chiller_page.state_off');
   const stat = (label: string, value: string, unit?: string, sub?: string) => (
     <div className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/[0.04]">
       <div className="truncate text-[11px] font-semibold text-gray-500 dark:text-gray-400" title={sub ? `${label} · ${sub}` : label}>
@@ -460,29 +598,66 @@ function StatusInfoPanel({ r, connected, offline, meter, alarms }: { r: ChillerR
       </div>
     </div>
   );
-  const comp = (s: number | null, dis: number | null) => {
-    const c = compTone(s);
+  /** สถานะคอมเพรสเซอร์: 2 = เดิน, 1 = พัก, รหัสอื่น = ขัดข้อง (แสดงรหัส), null = ไม่มีข้อมูล */
+  const compPill = (v: number | null) => {
+    const k = v === 2 ? 'run' : v === 1 ? 'idle' : v === null ? 'none' : 'fault';
+    const cls = {
+      run: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+      idle: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
+      fault: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
+      none: 'text-gray-400 dark:text-gray-500',
+    }[k];
     return (
-      <td className="px-2 py-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${toneBadgeCls[c.tone]}`}>{t(`chiller_page.comp.${c.key}`, { v: s })}</span>
-          <span className="font-mono text-xs font-semibold text-gray-700 dark:text-gray-200">
-            {fmtNum(dis, 1)}
-            {dis !== null && <span className="ml-0.5 text-[10px] text-gray-400">°C</span>}
-          </span>
-        </div>
-      </td>
+      <span
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}
+        title={k === 'fault' ? t('chiller_page.comp.other', { v }) : undefined}
+      >
+        {k !== 'none' && (
+          <span className={`h-1.5 w-1.5 rounded-full ${k === 'run' ? 'bg-emerald-500' : k === 'fault' ? 'bg-red-500' : 'bg-gray-400'}`} />
+        )}
+        {k === 'none' ? '—' : t(`chiller_page.info.st_${k}`)}
+      </span>
     );
   };
+  const modState = (m: ModuleReading) => {
+    const codes = [m.sys1, m.sys2];
+    if (codes.some((c) => c !== null && c !== 1 && c !== 2)) return 99; // รหัสอื่น = ขัดข้อง
+    if (codes.includes(2)) return 2;
+    return codes.includes(1) ? 1 : null;
+  };
+  const num = (v: number | null, dp: number, unit: string, cls = '') => (
+    <td className={`whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-gray-800 dark:text-gray-100 ${cls}`}>
+      {fmtNum(v, dp)}
+      {v !== null && <span className="ml-0.5 font-sans text-[10px] text-gray-400">{unit}</span>}
+    </td>
+  );
+  const th = 'whitespace-nowrap px-3 py-2 font-semibold';
   return (
-    <Panel title={t('chiller_page.info.title')} icon={<Info className="h-4 w-4" />} iconCls="text-cyan-500" className="flex h-full flex-col">
+    <Panel
+      title={t('chiller_page.info.title')}
+      icon={<Info className="h-4 w-4" />}
+      iconCls="text-cyan-500"
+      className="flex h-full flex-col"
+      action={
+        <button
+          type="button"
+          onClick={() => setCodesOpen(true)}
+          className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5"
+        >
+          <CircleHelp className="h-3.5 w-3.5" />
+          {t('chiller_page.err_codes.btn')}
+        </button>
+      }
+    >
+      {codesOpen && <ErrorCodesModal onClose={() => setCodesOpen(false)} />}
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
         <span className={`rounded-full px-3 py-1 font-bold ${stateCls}`}>{stateTxt}</span>
         <span className="rounded-full bg-gray-100 px-3 py-1 font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-200">
           {t('chiller_page.kpi.mode')}: {modeText(t, r.mode)}
         </span>
         <span className="rounded-full bg-gray-100 px-3 py-1 font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-200">
-          {t('chiller_page.svc.svc_control_basis')}: {r.basis.control === null ? '—' : r.basis.control === 1 ? t('chiller_page.svc.basis_owt') : t('chiller_page.svc.basis_rwt')}
+          {t('chiller_page.svc.svc_control_basis')}:{' '}
+          {r.basis.control === null ? '—' : r.basis.control === 1 ? t('chiller_page.svc.basis_owt') : t('chiller_page.svc.basis_rwt')}
         </span>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -493,34 +668,121 @@ function StatusInfoPanel({ r, connected, offline, meter, alarms }: { r: ChillerR
         {stat(t('chiller_page.info.meter_a'), meter ? fmtNum(mr?.aAvg ?? null, 1) : '—', 'A')}
         {stat(t('chiller_page.info.kwh_today'), meter ? fmtNum(meter.kwhToday, 1) : '—', 'kWh')}
       </div>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-[11px] font-semibold text-gray-500 dark:text-gray-400">
-              <th className="px-2 py-1">{t('chiller_page.info.module_col')}</th>
-              <th className="px-2 py-1">Sys1 · {t('chiller_page.discharge')}</th>
-              <th className="px-2 py-1">Sys2 · {t('chiller_page.discharge')}</th>
+      {/* ตารางโมดูล: หัวมีพื้น, ตัวเลขชิดขวา+หน่วย, แถวสลับสี, ป้ายสถานะต่อโมดูล/คอมเพรสเซอร์ */}
+      <div className="mt-3 overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+        <table className="w-full text-xs">
+          <thead className="bg-gray-100 text-[11px] text-gray-600 dark:bg-gray-800/80 dark:text-gray-300">
+            <tr>
+              <th className={`${th} text-left`}>{t('chiller_page.info.module_col')}</th>
+              <th className={`${th} border-l border-gray-200 text-left dark:border-gray-700`}>{t('chiller_page.info.comp_n', { n: 1 })}</th>
+              <th className={`${th} text-right`}>{t('chiller_page.info.dis_short')}</th>
+              <th className={`${th} border-l border-gray-200 text-left dark:border-gray-700`}>{t('chiller_page.info.comp_n', { n: 2 })}</th>
+              <th className={`${th} text-right`}>{t('chiller_page.info.dis_short')}</th>
+              <th className={`${th} border-l border-gray-200 text-right dark:border-gray-700`}>{t('chiller_page.info.amb_short')}</th>
             </tr>
           </thead>
           <tbody>
             {r.modules.map((m) => (
-              <tr key={m.n} className="border-t border-gray-100 dark:border-gray-800">
-                <td className="px-2 py-1.5 font-semibold text-gray-700 dark:text-gray-200">M{m.n}</td>
-                {comp(m.sys1, m.dis1)}
-                {comp(m.sys2, m.dis2)}
+              <tr
+                key={m.n}
+                className="border-t border-gray-100 odd:bg-white even:bg-gray-50 dark:border-gray-800 dark:odd:bg-transparent dark:even:bg-white/[0.03]"
+              >
+                <td className="whitespace-nowrap px-3 py-2">
+                  <span className="mr-2 font-bold text-gray-800 dark:text-gray-100">M{m.n}</span>
+                  {compPill(modState(m))}
+                </td>
+                <td className="border-l border-gray-100 px-3 py-2 dark:border-gray-800">{compPill(m.sys1)}</td>
+                {num(m.dis1, 1, '°C')}
+                <td className="border-l border-gray-100 px-3 py-2 dark:border-gray-800">{compPill(m.sys2)}</td>
+                {num(m.dis2, 1, '°C')}
+                {num(m.ambient, 1, '°C', 'border-l border-gray-100 dark:border-gray-800')}
               </tr>
             ))}
+            {r.modules.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-3 py-4 text-center text-gray-400">
+                  {t('chiller_page.no_data_short')}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
         <span className="inline-flex items-center gap-1.5">
           {connected && !offline ? <Wifi className="h-3.5 w-3.5 text-success-500" /> : <WifiOff className="h-3.5 w-3.5 text-warning-500" />}
-          {t('chiller_page.info.comms')}: {!connected ? t('points.status.not_connected') : offline ? t('chiller_page.offline') : t('chiller_page.info.comms_ok')}
+          {t('chiller_page.info.comms')}:{' '}
+          {!connected ? t('points.status.not_connected') : offline ? t('chiller_page.offline') : t('chiller_page.info.comms_ok')}
         </span>
         <span>{r.at ? t('chiller_page.updated', { time: new Date(r.at).toLocaleString() }) : t('chiller_page.no_data_short')}</span>
       </div>
     </Panel>
+  );
+}
+
+/** ตารางรหัส error ของบอร์ด TICA (ค้นหาได้) — อ้างอิงเท่านั้น ยังไม่ผูก register */
+function ErrorCodesModal({ onClose }: { onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const en = !!i18n.language?.startsWith('en');
+  const [q, setQ] = useState('');
+  const k = q.trim().toLowerCase();
+  const rows = TICA_ERROR_CODES.filter(
+    (e) => !k || e.code.toLowerCase().includes(k) || e.th.toLowerCase().includes(k) || e.en.toLowerCase().includes(k)
+  );
+  return (
+    <Modal isOpen onClose={onClose} size="2xl">
+      <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+        <div className="shrink-0 border-b border-gray-200 py-4 pl-6 pr-20 dark:border-gray-800">
+          <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t('chiller_page.err_codes.title')}</h3>
+          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t('chiller_page.err_codes.note')}</p>
+        </div>
+        <div className="shrink-0 px-6 pt-4">
+          <label className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 focus-within:border-cyan-500 dark:border-gray-700 dark:bg-gray-900">
+            <Search className="h-4 w-4 shrink-0 text-gray-400" />
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('chiller_page.err_codes.search')}
+              className="w-full min-w-0 bg-transparent text-sm text-gray-900 outline-none dark:text-white"
+            />
+          </label>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-gray-100 text-left text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                <tr>
+                  <th className="w-20 px-3 py-2 font-semibold">{t('chiller_page.err_codes.code')}</th>
+                  <th className="px-3 py-2 font-semibold">{t('chiller_page.err_codes.meaning')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((e) => (
+                  <tr
+                    key={e.code}
+                    className="border-t border-gray-100 odd:bg-white even:bg-gray-50 dark:border-gray-800 dark:odd:bg-transparent dark:even:bg-white/[0.03]"
+                  >
+                    <td className="px-3 py-1.5 font-mono font-bold text-gray-800 dark:text-gray-100">{e.code}</td>
+                    <td className="px-3 py-1.5 text-gray-700 dark:text-gray-200">
+                      {en ? e.en : e.th}
+                      {!en && <span className="ml-2 text-xs text-gray-400">{e.en}</span>}
+                    </td>
+                  </tr>
+                ))}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="px-3 py-6 text-center text-gray-400">
+                      {t('chiller_page.err_codes.none')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -638,36 +900,96 @@ function RemoteToggle({ unit, canToggle }: { unit: PointConfig; canToggle: boole
   return canToggle ? (
     <button
       type="button"
+      role="switch"
+      aria-checked={enabled}
       disabled={busy}
       onClick={toggle}
-      className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold transition ${enabled ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-500/10 dark:text-emerald-400' : offCls}`}
+      className="inline-flex items-center gap-2 text-xs font-bold disabled:opacity-60"
     >
-      <span className={`h-2 w-2 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-error-500'}`} />
-      {text}
+      <span className={enabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-error-600 dark:text-error-400'}>{text}</span>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${enabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'}`}
+      >
+        <span className={`inline-block h-5 w-5 rounded-full bg-white transition-transform ${enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+      </span>
     </button>
   ) : (
     <span className={`rounded-full px-3 py-1 text-xs font-bold ${enabled ? toneBadgeCls.ok : offCls}`}>{text}</span>
   );
 }
 
-type Pending = { cmd: ChillerCommand; label: string; desc: string; word: string; cls: string; icon: ReactNode };
+/** viaPlc: แบบ 2 — สั่งชิลเลอร์ผ่าน PLC (D102 → dry contact) แทน reg 0 ของชิลเลอร์ */
+type Pending = { cmd: ChillerCommand; label: string; desc: string; word: string; cls: string; icon: ReactNode; viaPlc?: boolean };
 
-function ControlPanel({ unit, r, canControl, canSettings, onApplied }: { unit: PointConfig; r: ChillerReading; canControl: boolean; canSettings: boolean; onApplied: OnApplied }) {
+/** สถานะระบบปั๊ม (ลำดับเปิด/ปิดแบบ 2 ต้องใช้) — อ่านซ้ำทุก 5 วินาที ; ไม่มีระบบปั๊ม = null */
+function usePumpView(pointId: string): [PumpView | null, (v: PumpView) => void] {
+  const [v, setV] = useState<PumpView | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      getChillerPumps(pointId)
+        .then((x) => alive && setV(x))
+        .catch(() => alive && setV(null));
+    void load();
+    const id = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [pointId]);
+  return [v, setV];
+}
+
+function ControlPanel({
+  unit,
+  r,
+  canControl,
+  canSettings,
+  onApplied,
+}: {
+  unit: PointConfig;
+  r: ChillerReading;
+  canControl: boolean;
+  canSettings: boolean;
+  onApplied: OnApplied;
+}) {
   const { t } = useTranslation();
   const [pending, setPending] = useState<Pending | null>(null);
-  const why = blockedReason(unit, r);
+  const [pv, setPv] = usePumpView(unit.id);
+  /** แบบ 2: ปุ่ม ON/OFF = คำสั่ง D102 ผ่าน PLC */
+  const viaPlc = !!pv && seqInfo(pv).mode === 2;
+  const plcCmd = pv?.state.plc?.chillerCmd ?? null;
+  const why = viaPlc
+    ? pv?.config.schedule.enabled
+      ? 'schedule_active'
+      : pv?.state.plc?.remote === false
+        ? 'local_mode'
+        : null
+    : blockedReason(unit, r);
   const btn = (on: boolean) => {
     const cmd = on ? 'on' : 'off';
-    const reason = why ?? (r.on === on ? (on ? 'already_on' : 'already_off') : null);
-    const cls = on ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-error-600 hover:bg-error-700';
+    const desc = t(`chiller_page.cmd_desc.${cmd}${viaPlc ? '_plc' : ''}`);
+    const cur = viaPlc ? plcCmd : r.on;
+    const reason = why ?? (cur === on ? (viaPlc ? (on ? 'plc_already_on' : 'plc_already_off') : on ? 'already_on' : 'already_off') : null);
+    const cls = on ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800' : 'bg-error-600 hover:bg-error-700 active:bg-error-800';
     const icon = on ? <Power className="h-5 w-5" /> : <PowerOff className="h-5 w-5" />;
     return (
       <button
         type="button"
         disabled={!!reason}
-        title={reason ? t(`chiller_page.blocked.${reason}`) : t(`chiller_page.cmd_desc.${cmd}`)}
-        onClick={() => setPending({ cmd: { command: cmd }, label: t(`chiller_page.cmd.${cmd}`), desc: t(`chiller_page.cmd_desc.${cmd}`), word: on ? 'ON' : 'OFF', cls, icon })}
-        className={`flex flex-1 flex-col items-center gap-1 rounded-xl px-3 py-4 text-sm font-bold text-white shadow-sm transition disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500 dark:disabled:bg-gray-700 ${cls}`}
+        title={reason ? t(`chiller_page.blocked.${reason}`) : desc}
+        onClick={() =>
+          setPending({
+            cmd: { command: cmd },
+            label: t(`chiller_page.cmd.${cmd}`),
+            desc,
+            word: on ? 'ON' : 'OFF',
+            cls,
+            icon,
+            viaPlc,
+          })
+        }
+        className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-bold text-white transition-colors disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:bg-white/[0.06] dark:disabled:text-gray-500 ${cls}`}
       >
         {icon}
         {t(`chiller_page.cmd.${cmd}`)}
@@ -675,7 +997,11 @@ function ControlPanel({ unit, r, canControl, canSettings, onApplied }: { unit: P
     );
   };
   return (
-    <Panel title={t('chiller_page.ctl.title')} icon={<Power className="h-4 w-4" />} action={<RemoteToggle unit={unit} canToggle={canControl && canSettings} />}>
+    <Panel
+      title={t('chiller_page.ctl.title')}
+      icon={<Power className="h-4 w-4" />}
+      action={<RemoteToggle unit={unit} canToggle={canControl && canSettings} />}
+    >
       {!canControl ? (
         <p className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
           <Lock className="h-4 w-4" />
@@ -683,14 +1009,71 @@ function ControlPanel({ unit, r, canControl, canSettings, onApplied }: { unit: P
         </p>
       ) : (
         <>
-          <div className="text-xs text-gray-500 dark:text-gray-400">
-            {t('chiller_page.ctl.state')}: <b className="text-gray-800 dark:text-gray-100">{r.on === null ? '—' : r.on ? t('chiller_page.state_on') : t('chiller_page.state_off')}</b>
+          {/* สถานะเครื่อง: ไฟใหญ่ + ข้อความ */}
+          {/* ซ้าย: สถานะเครื่อง | ขวา: ปุ่มเปิด/ปิด */}
+          <div className="flex flex-wrap items-stretch gap-3">
+            <div className="flex min-w-[11rem] flex-1 items-center gap-4 rounded-xl bg-gray-50 p-3 dark:bg-white/[0.03]">
+              <span
+                className={`h-12 w-12 shrink-0 rounded-full ring-4 ${r.on === null ? 'bg-gray-300 ring-gray-200 dark:bg-gray-600 dark:ring-gray-700' : r.on ? 'bg-emerald-500 ring-emerald-500/30' : 'bg-error-500 ring-error-500/25'}`}
+              />
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{t('chiller_page.ctl.state')}</div>
+                <div
+                  className={`text-xl font-bold ${r.on === null ? 'text-gray-400' : r.on ? 'text-emerald-600 dark:text-emerald-400' : 'text-error-600 dark:text-error-400'}`}
+                >
+                  {r.on === null ? '—' : r.on ? t('chiller_page.state_on') : t('chiller_page.state_off')}
+                </div>
+                {r.modules.some((m) => m.sys1 !== null || m.sys2 !== null) && (
+                  <div className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+                    {t('chiller_page.ctl.comp_run', {
+                      n: r.running,
+                      total: r.modules.reduce((s, m) => s + (m.sys1 !== null ? 1 : 0) + (m.sys2 !== null ? 1 : 0), 0),
+                    })}
+                  </div>
+                )}
+                <div className="text-[11px] text-gray-400">
+                  {t('chiller_page.ctl.state_src')}
+                  {r.at && ` · ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
+                  {r.stale && ` · ${t('chiller_page.ctl.state_stale')}`}
+                </div>
+              </div>
+            </div>
+            <div className="flex min-w-[11rem] flex-1 flex-col justify-center gap-2">
+              {btn(true)}
+              {btn(false)}
+            </div>
           </div>
-          <div className="mt-3 flex gap-2">
-            {btn(true)}
-            {btn(false)}
-          </div>
-          {why && <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t(`chiller_page.blocked.${why}`)}</p>}
+          {viaPlc && (
+            <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="rounded-full bg-cyan-50 px-2 py-0.5 font-bold text-cyan-700 ring-1 ring-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-300 dark:ring-cyan-500/30">
+                {pv?.config.chillerStart === 'server' ? t('chiller_page.ctl.via_plc_server') : t('chiller_page.ctl.via_plc')}
+              </span>
+              <span className="text-gray-500 dark:text-gray-400">
+                {t('chiller_page.ctl.plc_cmd')}: <b>{plcCmd === null ? '—' : plcCmd ? 'ON' : 'OFF'}</b>
+              </span>
+              <span className="text-gray-500 dark:text-gray-400">
+                {t('chiller_page.ctl.actual')}: <b>{r.on === null ? '—' : r.on ? 'ON' : 'OFF'}</b>
+              </span>
+              {!pv?.config.followChiller && (
+                <span className="font-semibold text-red-600 dark:text-red-400">{t('chiller_pumps.seq.need_follow')}</span>
+              )}
+            </p>
+          )}
+          {!viaPlc && pv?.config.chillerStart === 'server' && (
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{t('chiller_page.ctl.direct_seq1')}</p>
+          )}
+          {why ? (
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              {why === 'schedule_active' || why === 'local_mode' ? t(`chiller_pumps.blocked.${why}`) : t(`chiller_page.blocked.${why}`)}
+            </p>
+          ) : (
+            (viaPlc ? plcCmd : r.on) !== null && (
+              <p className="mt-2 text-center text-[11px] text-gray-400">
+                {t(`chiller_page.blocked.${viaPlc ? (plcCmd ? 'plc_already_on' : 'plc_already_off') : r.on ? 'already_on' : 'already_off'}`)}
+              </p>
+            )
+          )}
+          {pv && <SeqLines view={pv} className="mt-3" />}
           <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             {t('chiller_page.ctl.safety')}
@@ -703,6 +1086,8 @@ function ControlPanel({ unit, r, canControl, canSettings, onApplied }: { unit: P
           p={pending}
           onClose={() => setPending(null)}
           onApplied={onApplied}
+          pumpView={pv}
+          onPumpView={setPv}
           onDone={() => setPending(null)}
         />
       )}
@@ -740,7 +1125,19 @@ function paramError(k: SetpointKey | ServiceKey, value: string, r: ChillerReadin
 }
 
 /** แผงค่าที่ปรับได้ — kind 'sp' = setpoint (reg 5–8) ; 'svc' = พารามิเตอร์หน้า Service (ปรับได้เมื่อยืนยันตำแหน่ง register แล้ว) */
-function ParamPanel({ unit, r, canControl, onApplied, kind }: { unit: PointConfig; r: ChillerReading; canControl: boolean; onApplied: OnApplied; kind: 'sp' | 'svc' }) {
+function ParamPanel({
+  unit,
+  r,
+  canControl,
+  onApplied,
+  kind,
+}: {
+  unit: PointConfig;
+  r: ChillerReading;
+  canControl: boolean;
+  onApplied: OnApplied;
+  kind: 'sp' | 'svc';
+}) {
   const { t } = useTranslation();
   const [edit, setEdit] = useState<SetpointKey | ServiceKey | null>(null);
   const [value, setValue] = useState('');
@@ -766,7 +1163,9 @@ function ParamPanel({ unit, r, canControl, onApplied, kind }: { unit: PointConfi
   return (
     <Panel title={t(`${ns}.title`)} icon={kind === 'sp' ? <Gauge className="h-4 w-4" /> : <Settings2 className="h-4 w-4" />}>
       {kind === 'sp' && (
-        <p className="mb-3 rounded-lg bg-cyan-50 px-3 py-2 text-xs font-semibold text-cyan-800 dark:bg-cyan-500/10 dark:text-cyan-300">{t(r.basis.control === 1 ? 'chiller_page.sp.control_basis_owt' : 'chiller_page.sp.control_basis')}</p>
+        <p className="mb-3 rounded-lg bg-cyan-50 px-3 py-2 text-xs font-semibold text-cyan-800 dark:bg-cyan-500/10 dark:text-cyan-300">
+          {t(r.basis.control === 1 ? 'chiller_page.sp.control_basis_owt' : 'chiller_page.sp.control_basis')}
+        </p>
       )}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {keys.map((k) => {
@@ -774,11 +1173,18 @@ function ParamPanel({ unit, r, canControl, onApplied, kind }: { unit: PointConfi
           const v = valueOf(k, r);
           const main = kind === 'sp' && k === controlKey;
           return (
-            <div key={k} className={`flex items-center justify-between rounded-xl border px-3 py-2.5 ${main ? 'border-cyan-300 bg-cyan-50/60 dark:border-cyan-700 dark:bg-cyan-500/10' : 'border-gray-100 dark:border-gray-800'}`}>
+            <div
+              key={k}
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 ${main ? 'border-cyan-300 bg-cyan-50/60 dark:border-cyan-700 dark:bg-cyan-500/10' : 'border-gray-100 dark:border-gray-800'}`}
+            >
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-gray-600 dark:text-gray-300">
                   {t(`${ns}.${k}`)}
-                  {main && <span className="ml-1.5 rounded-full bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{t('chiller_page.sp.controls')}</span>}
+                  {main && (
+                    <span className="ml-1.5 rounded-full bg-cyan-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {t('chiller_page.sp.controls')}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[11px] text-gray-400">
                   {t('chiller_page.sp.range_u', { min: l.min, max: l.max, u: l.unit })}
@@ -818,7 +1224,8 @@ function ParamPanel({ unit, r, canControl, onApplied, kind }: { unit: PointConfi
           <div className="p-6">
             <h3 className="text-lg font-bold text-gray-900 dark:text-white">{t(`${ns}.${edit}`)}</h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {t('chiller_page.sp.current')}: <b>{fmt(valueOf(edit, r), lim.unit)}</b> · {t('chiller_page.sp.range_u', { min: lim.min, max: lim.max, u: lim.unit })}
+              {t('chiller_page.sp.current')}: <b>{fmt(valueOf(edit, r), lim.unit)}</b> ·{' '}
+              {t('chiller_page.sp.range_u', { min: lim.min, max: lim.max, u: lim.unit })}
             </p>
             <input
               autoFocus
@@ -831,12 +1238,23 @@ function ParamPanel({ unit, r, canControl, onApplied, kind }: { unit: PointConfi
               onKeyDown={(e) => e.key === 'Enter' && void next()}
               className="mt-4 h-11 w-full rounded-lg border border-gray-300 px-3 text-lg font-bold dark:border-gray-700 dark:bg-gray-900 dark:text-white"
             />
-            {valueErr && value.trim() !== '' && <p className="mt-1 text-xs text-error-600">{t(`chiller_page.blocked.${valueErr}`, { min: lim.min, max: lim.max })}</p>}
+            {valueErr && value.trim() !== '' && (
+              <p className="mt-1 text-xs text-error-600">{t(`chiller_page.blocked.${valueErr}`, { min: lim.min, max: lim.max })}</p>
+            )}
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setEdit(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-300">
+              <button
+                type="button"
+                onClick={() => setEdit(null)}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-300"
+              >
                 {t('chiller_page.ctl.cancel')}
               </button>
-              <button type="button" disabled={!!valueErr || busy} onClick={() => void next()} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+              <button
+                type="button"
+                disabled={!!valueErr || busy}
+                onClick={() => void next()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+              >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {busy ? t('chiller_page.ctl.sending') : t('chiller_page.sp.apply')}
               </button>
@@ -857,7 +1275,19 @@ function choiceLabel(t: (k: string) => string, k: ChoiceKey, v: number | null): 
 }
 
 /** ค่าแบบตัวเลือกของหน้า Service — กดตัวเลือกใหม่ → ยืนยันครั้งเดียว → ส่ง (backend ตรวจค่าซ้ำ + อ่านกลับ) */
-function ChoiceRows({ unit, r, canControl, why, onApplied }: { unit: PointConfig; r: ChillerReading; canControl: boolean; why: string | null; onApplied: OnApplied }) {
+function ChoiceRows({
+  unit,
+  r,
+  canControl,
+  why,
+  onApplied,
+}: {
+  unit: PointConfig;
+  r: ChillerReading;
+  canControl: boolean;
+  why: string | null;
+  onApplied: OnApplied;
+}) {
   const { t } = useTranslation();
   const { busy, run, swal } = useSendCommand(unit, onApplied);
   const pick = async (k: ChoiceKey, v: number) => {
@@ -866,11 +1296,18 @@ function ChoiceRows({ unit, r, canControl, why, onApplied }: { unit: PointConfig
     const label = `${t(`chiller_page.svc.${k}`)}: ${choiceLabel(t, k, cur)} → ${choiceLabel(t, k, v)}`;
     const warn =
       k === 'svc_control_basis'
-        ? t(v === 1 ? 'chiller_page.svc.basis_warn_owt' : 'chiller_page.svc.basis_warn_rwt', { owt: fmtNum(r.sp.sp_cool_owt, 0), rwt: fmtNum(r.sp.sp_cool_rwt, 0) })
+        ? t(v === 1 ? 'chiller_page.svc.basis_warn_owt' : 'chiller_page.svc.basis_warn_rwt', {
+          owt: fmtNum(r.sp.sp_cool_owt, 0),
+          rwt: fmtNum(r.sp.sp_cool_rwt, 0),
+        })
         : k === 'svc_power_memory' && v === 1
           ? t('chiller_page.svc.memory_hint')
           : '';
-    const ok = await swal.confirm({ title: t('chiller_page.sp.confirm_title'), message: warn ? `${label} — ${warn}` : label, confirmButtonText: t('chiller_page.sp.apply') });
+    const ok = await swal.confirm({
+      title: t('chiller_page.sp.confirm_title'),
+      message: warn ? `${label} — ${warn}` : label,
+      confirmButtonText: t('chiller_page.sp.apply'),
+    });
     if (ok.isConfirmed) await run({ command: 'setpoint', key: k, value: v }, label);
   };
   return (
@@ -888,11 +1325,10 @@ function ChoiceRows({ unit, r, canControl, why, onApplied }: { unit: PointConfig
                   disabled={!canControl || on || busy || !!why}
                   title={why ? t(`chiller_page.blocked.${why}`) : undefined}
                   onClick={() => void pick(k, v)}
-                  className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed ${
-                    on
+                  className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed ${on
                       ? 'border-brand-500 bg-brand-500 text-white'
                       : 'border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:text-gray-300'
-                  }`}
+                    }`}
                 >
                   {choiceLabel(t, k, v)}
                 </button>
@@ -937,13 +1373,29 @@ function useSendCommand(unit: PointConfig, onApplied: OnApplied) {
   return { busy, run, swal };
 }
 
-function ConfirmCommand({ unit, p, onClose, onDone, onApplied }: { unit: PointConfig; p: Pending; onClose: () => void; onDone: () => void; onApplied: OnApplied }) {
+function ConfirmCommand({
+  unit,
+  p,
+  onClose,
+  onDone,
+  onApplied,
+  pumpView,
+  onPumpView,
+}: {
+  unit: PointConfig;
+  p: Pending;
+  onClose: () => void;
+  onDone: () => void;
+  onApplied: OnApplied;
+  pumpView?: PumpView | null;
+  onPumpView?: (v: PumpView) => void;
+}) {
   const { t, i18n } = useTranslation();
   const [step, setStep] = useState<1 | 2>(1);
   const [checked, setChecked] = useState(false);
   const [typed, setTyped] = useState('');
   const [wait, setWait] = useState(3);
-  const { busy, run } = useSendCommand(unit, onApplied);
+  const { busy: cmdBusy, run } = useSendCommand(unit, onApplied);
   useEffect(() => {
     if (step !== 2) return;
     setWait(3);
@@ -951,7 +1403,26 @@ function ConfirmCommand({ unit, p, onClose, onDone, onApplied }: { unit: PointCo
     return () => clearInterval(id);
   }, [step]);
 
+  const swal = useSwalAlert();
+  const [plcBusy, setPlcBusy] = useState(false);
+  const busy = cmdBusy || plcBusy;
   const send = async () => {
+    if (p.viaPlc) {
+      // แบบ 2: เขียน D102 ผ่านระบบปั๊ม (บันทึก Audit Log, ล็อกตอน LOCAL ที่ server)
+      setPlcBusy(true);
+      try {
+        const v = await sendChillerPumpAction(unit.id, { action: 'chiller_cmd', on: p.cmd.command === 'on' });
+        onPumpView?.(v);
+        swal.Toast({ title: v.writesActive ? t('chiller_pumps.toast_sent') : t('chiller_pumps.toast_dry') });
+      } catch (e) {
+        const reason = (e as { response?: { data?: { detail?: { reason?: string } } } }).response?.data?.detail?.reason ?? 'failed';
+        swal.error({ title: p.label, message: t(`chiller_pumps.blocked.${reason}`, { defaultValue: reason }) });
+      } finally {
+        setPlcBusy(false);
+      }
+      onDone();
+      return;
+    }
     await run(p.cmd, p.label);
     onDone();
   };
@@ -967,6 +1438,9 @@ function ConfirmCommand({ unit, p, onClose, onDone, onApplied }: { unit: PointCo
           {p.label}
         </h3>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{p.desc}</p>
+        {pumpView && (p.cmd.command === 'on' || p.cmd.command === 'off') && (
+          <SeqLines view={pumpView} only={p.cmd.command} className="mt-2 rounded-lg bg-cyan-50 px-3 py-2 dark:bg-cyan-500/10" />
+        )}
         {step === 1 ? (
           <>
             <label className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
@@ -974,10 +1448,19 @@ function ConfirmCommand({ unit, p, onClose, onDone, onApplied }: { unit: PointCo
               {t('chiller_page.ctl.check_site')}
             </label>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-300">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-300"
+              >
                 {t('chiller_page.ctl.cancel')}
               </button>
-              <button type="button" disabled={!checked} onClick={() => setStep(2)} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+              <button
+                type="button"
+                disabled={!checked}
+                onClick={() => setStep(2)}
+                className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+              >
                 {t('chiller_page.ctl.next')}
               </button>
             </div>
@@ -995,7 +1478,12 @@ function ConfirmCommand({ unit, p, onClose, onDone, onApplied }: { unit: PointCo
             </div>
             <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">{t('chiller_page.ctl.audit_note')}</p>
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-300">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onClose}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-300"
+              >
                 {t('chiller_page.ctl.cancel')}
               </button>
               <button
@@ -1040,22 +1528,29 @@ function HistoryPanel({ unit }: { unit: PointConfig }) {
         noData: { text: t('points.no_history') },
         ...(isBar
           ? {
-              chart: { type: 'bar', id: 'chiller-detail-temp' },
-              fill: { opacity: 1 },
-              stroke: { show: false },
-              plotOptions: { bar: { columnWidth: period === 'month' ? '75%' : '55%', borderRadius: 2 } },
-              xaxis: { categories: h.labels, labels: { rotate: -45, hideOverlappingLabels: true }, tooltip: { enabled: false } },
-              tooltip: { shared: true, intersect: false, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } },
-            }
+            chart: { type: 'bar', id: 'chiller-detail-temp' },
+            fill: { opacity: 1 },
+            stroke: { show: false },
+            plotOptions: { bar: { columnWidth: period === 'month' ? '75%' : '55%', borderRadius: 2 } },
+            xaxis: { categories: h.labels, labels: { rotate: -45, hideOverlappingLabels: true }, tooltip: { enabled: false } },
+            tooltip: { shared: true, followCursor: true, intersect: false, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } },
+          }
           : {
-              chart: { type: 'area', id: 'chiller-detail-temp' },
-              stroke: { width: [2, 2, 1.5], curve: 'smooth', dashArray: [0, 0, 5] },
-              fill: { type: 'gradient', gradient: { opacityFrom: 0.3, opacityTo: 0.02 } },
-              xaxis: { type: 'datetime', categories: chart.cats, min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: TREND[period].fmt }, tooltip: { enabled: false } },
-              tooltip: { shared: true, x: { format: TREND[period].tip }, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } },
-            }),
+            chart: { type: 'area', id: 'chiller-detail-temp' },
+            stroke: { width: [2, 2, 1.5], curve: 'smooth', dashArray: [0, 0, 5] },
+            fill: { type: 'solid', opacity: 0.15 },
+            xaxis: {
+              type: 'datetime',
+              categories: chart.cats,
+              min: start.getTime(),
+              max: end.getTime(),
+              labels: { datetimeUTC: false, format: TREND[period].fmt },
+              tooltip: { enabled: false },
+            },
+            tooltip: { shared: true, followCursor: true, x: { format: TREND[period].tip }, y: { formatter: (v: number) => `${fmtNum(v, 1)} °C` } },
+          }),
       }),
-    [base, chart, period, start, end, t, isBar, h.labels],
+    [base, chart, period, start, end, t, isBar, h.labels]
   );
   const sum = useMemo(() => {
     const o = h.values.total_owt_c ?? [];
@@ -1064,7 +1559,12 @@ function HistoryPanel({ unit }: { unit: PointConfig }) {
   }, [h]);
   if (series.length === 0) return null;
   return (
-    <Panel title={t(`chiller_page.history_${period}`)} icon={<Activity className="h-4 w-4" />} action={<PeriodPicker value={period} onChange={setEffPeriod} />} className="flex h-full flex-col">
+    <Panel
+      title={t(`chiller_page.history_${period}`)}
+      icon={<Activity className="h-4 w-4" />}
+      action={<PeriodPicker value={period} onChange={setEffPeriod} />}
+      className="flex h-full flex-col"
+    >
       <LegendChart key={period} options={options} series={chart.s} type={isBar ? 'bar' : 'area'} height={CHART_H} />
       {/* สรุปของช่วงที่เลือก (แบบการ์ดภาระเครื่อง) */}
       <div className="mt-3 grid grid-cols-3 gap-2">

@@ -359,6 +359,32 @@ def _cf(key: str, th: str, en: str, unit: str, dp: int, addr: int, typ: str, sca
     return f
 
 
+def tica_comp_on_fields(m: int, unit: int = 1) -> list[dict]:
+    """FC04 off7 ของโมดูล m: 1 = มีคอมเพรสเซอร์เดิน (ตรวจกับเครื่องจริง 2026-12-22: ตรงกับหน้าเครื่องทุกตัว, เป็น 0 ทันทีที่คอมเพรสเซอร์หยุด)
+    คู่กับ nibble off10 (Sys1 = bit 12–15, Sys2 = bit 8–11): คอมเพรสเซอร์เดิน = off7 = 1 และ nibble = 2 ; โมดูลหยุด nibble เป็น 2 ทั้งคู่"""
+    b = (m - 1) * TICA_BLOCK
+    f = _cf(f"m{m}_comp_on", f"โมดูล {m}: มีคอมเพรสเซอร์เดิน (0/1)", f"Module {m}: compressor running (0/1)", "", 0, b + 7, "u16", 1, 4, "onoff", chart=False)
+    f["reg"]["unit"] = unit
+    return [f]
+
+
+def upgrade_tica_comp_on(cfg: dict) -> dict | None:
+    """จุดชิลเลอร์ TICA ที่สร้างก่อนมี m<n>_comp_on → เติม field ต่อท้าย (ไม่แตะ field เดิม) ; None = ไม่ใช่ TICA / ครบแล้ว"""
+    if cfg.get("source") != "modbus":
+        return None
+    fields = cfg.get("fields") or []
+    by_key = {f.get("key"): f for f in fields}
+    add: list[dict] = []
+    for key, f in by_key.items():
+        mm = re.fullmatch(r"m(\d+)_sys1_state", key or "")
+        reg = f.get("reg") or {}
+        if not mm or int(reg.get("fn") or 0) != 4 or reg.get("addr") != (int(mm.group(1)) - 1) * TICA_BLOCK + 10:
+            continue
+        if f"m{mm.group(1)}_comp_on" not in by_key:
+            add += tica_comp_on_fields(int(mm.group(1)), int(reg.get("unit", 1)))
+    return {**cfg, "fields": [*fields, *add]} if add else None
+
+
 def tica_chiller_fields(modules: int = TICA_MODULES) -> list[dict]:
     out: list[dict] = [
         _cf("unit_on", "เปิด/ปิดเครื่อง", "Unit ON/OFF", "", 0, 0, "u16", 1, 3, "onoff", featured=True),
@@ -390,8 +416,9 @@ def tica_chiller_fields(modules: int = TICA_MODULES) -> list[dict]:
         b = (m - 1) * TICA_BLOCK
         p, th, en = f"m{m}_", f"โมดูล {m}: ", f"Module {m}: "
         out += [
-            _cf(p + "sys1_state", th + "คอมเพรสเซอร์ Sys1 (1 standby, 2 run)", en + "Sys1 compressor (1 standby, 2 run)", "", 0, b + 10, "b12_15", 1, 4, chart=False),
-            _cf(p + "sys2_state", th + "คอมเพรสเซอร์ Sys2 (1 standby, 2 run)", en + "Sys2 compressor (1 standby, 2 run)", "", 0, b + 10, "b8_11", 1, 4, chart=False),
+            *tica_comp_on_fields(m),
+            _cf(p + "sys1_state", th + "คอมเพรสเซอร์ Sys1 (1 พัก, 2 เดิน/พร้อม)", en + "Sys1 compressor (1 idle, 2 run/ready)", "", 0, b + 10, "b12_15", 1, 4, chart=False),
+            _cf(p + "sys2_state", th + "คอมเพรสเซอร์ Sys2 (1 พัก, 2 เดิน/พร้อม)", en + "Sys2 compressor (1 idle, 2 run/ready)", "", 0, b + 10, "b8_11", 1, 4, chart=False),
             _cf(p + "ambient_c", th + "อากาศภายนอก", en + "Ambient temp", "°C", 1, b + 11, t, 0.1, 4),
             _cf(p + "dis1_c", th + "Discharge Sys1", en + "Discharge temp Sys1", "°C", 1, b + 12, t, 0.1, 4),
             _cf(p + "dis2_c", th + "Discharge Sys2", en + "Discharge temp Sys2", "°C", 1, b + 13, t, 0.1, 4),

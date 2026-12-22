@@ -9,7 +9,17 @@ const FALLBACK = ['#06b6d4', '#f97316', '#64748b', '#22c55e', '#8b5cf6', '#ec489
  * ทำให้พื้นที่กราฟของการ์ดในแถวเดียวกันตรงแนวกัน ; legend ยาวเกิน → เลื่อนซ้าย-ขวา ; คลิกเพื่อซ่อน/แสดงเส้น
  * ใส่ key={period} ที่ตัวนี้ เพื่อล้างสถานะซ่อนเส้นเมื่อเปลี่ยนช่วงเวลา
  */
-export default function LegendChart({ options, series, type, height }: { options: ApexOptions; series: ApexAxisChartSeries; type: 'line' | 'area' | 'bar'; height: number }) {
+export default function LegendChart({
+  options,
+  series,
+  type,
+  height,
+}: {
+  options: ApexOptions;
+  series: ApexAxisChartSeries;
+  type: 'line' | 'area' | 'bar';
+  height: number;
+}) {
   const chartRef = useRef<ApexCharts | null>(null);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const opts = useMemo<ApexOptions>(() => ({ ...options, legend: { show: false } }), [options]);

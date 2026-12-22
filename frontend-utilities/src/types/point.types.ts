@@ -88,6 +88,14 @@ export interface PointField {
   featured?: boolean;
 }
 
+/** ชิลเลอร์: โมเดล 3D ในหน้ารายละเอียด — modules 0 = อัตโนมัติ (ตาม field ของจุด) */
+export interface ChillerModel3d {
+  preset: 'tica2' | 'tica1' | 'box';
+  modules: number;
+  fans: 1 | 2;
+  length: 'S' | 'M' | 'L';
+}
+
 export interface PointConfig {
   id: string;
   name: string;
@@ -97,6 +105,8 @@ export interface PointConfig {
   type: ElectricalType | WastewaterType | BoilerType | SolarType | ChillerType;
   /** ชิลเลอร์: id ของจุดในระบบไฟฟ้า (มิเตอร์ของเครื่อง) ; ไม่มี/'' = อัตโนมัติตามตำแหน่ง ; '-' = ไม่ผูก */
   meterId?: string;
+  /** ชิลเลอร์: โมเดล 3D (ไม่มี = ค่าตั้งต้น ดู normalizeModel3d) */
+  model3d?: ChillerModel3d;
   objectId: string;
   stage: number;
   icon: WwIcon;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Pause, RotateCcw, RotateCw } from 'lucide-react';
-import type { ChillerScene3D, ChillerSceneState, ChillerVariant } from '@/lib/chillerScene3d';
+import type { ChillerLook, ChillerScene3D, ChillerSceneState, ChillerVariant } from '@/lib/chillerScene3d';
 
 const LEGEND = [
   { key: 'run', color: 'bg-emerald-500' },
@@ -15,14 +15,19 @@ export default function Chiller3D({
   variant,
   modules,
   state,
-  title,
+  look,
+  title = '',
   className = '',
+  preview = false,
 }: {
   variant: ChillerVariant;
   modules: number;
   state: ChillerSceneState;
-  title: string;
+  look: ChillerLook;
+  title?: string;
   className?: string;
+  /** ภาพตัวอย่างในหน้าตั้งค่า: เฉพาะฉาก ไม่มีกรอบ/ปุ่ม/คำอธิบาย */
+  preview?: boolean;
 }) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -34,13 +39,14 @@ export default function Chiller3D({
   const autoRef = useRef(auto);
   autoRef.current = auto;
 
+  const { box, fans, length } = look;
   // สร้างฉากใหม่เมื่อแบบเครื่อง/จำนวนโมดูลเปลี่ยน
   useEffect(() => {
     let disposed = false;
     setReady(false);
     import('@/lib/chillerScene3d').then(({ ChillerScene3D }) => {
       if (disposed || !hostRef.current) return;
-      const scene = new ChillerScene3D(hostRef.current, variant, modules);
+      const scene = new ChillerScene3D(hostRef.current, variant, modules, { box, fans, length });
       scene.update(latest.current);
       scene.setAutoRotate(autoRef.current);
       sceneRef.current = scene;
@@ -51,7 +57,7 @@ export default function Chiller3D({
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, [variant, modules]);
+  }, [variant, modules, box, fans, length]);
 
   useEffect(() => {
     sceneRef.current?.update(state);
@@ -68,8 +74,17 @@ export default function Chiller3D({
 
   const btn =
     'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300';
+  if (preview)
+    return (
+      <div className={`relative overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-900 ${className}`}>
+        <div ref={hostRef} className="absolute inset-0 [&>canvas]:!h-full [&>canvas]:!w-full" />
+        {!ready && <Loader2 className="absolute inset-0 m-auto h-6 w-6 animate-spin text-gray-400" />}
+      </div>
+    );
   return (
-    <section className={`flex flex-col rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${className}`}>
+    <section
+      className={`flex flex-col rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03] ${className}`}
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h2>
         <div className="flex gap-2">

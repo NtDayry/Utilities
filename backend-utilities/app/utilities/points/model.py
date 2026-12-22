@@ -257,6 +257,20 @@ def _string_kwp(v: Any) -> dict[str, float]:
     return out
 
 
+def _model3d(v: Any) -> dict:
+    """ชิลเลอร์: โมเดล 3D หน้ารายละเอียด (ตรงกับ normalizeModel3d ใน src/lib/chiller.ts) — modules 0 = ตามข้อมูลของจุด"""
+    o = v if is_obj(v) else {}
+    preset = o.get("preset") if o.get("preset") in ("tica2", "tica1", "box") else "tica2"
+    n = _num(o.get("modules"))
+    fans = {"tica2": 2, "tica1": 1}.get(preset) or (1 if _num(o.get("fans")) == 1 else 2)
+    return {
+        "preset": preset,
+        "modules": int(min(8, max(0, n))) if n is not None else 0,
+        "fans": fans,
+        "length": o.get("length") if o.get("length") in ("S", "M", "L") else "M",
+    }
+
+
 def normalize_point(domain: str, inp: Any) -> dict | None:
     """คืน None เมื่อขาด id / ชื่อ ; ค่าที่หาย/ผิดรูปเติมจากค่าตั้งต้น"""
     if domain not in DOMAINS or not is_obj(inp):
@@ -315,7 +329,7 @@ def normalize_point(domain: str, inp: Any) -> dict | None:
         # สั่งงานจากหน้าเว็บ (เครื่องปั่นไฟ) — ปิดไว้ตั้งแต่ต้น ; เปิดได้ที่หน้าระบบเครื่องปั่นไฟ (routes/generator.py)
         "control": {"enabled": is_obj(inp.get("control")) and inp["control"].get("enabled") is True},
         # ชิลเลอร์: id ของจุดในระบบไฟฟ้า (มิเตอร์ของเครื่อง) ; "" = อัตโนมัติตามตำแหน่ง ; "-" = ไม่ผูก
-        **({"meterId": _text(inp.get("meterId"))[:64]} if domain == "chiller" else {}),
+        **({"meterId": _text(inp.get("meterId"))[:64], "model3d": _model3d(inp.get("model3d"))} if domain == "chiller" else {}),
         "createdAt": _text(inp.get("createdAt")) or base["createdAt"],
         "updatedAt": _text(inp.get("updatedAt")) or base["updatedAt"],
     }

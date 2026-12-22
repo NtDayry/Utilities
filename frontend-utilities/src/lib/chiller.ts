@@ -4,7 +4,7 @@
  * สั่งงาน: backend-utilities/app/utilities/routes/chiller.py (FC16 ทีละ 1 register + อ่านกลับยืนยัน)
  */
 import { api, API_URL, URL } from '@/api';
-import type { PointConfig, PointLatest } from '@/types/point.types';
+import type { PointConfig, PointLatest, ChillerModel3d } from '@/types/point.types';
 
 export const CHILLER_TPL = 'tica_modular_chiller';
 
@@ -25,8 +25,14 @@ export const SETPOINT_KEYS = Object.keys(CHILLER_SETPOINTS) as SetpointKey[];
 /** พารามิเตอร์หน้า Service (FC03 reg 15–48) — ตรงกับ SERVICE ของ backend (routes/chiller.py)
  *  verified = ยืนยันตำแหน่ง register แล้ว (เปลี่ยนค่าที่ HMI แล้วค่าบนเว็บเปลี่ยนตาม) → เปิดให้ปรับจากเว็บ ; ต้องตั้งทั้ง 2 ฝั่ง */
 export type ServiceKey =
-  | 'svc_elec_ambient' | 'svc_amb_fin_diff' | 'svc_owt_high' | 'svc_defrost_end' | 'svc_low_limit_21'
-  | 'svc_defrost_start' | 'svc_defrost_interval' | 'svc_low_limit_30';
+  | 'svc_elec_ambient'
+  | 'svc_amb_fin_diff'
+  | 'svc_owt_high'
+  | 'svc_defrost_end'
+  | 'svc_low_limit_21'
+  | 'svc_defrost_start'
+  | 'svc_defrost_interval'
+  | 'svc_low_limit_30';
 export const CHILLER_SERVICE: Record<ServiceKey, { min: number; max: number; unit: string; verified: boolean }> = {
   // ยืนยันแล้ว 2026-12-15 (เปลี่ยนค่าที่ HMI แล้วค่าบนเว็บเปลี่ยนตาม) ; Defrost Interval = reg 24 หน่วยวินาที (backend แปลงนาที ↔ วินาที)
   svc_owt_high: { min: 40, max: 60, unit: '°C', verified: true },
@@ -51,8 +57,12 @@ export type ParamKey = SetpointKey | ServiceKey | ChoiceKey;
 
 export interface ModuleReading {
   n: number;
-  sys1: number | null; // 1 standby, 2 run
+  /** สถานะที่แสดง: 2 = เดิน, 1 = หยุด/พัก — คำนวณจาก unit_on + nibble + Discharge (ดู compState) */
+  sys1: number | null;
   sys2: number | null;
+  /** ค่าดิบ nibble ของ FC04 off10 (1 / 2) — ไม่ใช่สถานะเดินโดยตรง: ชิลเลอร์ OFF ก็ยังเป็น 2 */
+  sys1Raw: number | null;
+  sys2Raw: number | null;
   ambient: number | null;
   dis1: number | null;
   dis2: number | null;
@@ -87,17 +97,34 @@ export interface ChillerReading {
   running: number;
 }
 
+/** Discharge สูงกว่านี้ = คอมเพรสเซอร์เดิน (ข้อมูล 3 วัน: สถานะ 1 แทบไม่เคยเกิน 45 °C ; เดินจริง 60–80 °C) */
+export const COMP_RUN_DISCHARGE_C = 45;
+/** สถานะคอมเพรสเซอร์ที่แสดง (2 = เดิน, 1 = หยุด):
+ * มี off7 (m<n>_comp_on): เดิน = off7 = 1 และ nibble = 2 (ตรวจกับหน้าเครื่องแล้ว)
+ * ไม่มี off7: ชิลเลอร์ OFF = หยุด ; ON = เดินเมื่อ nibble = 2 และ Discharge > 45 °C (Discharge อ่านไม่ได้ = ตาม nibble) */
+export function compState(raw: number | null, on: number | null, dis: number | null, modRun: number | null = null): number | null {
+  if (raw === null) return null;
+  if (raw !== 1 && raw !== 2) return raw;
+  if (modRun !== null) return modRun >= 0.5 && raw === 2 ? 2 : 1;
+  if (on !== null && on < 0.5) return 1;
+  if (raw === 2 && dis !== null && dis <= COMP_RUN_DISCHARGE_C) return 1;
+  return raw;
+}
+
 const num = (m: Record<string, number>, k: string): number | null => (typeof m[k] === 'number' && Number.isFinite(m[k]) ? m[k] : null);
 
 export function chillerReadingOf(l: PointLatest | undefined, modules = CHILLER_MODULES): ChillerReading {
   const m = l?.metrics ?? {};
   const mods: ModuleReading[] = [];
+  const unitOn = num(m, 'unit_on');
   for (let n = 1; n <= modules; n++) {
     const g = (k: string) => num(m, `m${n}_${k}`);
     mods.push({
       n,
-      sys1: g('sys1_state'),
-      sys2: g('sys2_state'),
+      sys1: compState(g('sys1_state'), unitOn, g('dis1_c'), g('comp_on')),
+      sys2: compState(g('sys2_state'), unitOn, g('dis2_c'), g('comp_on')),
+      sys1Raw: g('sys1_state'),
+      sys2Raw: g('sys2_state'),
       ambient: g('ambient_c'),
       dis1: g('dis1_c'),
       dis2: g('dis2_c'),
@@ -130,6 +157,19 @@ export function chillerReadingOf(l: PointLatest | undefined, modules = CHILLER_M
     running: mods.reduce((s, x) => s + (x.sys1 === 2 ? 1 : 0) + (x.sys2 === 2 ? 1 : 0), 0),
   };
 }
+
+/** โมเดล 3D ของจุด + ค่าตั้งต้น (กติกาตรงกับ backend points/model.py _model3d) ; แบบ TICA กำหนดจำนวนพัดลมเอง */
+export function normalizeModel3d(v?: Partial<ChillerModel3d> | null): ChillerModel3d {
+  const preset = v?.preset === 'tica1' || v?.preset === 'box' ? v.preset : 'tica2';
+  return {
+    preset,
+    modules: Math.min(8, Math.max(0, Math.trunc(Number(v?.modules) || 0))),
+    fans: preset === 'tica2' ? 2 : preset === 'tica1' ? 1 : v?.fans === 1 ? 1 : 2,
+    length: v?.length === 'S' || v?.length === 'L' ? v.length : 'M',
+  };
+}
+/** แบบฉาก: o_b5chiller = บนดาดฟ้าอาคาร 5 ; อื่น ๆ = ลานข้างโรงงาน */
+export const chillerVariant = (objectId: string): 'yard' | 'roof' => (objectId === 'o_b5chiller' ? 'roof' : 'yard');
 
 /** จำนวนโมดูลจาก field ของจุด (m<n>_*) */
 export function moduleCount(fields: { key: string }[]): number {
@@ -204,3 +244,74 @@ export const sendChillerCommand = (pointId: string, body: ChillerCommand): Promi
 
 export const setChillerControlEnabled = (pointId: string, enabled: boolean): Promise<{ ok: boolean; enabled: boolean }> =>
   api.put(`${API_URL.UTILITIES}/chiller/${encodeURIComponent(pointId)}/control-enabled`, { enabled }).then((r) => r.data);
+
+/**
+ * รหัส error ของบอร์ดชิลเลอร์ TICA (จากผังวงจรเครื่อง ดาดฟ้าอาคาร 5)
+ * ยังไม่ได้ผูกกับ register — ใช้เป็นตารางอ้างอิงเท่านั้น
+ */
+export const TICA_ERROR_CODES: { code: string; th: string; en: string }[] = [
+  { code: 'E001', th: 'ขาดน้ำ (น้ำไหลไม่พอ / flow switch)', en: 'Lack of water' },
+  { code: 'E002', th: 'อินเตอร์ล็อกภายนอกตัดการทำงาน', en: 'External interlock' },
+  { code: 'E003', th: 'สวิตช์รีโมตแบบมีสาย (wired remote) สั่งหยุด', en: 'Wired remote switch' },
+  { code: 'E004', th: 'สื่อสารกับบอร์ดหลัก (master) ไม่ได้', en: 'Communication error with master' },
+  { code: 'E005', th: 'เซนเซอร์อุณหภูมิอากาศภายนอกเสีย', en: 'Ambient temperature sensor fault' },
+  { code: 'E006', th: 'เซนเซอร์อุณหภูมิกันน้ำแข็ง (anti-freezing) เสีย', en: 'Anti-freezing temperature sensor fault' },
+  { code: 'E007', th: 'เซนเซอร์อุณหภูมิน้ำรวม (total water) เสีย', en: 'Total water temperature sensor fault' },
+  { code: 'E008', th: 'ขาดน้ำใช้ (living water)', en: 'Lack of living water' },
+  { code: 'E009', th: 'อุณหภูมิท่อจ่าย (discharge) ระบบ 1 สูงเกิน', en: 'System 1 discharge temperature too high' },
+  { code: 'E010', th: 'อุณหภูมิท่อจ่าย (discharge) ระบบ 2 สูงเกิน', en: 'System 2 discharge temperature too high' },
+  { code: 'E011', th: 'เซนเซอร์อุณหภูมิท่อจ่าย 1-1 เสีย', en: 'Discharge temperature sensor 1-1 fault' },
+  { code: 'E012', th: 'เซนเซอร์อุณหภูมิท่อจ่าย 2-1 เสีย', en: 'Discharge temperature sensor 2-1 fault' },
+  { code: 'E013', th: 'เซนเซอร์อุณหภูมิคอยล์ร้อน (ภายนอก) ระบบ 1 เสีย', en: 'System 1 external coil temperature sensor fault' },
+  { code: 'E014', th: 'เซนเซอร์อุณหภูมิคอยล์ร้อน (ภายนอก) ระบบ 2 เสีย', en: 'System 2 external coil temperature sensor fault' },
+  { code: 'E015', th: 'ระบบ 1 โอเวอร์โหลด', en: 'System 1 overload' },
+  { code: 'E016', th: 'ระบบ 2 โอเวอร์โหลด', en: 'System 2 overload' },
+  { code: 'E017', th: 'เซนเซอร์อุณหภูมิน้ำใช้เข้าเสีย', en: 'Living water inlet temperature sensor fault' },
+  { code: 'E018', th: 'เซนเซอร์อุณหภูมิน้ำใช้ออกเสีย', en: 'Living water outlet temperature sensor fault' },
+  { code: 'E019', th: 'เซนเซอร์อุณหภูมิถังน้ำเสีย', en: 'Water tank temperature sensor fault' },
+  { code: 'E020', th: 'เซนเซอร์อุณหภูมิระบบนำความร้อนกลับมาใช้ (heat recovery) เสีย', en: 'Heat recovery temperature sensor fault' },
+  { code: 'E021', th: 'เซนเซอร์อุณหภูมิคอยล์เย็น (ภายใน) ระบบ 1 เสีย', en: 'System 1 internal coil temperature sensor fault' },
+  { code: 'E022', th: 'เซนเซอร์อุณหภูมิคอยล์เย็น (ภายใน) ระบบ 2 เสีย', en: 'System 2 internal coil temperature sensor fault' },
+  { code: 'E023', th: 'แรงดันระบบ 1 สูงเกิน', en: 'System 1 pressure too high' },
+  { code: 'E024', th: 'แรงดันระบบ 2 สูงเกิน', en: 'System 2 pressure too high' },
+  { code: 'E025', th: 'เซนเซอร์อุณหภูมิน้ำเข้าเสีย', en: 'Inlet water temperature sensor fault' },
+  { code: 'E026', th: 'เซนเซอร์อุณหภูมิน้ำออกเสีย', en: 'Outlet water temperature sensor fault' },
+  { code: 'E027', th: 'อุณหภูมิน้ำออกต่ำเกิน', en: 'Outlet water temperature too low' },
+  { code: 'E028', th: 'สำรอง (ไม่ใช้)', en: 'Reserved' },
+  { code: 'E029', th: 'อุณหภูมิน้ำระบบปรับอากาศสูงเกิน', en: 'AC water temperature too high' },
+  { code: 'E030', th: 'ไม่กลับมาทำงานเองอัตโนมัติ (ต้องรีเซ็ต)', en: 'No automatic recovery' },
+  { code: 'E031', th: 'อุณหภูมิน้ำใช้สูงเกิน', en: 'Living water temperature too high' },
+  { code: 'E032', th: 'แรงดันไฟต่ำ', en: 'Low voltage error' },
+  { code: 'E033', th: 'เซนเซอร์อุณหภูมิท่อจ่าย 1-2 เสีย', en: 'Discharge temperature sensor 1-2 fault' },
+  { code: 'E034', th: 'เซนเซอร์อุณหภูมิท่อจ่าย 2-2 เสีย', en: 'Discharge temperature sensor 2-2 fault' },
+  { code: 'E035', th: 'ป้องกันเฟสผิด (ลำดับเฟสกลับ)', en: 'Phase sequence fault protection' },
+  { code: 'E036', th: 'ป้องกันเฟสขาด', en: 'Open phase protection' },
+  { code: 'E037', th: 'กระแสระบบ 1 ต่ำเกิน', en: 'System 1 current too low' },
+  { code: 'E038', th: 'กระแสระบบ 2 ต่ำเกิน', en: 'System 2 current too low' },
+  { code: 'E039', th: 'กระแสระบบ 1 สูงเกิน', en: 'System 1 current too high' },
+  { code: 'E040', th: 'กระแสระบบ 2 สูงเกิน', en: 'System 2 current too high' },
+  { code: 'E041', th: 'แรงดันต่ำ (low pressure) ระบบ 1 ขณะทำความเย็น', en: 'System 1 low pressure (cooling)' },
+  { code: 'E042', th: 'แรงดันต่ำ (low pressure) ระบบ 2 ขณะทำความเย็น', en: 'System 2 low pressure (cooling)' },
+  { code: 'E043', th: 'แรงดันต่ำ (low pressure) ระบบ 1 ขณะทำความร้อน', en: 'System 1 low pressure (heating)' },
+  { code: 'E044', th: 'แรงดันต่ำ (low pressure) ระบบ 2 ขณะทำความร้อน', en: 'System 2 low pressure (heating)' },
+  { code: 'E045', th: 'เซนเซอร์แรงดันสูง ระบบ 1 เสีย', en: 'System 1 high-pressure sensor fault' },
+  { code: 'E046', th: 'เซนเซอร์แรงดันสูง ระบบ 2 เสีย', en: 'System 2 high-pressure sensor fault' },
+  { code: 'E047', th: 'เซนเซอร์แรงดันต่ำ ระบบ 1 เสีย', en: 'System 1 low-pressure sensor fault' },
+  { code: 'E048', th: 'เซนเซอร์แรงดันต่ำ ระบบ 2 เสีย', en: 'System 2 low-pressure sensor fault' },
+  { code: 'E049', th: 'สื่อสารกับบอร์ดลูก (slave) 1 ไม่ได้', en: 'Communication error with slave 1' },
+  { code: 'E050', th: 'สื่อสารกับบอร์ดลูก (slave) 2 ไม่ได้', en: 'Communication error with slave 2' },
+  { code: 'E051', th: 'สื่อสารกับบอร์ดลูก (slave) 3 ไม่ได้', en: 'Communication error with slave 3' },
+  { code: 'E052', th: 'สื่อสารกับบอร์ดลูก (slave) 4 ไม่ได้', en: 'Communication error with slave 4' },
+  { code: 'E053', th: 'สื่อสารกับบอร์ดลูก (slave) 5 ไม่ได้', en: 'Communication error with slave 5' },
+  { code: 'E054', th: 'สื่อสารกับบอร์ดลูก (slave) 6 ไม่ได้', en: 'Communication error with slave 6' },
+  { code: 'E055', th: 'สื่อสารกับบอร์ดลูก (slave) 7 ไม่ได้', en: 'Communication error with slave 7' },
+  { code: 'E056', th: 'สื่อสารกับบอร์ดลูก (slave) 8 ไม่ได้', en: 'Communication error with slave 8' },
+  { code: 'E057', th: 'สื่อสารกับบอร์ดลูก (slave) 9 ไม่ได้', en: 'Communication error with slave 9' },
+  { code: 'E058', th: 'สื่อสารกับบอร์ดลูก (slave) 10 ไม่ได้', en: 'Communication error with slave 10' },
+  { code: 'E059', th: 'สื่อสารกับบอร์ดลูก (slave) 11 ไม่ได้', en: 'Communication error with slave 11' },
+  { code: 'E060', th: 'สื่อสารกับบอร์ดลูก (slave) 12 ไม่ได้', en: 'Communication error with slave 12' },
+  { code: 'E061', th: 'สื่อสารกับบอร์ดลูก (slave) 13 ไม่ได้', en: 'Communication error with slave 13' },
+  { code: 'E062', th: 'สื่อสารกับบอร์ดลูก (slave) 14 ไม่ได้', en: 'Communication error with slave 14' },
+  { code: 'E063', th: 'สื่อสารกับบอร์ดลูก (slave) 15 ไม่ได้', en: 'Communication error with slave 15' },
+  { code: 'E064', th: 'ชุดโปรแกรมของบอร์ดไม่ตรงกัน (program unit mismatch)', en: 'Program unit mismatch' },
+];

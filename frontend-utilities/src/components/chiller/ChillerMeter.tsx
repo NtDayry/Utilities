@@ -115,8 +115,15 @@ export function MeterPanel({ meter }: { meter: ChillerMeter | null }) {
           }
         : {
             stroke: { width: 1.8, curve: 'smooth' as const },
-            fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.03 } },
-            xaxis: { type: 'datetime' as const, categories: chart.cats, min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: TREND[period].fmt }, tooltip: { enabled: false } },
+            fill: { type: 'solid', opacity: 0.15 },
+            xaxis: {
+              type: 'datetime' as const,
+              categories: chart.cats,
+              min: start.getTime(),
+              max: end.getTime(),
+              labels: { datetimeUTC: false, format: TREND[period].fmt },
+              tooltip: { enabled: false, followCursor: true },
+            },
           }),
       // ApexCharts 4: 1 แกนต่อกลุ่ม series (seriesName = ชื่อ series ของแกนนั้น) — kW ซ้าย, กระแสทุกเฟสแกนขวาร่วมกัน
       yaxis: hasKw

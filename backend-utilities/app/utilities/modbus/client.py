@@ -1,4 +1,4 @@
-"""Modbus TCP client แบบเบา (asyncio ล้วน ไม่ต้องพึ่งไลบรารีภายนอก) — อ่านอย่างเดียว
+"""Modbus TCP client แบบเบา (asyncio ล้วน ไม่ต้องพึ่งไลบรารีภายนอก) — อ่าน + เขียน (FC16 register, FC05 coil) สำหรับสั่งงาน
 
 รองรับ FC01 (Coils) FC02 (Discrete Inputs) FC03 (Holding Registers) FC04 (Input Registers)
 ใช้ 1 การเชื่อมต่อ TCP ต่ออุปกรณ์ (host:port) ส่งคำขอทีละคำขอ (อุปกรณ์อย่าง Huawei SmartLogger ไม่รองรับคำขอซ้อน)
@@ -174,6 +174,32 @@ class ModbusTcpClient:
         if len(body) >= 5 and struct.unpack(">H", body[3:5])[0] != len(values):
             log.info("modbus %s:%s unit %s FC16 @%s: reply quantity %s != %s (accepted)",
                      self.host, self.port, unit, address, struct.unpack(">H", body[3:5])[0], len(values))
+
+    async def write_coil(self, unit: int, address: int, value: int) -> None:
+        """FC05 Write Single Coil — value 16 บิตส่งตรง (มาตรฐาน: 0xFF00 = ON, 0x0000 = OFF)
+        Waveshare Modbus RTU Relay (D) ใช้ FC05 กับ address พิเศษด้วย: 0x0200+ch = flash-on (value = เวลา × 100 ms),
+        0x0400+ch = flash-off, 0x00FF = ทุกช่อง, value 0x5500 = toggle → ส่ง value ตามที่ผู้เรียกกำหนด
+        อุปกรณ์ตอบ exception → ModbusException ; การเชื่อมต่อเสีย / หมดเวลา → ModbusError"""
+        if not 0 <= address <= 0xFFFF or not 0 <= value <= 0xFFFF:
+            raise ValueError("coil address/value out of bounds")
+        async with self._lock:
+            await self.connect()
+            self._tid = (self._tid % 0xFFFF) + 1
+            tid = self._tid
+            pdu = struct.pack(">BHH", 5, address, value)
+            frame = struct.pack(">HHHB", tid, 0, len(pdu) + 1, unit & 0xFF) + pdu
+            try:
+                body = await asyncio.wait_for(self._exchange(frame, tid), self.timeout)
+            except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError) as exc:
+                await self.close()
+                raise ModbusError(f"write coil {self.host}:{self.port} unit {unit} @{address} failed: {exc.__class__.__name__}") from exc
+            except ModbusError:
+                await self.close()
+                raise
+        if body[0] == 5 | 0x80:
+            raise ModbusException(body[1] if len(body) > 1 else 0)
+        if body[0] != 5 or len(body) < 5 or struct.unpack(">HH", body[1:5]) != (address, value):
+            raise ModbusError("unexpected response")
 
     async def _exchange(self, frame: bytes, tid: int) -> bytes:
         """ส่งคำขอแล้วอ่านจนเจอคำตอบที่ tid ตรง (ทิ้งคำตอบค้างของคำขอเก่า) — ผู้เรียกครอบด้วย timeout"""

@@ -68,17 +68,55 @@ export default function ChillerDashboardSummary({ rows, loaded }: { rows: Chille
       <section
         className={`grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-gray-200 bg-gray-200 shadow-sm ${meters.length ? 'sm:grid-cols-4 2xl:grid-cols-8' : 'sm:grid-cols-3 2xl:grid-cols-6'} dark:border-gray-800 dark:bg-gray-800`}
       >
-        <Stat icon={<Wifi className={ic} />} label={t('chiller_dash.kpi_online')} value={loaded ? String(live.length) : '—'} unit={`/ ${n}`} hint={t('chiller_dash.of_units', { n })} progress={n ? (live.length / n) * 100 : null} />
-        <Stat icon={<Power className={ic} />} label={t('chiller_dash.kpi_running')} value={loaded ? String(on) : '—'} unit={`/ ${n}`} hint={t('chiller_dash.of_units', { n })} />
-        <Stat icon={<Snowflake className={ic} />} label={t('chiller_dash.kpi_owt')} value={fmtNum(owt, 1)} unit="°C" hint={sp !== null ? t('chiller_dash.sp_avg', { v: fmtNum(sp, 1) }) : liveHint} />
+        <Stat
+          icon={<Wifi className={ic} />}
+          label={t('chiller_dash.kpi_online')}
+          value={loaded ? String(live.length) : '—'}
+          unit={`/ ${n}`}
+          hint={t('chiller_dash.of_units', { n })}
+          progress={n ? (live.length / n) * 100 : null}
+        />
+        <Stat
+          icon={<Power className={ic} />}
+          label={t('chiller_dash.kpi_running')}
+          value={loaded ? String(on) : '—'}
+          unit={`/ ${n}`}
+          hint={t('chiller_dash.of_units', { n })}
+        />
+        <Stat
+          icon={<Snowflake className={ic} />}
+          label={t('chiller_dash.kpi_owt')}
+          value={fmtNum(owt, 1)}
+          unit="°C"
+          hint={sp !== null ? t('chiller_dash.sp_avg', { v: fmtNum(sp, 1) }) : liveHint}
+        />
         <Stat icon={<Droplets className={ic} />} label={t('chiller_dash.kpi_iwt')} value={fmtNum(iwt, 1)} unit="°C" hint={liveHint} />
-        <Stat icon={<Thermometer className={ic} />} label={t('chiller_dash.kpi_dt')} value={fmtNum(dt, 1)} unit="°C" hint={t('chiller_dash.dt_hint')} />
-        <Stat icon={<Fan className={ic} />} label={t('chiller_dash.kpi_comp')} value={loaded ? String(compRun) : '—'} unit={`/ ${compAll}`} hint={t('chiller_dash.comp_hint')} progress={compAll ? (compRun / compAll) * 100 : null} />
+        <Stat
+          icon={<Thermometer className={ic} />}
+          label={t('chiller_dash.kpi_dt')}
+          value={fmtNum(dt, 1)}
+          unit="°C"
+          hint={t('chiller_dash.dt_hint')}
+        />
+        <Stat
+          icon={<Fan className={ic} />}
+          label={t('chiller_dash.kpi_comp')}
+          value={loaded ? String(compRun) : '—'}
+          unit={`/ ${compAll}`}
+          hint={t('chiller_dash.comp_hint')}
+          progress={compAll ? (compRun / compAll) * 100 : null}
+        />
         {/* ค่าไฟฟ้า: แสดงเมื่อมีชิลเลอร์ที่ผูกมิเตอร์ไว้ */}
         {meters.length > 0 && (
           <>
             <Stat icon={<Zap className={ic} />} label={t('chiller_meter.kpi_kw')} value={fmtNum(kwAll, 1)} unit="kW" hint={meterHint} />
-            <Stat icon={<BatteryCharging className={ic} />} label={t('chiller_meter.kpi_kwh_today')} value={fmtNum(kwhToday, 1)} unit="kWh" hint={meterHint} />
+            <Stat
+              icon={<BatteryCharging className={ic} />}
+              label={t('chiller_meter.kpi_kwh_today')}
+              value={fmtNum(kwhToday, 1)}
+              unit="kWh"
+              hint={meterHint}
+            />
           </>
         )}
       </section>
@@ -98,7 +136,9 @@ export default function ChillerDashboardSummary({ rows, loaded }: { rows: Chille
                     <span className={`h-2 w-2 rounded-full ${HEALTH_DOT[h]}`} />
                     {t(`chiller_dash.health.${h}`)}
                   </div>
-                  <div className={`mt-1 text-2xl font-black tabular-nums ${h === 'faulty' && counts[h] ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}>
+                  <div
+                    className={`mt-1 text-2xl font-black tabular-nums ${h === 'faulty' && counts[h] ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}`}
+                  >
                     {loaded ? counts[h] : '—'}
                   </div>
                 </div>
@@ -106,7 +146,9 @@ export default function ChillerDashboardSummary({ rows, loaded }: { rows: Chille
             </div>
             {n > 0 && (
               <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800" aria-hidden>
-                {(['normal', 'faulty', 'offline'] as Health[]).map((h) => (counts[h] ? <span key={h} className={HEALTH_DOT[h]} style={{ width: `${(counts[h] / n) * 100}%` }} /> : null))}
+                {(['normal', 'faulty', 'offline'] as Health[]).map((h) =>
+                  counts[h] ? <span key={h} className={HEALTH_DOT[h]} style={{ width: `${(counts[h] / n) * 100}%` }} /> : null
+                )}
               </div>
             )}
           </div>
@@ -150,7 +192,13 @@ function useTrend(units: PointConfig[], metrics: string[], period: ChartPeriod, 
 /** แปลงค่าเป็นข้อมูล series: เส้น = {x: เวลา, y} ; แท่ง = ตามช่อง */
 const toData = (h: { isBar: boolean; cats: number[] }, v: Vals) => (h.isBar ? v : h.cats.map((x, i) => ({ x, y: v[i] ?? null })));
 
-function useTrendOptions(period: ChartPeriod, h: { isBar: boolean; start: Date; end: Date; labels: string[] }, unit: string, id: string, dash: number | number[]) {
+function useTrendOptions(
+  period: ChartPeriod,
+  h: { isBar: boolean; start: Date; end: Date; labels: string[] },
+  unit: string,
+  id: string,
+  dash: number | number[]
+) {
   const { t } = useTranslation();
   const base = useChartBase();
   const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${fmtNum(v, 1)} ${unit}`);
@@ -168,15 +216,21 @@ function useTrendOptions(period: ChartPeriod, h: { isBar: boolean; start: Date; 
         stroke: { show: false },
         plotOptions: { bar: { columnWidth: period === 'month' ? '75%' : '55%', borderRadius: 2 } },
         xaxis: { categories: h.labels, labels: { rotate: -45, hideOverlappingLabels: true }, tooltip: { enabled: false } },
-        tooltip: { shared: true, intersect: false, y: { formatter: fmt } },
+        tooltip: { shared: true, followCursor: true, intersect: false, y: { formatter: fmt } },
       })
     : base({
         ...common,
         chart: { type: 'area', id },
         stroke: { curve: 'smooth', width: 1.8, dashArray: dash },
-        fill: { type: 'gradient', gradient: { opacityFrom: 0.3, opacityTo: 0.02 } },
-        xaxis: { type: 'datetime', min: h.start.getTime(), max: h.end.getTime(), labels: { datetimeUTC: false, format: TREND[period].fmt }, tooltip: { enabled: false } },
-        tooltip: { shared: true, x: { format: TREND[period].tip }, y: { formatter: fmt } },
+        fill: { type: 'solid', opacity: 0.15 },
+        xaxis: {
+          type: 'datetime',
+          min: h.start.getTime(),
+          max: h.end.getTime(),
+          labels: { datetimeUTC: false, format: TREND[period].fmt },
+          tooltip: { enabled: false },
+        },
+        tooltip: { shared: true, followCursor: true, x: { format: TREND[period].tip }, y: { formatter: fmt } },
       });
 }
 
@@ -189,7 +243,13 @@ function TempChart({ units, className = '' }: { units: PointConfig[]; className?
   const metrics = useMemo(() => ['total_owt_c', 'total_iwt_c'], []);
   const { h, ids, get } = useTrend(units, metrics, period, isEn);
   // น้ำออก = เส้นทึบ · น้ำกลับ = เส้นประ
-  const options = useTrendOptions(period, h, '°C', 'chiller-dash-temp', ids.flatMap(() => [0, 5]));
+  const options = useTrendOptions(
+    period,
+    h,
+    '°C',
+    'chiller-dash-temp',
+    ids.flatMap(() => [0, 5])
+  );
   const chartSeries = useMemo(
     () =>
       ids.flatMap((id) => {
@@ -203,7 +263,13 @@ function TempChart({ units, className = '' }: { units: PointConfig[]; className?
     [h, units, isEn, t, ids.join(',')] // eslint-disable-line react-hooks/exhaustive-deps
   );
   return (
-    <Card title={t(`chiller_dash.temp_${period}`)} icon={<Activity className="h-4 w-4" />} accentText={ACCENT.text} action={<PeriodPicker value={period} onChange={setTempPeriod} />} className={className}>
+    <Card
+      title={t(`chiller_dash.temp_${period}`)}
+      icon={<Activity className="h-4 w-4" />}
+      accentText={ACCENT.text}
+      action={<PeriodPicker value={period} onChange={setTempPeriod} />}
+      className={className}
+    >
       <div className="min-h-[300px] flex-1">
         <Chart key={period} options={options} series={chartSeries} type={h.isBar ? 'bar' : 'area'} height="100%" />
       </div>
@@ -231,11 +297,15 @@ function DeltaTChart({ units }: { units: PointConfig[] }) {
     [h, units, isEn, ids.join(',')] // eslint-disable-line react-hooks/exhaustive-deps
   );
   return (
-    <Card title={t(`chiller_dash.dt_${period}`)} icon={<Thermometer className="h-4 w-4" />} accentText={ACCENT.text} action={<PeriodPicker value={period} onChange={setTempPeriod} />}>
+    <Card
+      title={t(`chiller_dash.dt_${period}`)}
+      icon={<Thermometer className="h-4 w-4" />}
+      accentText={ACCENT.text}
+      action={<PeriodPicker value={period} onChange={setTempPeriod} />}
+    >
       <div className="min-h-[280px] flex-1">
         <Chart key={period} options={options} series={chartSeries} type={h.isBar ? 'bar' : 'area'} height="100%" />
       </div>
     </Card>
   );
 }
-

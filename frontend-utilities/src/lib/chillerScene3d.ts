@@ -1,6 +1,6 @@
 /**
  * ฉาก 3 มิติของชิลเลอร์ (หน้ารายละเอียด /chiller?id=) — ใช้แบบโมเดลเดียวกับผัง 3D โรงงาน (lib/factoryScene3d.ts):
- *  - 'yard' (o_chiller ลานข้างโรงงาน): โมดูลกล่องสีขาว 2.4 × 1.3 × 2.3 ม. ด้านหน้าเป็นคอยล์ตัว V, พัดลมบนหลังคา 1 ตัว/โมดูล,
+ *  - 'yard' (o_chiller ลานข้างโรงงาน): โมดูลกล่องสีขาว 2.4 × 1.3 × 2.3 ม. ด้านหน้าเป็นคอยล์ตัว V, พัดลมบนหลังคา 1–2 ตัว/โมดูล (FAN1 = Sys1, FAN2 = Sys2),
  *            ผนังปูนเตี้ย, ตู้ควบคุม, ปั๊มน้ำ 2 ชุด, ท่อน้ำกลับ/น้ำเย็นออก
  *  - 'roof' (o_b5chiller บนดาดฟ้าอาคาร 5): เครื่องยาว คอยล์ตัว V สองด้านยาว, พัดลม 2 ตัว/เครื่อง, แผงควบคุมข้างเครื่อง, ท่อหุ้มฉนวน
  * จำนวนโมดูลตามจุดชิลเลอร์ (moduleCount) ; สถานะ: พัดลมหมุนเมื่อคอมฯ ทำงาน, ไฟสถานะคอมฯ แต่ละตัว, ไฟตู้ควบคุม, จุดน้ำไหลในท่อ
@@ -10,6 +10,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 export type ChillerVariant = 'yard' | 'roof';
+/** รูปแบบเครื่อง: box = กล่องเรียบไม่มีคอยล์, fans ต่อโมดูล, length = ความยาวโมดูล */
+export interface ChillerLook {
+  box: boolean;
+  fans: 1 | 2;
+  length: 'S' | 'M' | 'L';
+}
+/** ความยาวโมดูล (ม.) */
+const YARD_LEN = { S: 2.4, M: 3.2, L: 4 };
+const ROOF_LEN = { S: 5.6, M: 6.4, L: 7.4 };
 export interface ChillerSceneState {
   on: boolean | null;
   offline: boolean;
@@ -50,7 +59,7 @@ export class ChillerScene3D {
   private userMoved = false;
   private state: ChillerSceneState = { on: null, offline: true, alarm: false, modules: [] };
 
-  constructor(host: HTMLElement, variant: ChillerVariant, modules: number) {
+  constructor(host: HTMLElement, variant: ChillerVariant, modules: number, look: ChillerLook) {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -62,10 +71,12 @@ export class ChillerScene3D {
     this.scene.fog = new THREE.Fog(0xdfe6ee, 40, 90);
 
     const n = Math.max(1, Math.min(8, modules || 1));
-    const span = variant === 'yard' ? n * 1.9 + 4 : n * 3.2 + 4;
+    /** ส่วนที่ยาวกว่าแบบ S → ถอยกล้อง + เลื่อนจุดมองตามกลางเครื่อง */
+    const ext = variant === 'yard' ? YARD_LEN[look.length] - YARD_LEN.S : ROOF_LEN[look.length] - ROOF_LEN.S;
+    const span = (variant === 'yard' ? n * 1.9 + 4 : n * 3.2 + 4) + ext;
     // กรอบภาพแน่นขึ้น: ตัวเครื่องกว้างราว 70% ของภาพ
     this.camPos = variant === 'yard' ? [-(span * 0.38 + 1.6), span * 0.38 + 2.4, span * 0.32 + 4.2] : [span * 0.16 + 2.4, span * 0.42 + 2.2, -(span * 0.46 + 2)];
-    this.camTarget = variant === 'yard' ? [0.6, 0.4, 1.8] : [1.8, 0.6, -0.6];
+    this.camTarget = variant === 'yard' ? [0.6 + ext / 2, 0.4, 1.8] : [1.8, 0.6, -0.6];
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
     this.camera.position.set(...this.camPos);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -79,8 +90,8 @@ export class ChillerScene3D {
     });
 
     this.buildEnv();
-    if (variant === 'yard') this.buildYard(n);
-    else this.buildRoof(n);
+    if (variant === 'yard') this.buildYard(n, look);
+    else this.buildRoof(n, look);
     this.setTheme(document.documentElement.classList.contains('dark'));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -424,8 +435,17 @@ export class ChillerScene3D {
     const far = (zs: number[], from: number) => zs.reduce((a, b) => (Math.abs(b - from) > Math.abs(a - from) ? b : a), zs[0]);
     const zREnd = far(o.noz.map((n) => n.zr), o.zd);
     const zSStart = far(o.noz.map((n) => n.zs), o.zTurn);
+    // โมดูลปลายสุด: header เลี้ยวเข้ากิ่งด้วยข้องอ (ไม่ใช่ปลายท่อเปิด) แล้วลดขนาด (reducer) ลงเป็นท่อกิ่ง
+    const dir = Math.sign(o.hR - o.xb) || 1;
+    const EL = 0.1;
+    const reducer = (x: number, y: number, z: number, rBig: number, rSmall: number, m: THREE.Material) => {
+      // CylinderGeometry หมุนรอบ z → ปลาย top อยู่ด้าน -x ; ฝั่ง header อยู่ทาง +dir
+      const g = new THREE.CylinderGeometry(dir < 0 ? rBig : rSmall, dir < 0 ? rSmall : rBig, 0.12, 16).rotateZ(Math.PI / 2);
+      this.mesh(g, m, x, y, z, false);
+    };
     // น้ำกลับ (เส้นหลักผ่านปั๊ม A) + ปั๊ม B ขนาน
-    this.pipe([V(o.xWall, o.yR, o.zs), V(o.pA, o.yR, o.zs), V(o.pA, o.yR, o.zd), V(o.hR, o.yR, o.zd), V(o.hR, o.yR, zREnd)], rR, stl, 'return');
+    this.pipe([V(o.xWall, o.yR, o.zs), V(o.pA, o.yR, o.zs), V(o.pA, o.yR, o.zd), V(o.hR, o.yR, o.zd), V(o.hR, o.yR, zREnd), V(o.hR - dir * EL, o.yR, zREnd)], rR, stl, 'return');
+    reducer(o.hR - dir * (EL + 0.06), o.yR, zREnd, rR, 0.08, stl);
     this.pipe([V(o.pA, o.yR, o.zs), V(o.pB, o.yR, o.zs), V(o.pB, o.yR, o.zd)], rR, stl);
     const zPump = o.zd + (o.zs - o.zd) * 0.6, zChk = o.zd + (o.zs - o.zd) * 0.3, zVal = o.zd + (o.zs - o.zd) * 0.12;
     for (const px of [o.pA, o.pB]) {
@@ -435,14 +455,17 @@ export class ChillerScene3D {
       this.valve(px, o.yR, o.zs + (o.zs > o.zd ? -0.15 : 0.15), rR, 'z'); // วาล์วด้านดูด
     }
     // น้ำเย็นออก → ห้องท่อ
-    this.pipe([V(o.hS, o.yS, zSStart), V(o.hS, o.yS, o.zTurn), V(o.xWall, o.yS, o.zTurn)], rS, ins, 'supply');
-    // กิ่งเข้า/ออกแต่ละโมดูล
-    const dir = Math.sign(o.hR - o.xb) || 1;
+    this.pipe([V(o.hS - dir * EL, o.yS, zSStart), V(o.hS, o.yS, zSStart), V(o.hS, o.yS, o.zTurn), V(o.xWall, o.yS, o.zTurn)], rS, ins, 'supply');
+    reducer(o.hS - dir * (EL + 0.06), o.yS, zSStart, rS, 0.09, ins);
+    // กิ่งเข้า/ออกแต่ละโมดูล (โมดูลปลายสุดเริ่มจาก reducer หลังข้องอ ; ตัวอื่นเป็นสามทางที่ header)
     for (const n of o.noz) {
-      this.pipe([V(o.hR, o.yR, n.zr), V(o.xb, o.yR, n.zr)], 0.08, stl, 'return');
-      this.pipe([V(o.xb, o.yS, n.zs), V(o.hS, o.yS, n.zs)], 0.09, ins, 'supply');
-      this.valve(o.xb + dir * 0.5, o.yR, n.zr, 0.08, 'x');
-      this.valve(o.xb + dir * 0.5, o.yS, n.zs, 0.09, 'x', 0x1d4ed8);
+      const endR = n.zr === zREnd, endS = n.zs === zSStart;
+      this.pipe([V(endR ? o.hR - dir * (EL + 0.12) : o.hR, o.yR, n.zr), V(o.xb, o.yR, n.zr)], 0.08, stl, 'return');
+      this.pipe([V(o.xb, o.yS, n.zs), V(endS ? o.hS - dir * (EL + 0.12) : o.hS, o.yS, n.zs)], 0.09, ins, 'supply');
+      // วาล์วอยู่กึ่งกลางระหว่างปลายข้อต่ออ่อน (0.28) กับจุดที่ท่อกิ่งเริ่ม (สามทาง / reducer) — ไม่ชนกัน
+      const vPos = (h: number, rH: number, end: boolean) => 0.28 + (Math.abs(h - o.xb) - (end ? EL + 0.12 : rH) - 0.28) / 2;
+      this.valve(o.xb + dir * vPos(o.hR, rR, endR), o.yR, n.zr, 0.08, 'x');
+      this.valve(o.xb + dir * vPos(o.hS, rS, endS), o.yS, n.zs, 0.09, 'x', 0x1d4ed8);
       this.nozzle(o.xb, o.yR, n.zr, 0.08, dir, 'return');
       this.nozzle(o.xb, o.yS, n.zs, 0.09, dir, 'supply');
     }
@@ -459,25 +482,30 @@ export class ChillerScene3D {
   }
 
   // ---------------------------------------------------------------- ลานข้างโรงงาน (o_chiller)
-  private buildYard(n: number) {
-    const uD = 2.4, uW = 1.3, uH = 2.3, uG = 0.6;
+  private buildYard(n: number, look: ChillerLook) {
+    const uD = YARD_LEN[look.length], uW = 1.3, uH = 2.3, uG = 0.6;
     const len = n * uW + (n - 1) * uG;
     const z0 = -len / 2;
-    const CW = 6.4, CL = len + 5.4, cx = 0.2, cz = 1.8;
+    const ext = uD - YARD_LEN.S; // ด้านหลัง (หัวต่อน้ำ) อยู่ที่เดิม ตัวเครื่องยาวออกด้านหน้า +x
+    const CW = 6.4 + ext, CL = len + 5.4, cx = 0.2 + ext / 2, cz = 1.8;
     const x0 = cx - CW / 2, x1 = cx + CW / 2, pz0 = cz - CL / 2, pz1 = cz + CL / 2;
     this.box(CW, 0.15, CL, this.mat(0xc4c7cc, { roughness: 1 }), cx, 0.075, cz, false); // พื้นคอนกรีต
     // ไม่มีผนังปูนเตี้ย / เสามุม (เจ้าของขอเอาออก ให้เห็นตัวเครื่องชัด)
 
     const vM = new THREE.MeshStandardMaterial({ map: this.vCoilTex(), roughness: 0.5, metalness: 0.35 });
-    const fM = new THREE.MeshStandardMaterial({ map: this.finTex(), roughness: 0.5, metalness: 0.35 });
+    const fT = this.finTex();
+    fT.repeat.set(Math.round(uD / 2), 1);
+    const fM = new THREE.MeshStandardMaterial({ map: fT, roughness: 0.5, metalness: 0.35 });
     const bM = new THREE.MeshStandardMaterial({ map: this.panelTex(), roughness: 0.55, metalness: 0.25 });
     const uM = this.mat(0xeef0f2, { roughness: 0.55, metalness: 0.25 });
-    const uX = -0.4, uF = uX + uD / 2;
+    const uX = -1.6 + uD / 2, uF = uX + uD / 2;
     const uZ = Array.from({ length: n }, (_, k) => z0 + uW / 2 + k * (uW + uG));
     uZ.forEach((uz, i) => {
-      this.box(uD, uH, uW, [vM, bM, uM, uM, fM, fM], uX, 0.15 + uH / 2, uz); // หน้า (+x) = คอยล์ตัว V · หลัง = แผงซ่อม/ห้องคอมฯ · ข้าง = ฟินคอยล์
+      this.box(uD, uH, uW, look.box ? uM : [vM, bM, uM, uM, fM, fM], uX, 0.15 + uH / 2, uz); // หน้า (+x) = คอยล์ตัว V · หลัง = แผงซ่อม/ห้องคอมฯ · ข้าง = ฟินคอยล์
       this.box(uD + 0.06, 0.12, uW + 0.06, this.mat(0x4b5563, { metalness: 0.4 }), uX, 0.21, uz); // ฐานเหล็ก
-      this.fan(0.5, uX, 0.15 + uH + 0.2, uz, i, 0);
+      // พัดลม 2 ตัว/โมดูล เรียงตามความลึก: FAN1 (Sys1) ด้านหน้า +x, FAN2 (Sys2) ด้านหลัง
+      if (look.fans === 1) this.fan(0.5, uX, 0.15 + uH + 0.2, uz, i, 0);
+      else ([1, 2] as const).forEach((sys, k) => this.fan(0.5, uX + (k ? -1 : 1) * (uD / 4), 0.15 + uH + 0.2, uz, i, sys));
       // ไฟสถานะคอมฯ 2 ตัว ด้านหน้าโมดูล
       ([1, 2] as const).forEach((sys, k) => {
         const m = this.lampMat();
@@ -501,23 +529,24 @@ export class ChillerScene3D {
   }
 
   // ---------------------------------------------------------------- ดาดฟ้าอาคาร 5 (o_b5chiller)
-  private buildRoof(n: number) {
-    const uL = 5.6, uW = 2.1, uH = 2.2, gap = 0.7;
+  private buildRoof(n: number, look: ChillerLook) {
+    const uL = ROOF_LEN[look.length], uW = 2.1, uH = 2.2, gap = 0.7;
     const len = n * uW + (n - 1) * gap;
     const z0 = -len / 2;
     const R = 0.25;
     this.box(uL + 3.6, R, len + 3.6, this.mat(0x7b8088, { roughness: 1 }), 0.8, R / 2, 0, false); // พื้นดาดฟ้า
     const vT = this.vCoilTex();
-    vT.repeat.set(2, 1);
+    vT.repeat.set(Math.round(uL / 2.8), 1);
     const vM = new THREE.MeshStandardMaterial({ map: vT, roughness: 0.5, metalness: 0.35 });
     const bM = new THREE.MeshStandardMaterial({ map: this.panelTex(), roughness: 0.55, metalness: 0.25 });
     const uM = this.mat(0xeef0f2, { roughness: 0.55, metalness: 0.25 });
     const cX1 = uL / 2;
     const uZ = Array.from({ length: n }, (_, k) => z0 + uW / 2 + k * (uW + gap));
     uZ.forEach((uz, i) => {
-      this.box(uL, uH, uW, [bM, bM, uM, uM, vM, vM], 0, R + uH / 2, uz); // คอยล์ตัว V ด้านยาว · หัว/ท้าย = แผงซ่อม/ห้องคอมฯ
+      this.box(uL, uH, uW, look.box ? uM : [bM, bM, uM, uM, vM, vM], 0, R + uH / 2, uz); // คอยล์ตัว V ด้านยาว · หัว/ท้าย = แผงซ่อม/ห้องคอมฯ
       this.box(uL + 0.06, 0.12, uW + 0.06, this.mat(0x4b5563, { metalness: 0.4 }), 0, R + 0.06, uz); // ฐานเหล็ก
-      ([1, 2] as const).forEach((sys, k) => this.fan(0.55, (k ? 1 : -1) * (uL / 4), R + uH + 0.2, uz, i, sys));
+      if (look.fans === 1) this.fan(0.75, 0, R + uH + 0.2, uz, i, 0);
+      else ([1, 2] as const).forEach((sys, k) => this.fan(0.55, (k ? 1 : -1) * (uL / 4), R + uH + 0.2, uz, i, sys));
       this.box(0.06, 0.5, 0.4, this.mat(0xd9dde2, { metalness: 0.3 }), cX1 + 0.03, R + 1.4, uz + uW / 2 - 0.4, false); // แผงควบคุมเครื่อง
       ([1, 2] as const).forEach((sys, k) => {
         const m = this.lampMat();
