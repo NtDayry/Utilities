@@ -615,7 +615,7 @@ function StringChart({ inv }: { inv: Inv }) {
       { seriesName: t('solar_mon.chart.current'), title: { text: 'A' }, min: 0, labels: { formatter: (x) => fmtNum(x, 1) } },
       { seriesName: t('solar_mon.chart.voltage'), opposite: true, title: { text: 'V' }, min: 0, labels: { formatter: (x) => fmtNum(x, 0) } },
     ],
-    tooltip: { shared: true, intersect: false },
+    tooltip: { shared: true, followCursor: true, intersect: false },
   } as ApexOptions);
   const series = [
     {
@@ -814,7 +814,7 @@ function TrendCard({ u, kind, range, ids, inv, strings }: { u: PointConfig; kind
         labels: { datetimeUTC: false, formatter: (value: string, ts?: number) => fmtTs(ts ?? Number(value), axisFmt) },
       },
       yaxis,
-      tooltip: { shared: true, x: { formatter: (val: number) => fmtTs(val, tipFmt) } },
+      tooltip: { shared: true, followCursor: true, x: { formatter: (val: number) => fmtTs(val, tipFmt) } },
       // legend ของ ApexCharts ซ้อนเป็นแนวตั้งเมื่อมีแกน y 2 แกน — ใช้ legend ของเราเอง (แนวนอน) ด้านล่าง
       legend: { show: false },
       noData: { text: loading ? t('solar_mon.loading') : t('solar_mon.no_history') },

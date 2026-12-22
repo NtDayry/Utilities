@@ -69,7 +69,7 @@ export default function AlarmSummaryCharts({ events, startTime, stopTime, loadin
       xaxis: { categories: cats, labels: { rotate: -45, hideOverlappingLabels: true, style: { fontSize: '11px' } }, tickAmount: Math.min(n, 15), axisTicks: { show: false } },
       yaxis: { min: 0, forceNiceScale: true, labels: { formatter: (v) => String(Math.round(v)) } },
       legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' },
-      tooltip: { shared: true, intersect: false },
+      tooltip: { shared: true, followCursor: true, intersect: false },
     };
     return { series, options };
   }, [events, startTime, stopTime, dark, t]);

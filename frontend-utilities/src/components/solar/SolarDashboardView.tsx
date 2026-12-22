@@ -473,13 +473,13 @@ function PowerToday({ units, className = '' }: { units: PointConfig[]; className
         stroke: { show: false },
         plotOptions: { bar: { columnWidth: period === 'month' ? '70%' : '55%', borderRadius: 2 } },
         xaxis: { categories: slots.map((d) => slotLabel(slotPeriod, d, isEn)), labels: { rotate: -45, hideOverlappingLabels: true }, tooltip: { enabled: false } },
-        tooltip: { shared: true, intersect: false, y: { formatter: yFmt } },
+        tooltip: { shared: true, followCursor: true, intersect: false, y: { formatter: yFmt } },
       })
     : base({
         ...common,
         chart: { type: 'area', stacked: true, id: 'solar-dash-power' },
         xaxis: { type: 'datetime', min: start.getTime(), max: end.getTime(), labels: { datetimeUTC: false, format: POWER_RANGE[period as 'day' | 'week'].fmt }, tooltip: { enabled: false } },
-        tooltip: { shared: true, x: { format: POWER_RANGE[period as 'day' | 'week'].tip }, y: { formatter: yFmt } },
+        tooltip: { shared: true, followCursor: true, x: { format: POWER_RANGE[period as 'day' | 'week'].tip }, y: { formatter: yFmt } },
       });
   return (
     <Card title={t(`solar_dash.power_${period}`)} icon={<Activity className="h-4 w-4" />} className={className} action={<PeriodPicker value={period} onChange={setPowerPeriod} />}>

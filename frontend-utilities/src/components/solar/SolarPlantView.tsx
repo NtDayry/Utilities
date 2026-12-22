@@ -1080,6 +1080,7 @@ function EnergyTrend({ u, className = '' }: { u: PointConfig; className?: string
         yaxis,
         tooltip: {
           shared: true,
+          followCursor: true,
           x: { format: 'HH:mm' },
           y: {
             formatter: (x, o) =>
