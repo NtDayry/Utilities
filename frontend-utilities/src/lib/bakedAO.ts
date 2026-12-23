@@ -51,7 +51,9 @@ float bNoise( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 -
   const FDETAIL = `
 if ( uBaoDetail > 0.5 ) {
   float bRough = 1.0;
-#ifdef STANDARD
+#ifdef USE_VRM
+  bRough = vRM.x * ( 1.0 - vRM.y );   // วัสดุรวม (factoryScene3d vmShader)
+#elif defined( STANDARD )
   bRough = roughness * ( 1.0 - metalness );
 #endif
   if ( bRough > 0.45 ) {

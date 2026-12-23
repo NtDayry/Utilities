@@ -296,7 +296,7 @@ function flatten(def: AssetDef, root: THREE.Object3D): AssetProto {
 function slice(g: THREE.BufferGeometry, start: number, count: number): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
   const n = Math.min(count, g.attributes.position.count - start);
-  for (const name of [...KEEP, 'color']) {
+  for (const name of [...KEEP, 'color', 'rm']) {   // rm = ความหยาบ/โลหะต่อจุด (วัสดุรวมของชิ้นจากผังโรงงาน)
     const a = g.attributes[name] as THREE.BufferAttribute | undefined;
     if (!a) continue;
     const arr = new Float32Array(n * a.itemSize);
@@ -311,8 +311,9 @@ function merge(gs: THREE.BufferGeometry[], withColor: boolean): THREE.BufferGeom
   const out = new THREE.BufferGeometry();
   const names: string[] = [...KEEP];
   if (withColor) names.push('color');
+  if (gs.some((g) => g.attributes.rm)) names.push('rm');
   for (const name of names) {
-    const sz = name === 'uv' ? 2 : 3;
+    const sz = name === 'uv' || name === 'rm' ? 2 : 3;
     const arr = new Float32Array(total * sz);
     if (name === 'color') arr.fill(1);
     let off = 0;

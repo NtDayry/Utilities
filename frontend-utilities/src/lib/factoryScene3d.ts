@@ -1486,8 +1486,43 @@ let icon;   // สร้างไอคอนลอย + ป้ายตัว�
   label({name:'ป้ายชื่อบริษัท',w:.5,l:L,h:SH,cz:sz,lx:cx})}
  mesh(Bx(.8,2.6,.8),wl,xR-.2,1.3,zW);mesh(Bx(.95,.12,.95),cap,xR-.2,2.66,zW);mesh(Bx(.82,.4,.82),bs,xR-.2,.2,zW,false);   // เสาประตูฝั่งซ้าย
  mesh(new THREE.SphereGeometry(.18,14,10),M(0xffffff,{emissive:0xfff1c8,emissiveIntensity:.35,roughness:.3}),xR-.2,2.9,zW)}   // โคมหัวเสา
+// ===== วัสดุรวม: สี/ความหยาบ/ความเป็นโลหะเก็บใน vertex (color, rm) แทนที่จะเป็นวัสดุคนละตัว → ชิ้นต่างสีรวมเป็น mesh เดียวได้ หน้าตาเท่าเดิม =====
+const _vm=new Map(),_plain0=new THREE.MeshStandardMaterial(),
+ _hasTex=(m,but)=>{for(const k in m)if(k!==but&&m[k]&&m[k].isTexture)return true;return false};
+/** วัสดุนี้แทนด้วยวัสดุรวมได้หรือไม่ (ทึบ ไม่เรืองแสง ไม่มี texture อื่นนอกจากลายสี) */
+const canVM=m=>!!m&&m.type==='MeshStandardMaterial'&&!m.transparent&&m.opacity===1&&m.alphaTest===0&&m.visible&&m.depthWrite&&m.depthTest&&!m.polygonOffset&&!m.wireframe&&!m.flatShading&&!m.vertexColors
+ &&m.blending===THREE.NormalBlending&&m.envMapIntensity===1&&m.emissive.getHex()===0&&m.onBeforeCompile===_plain0.onBeforeCompile&&!_hasTex(m,'map')&&(!m.map||m.map.channel===0);
+const vmShader=m=>{m.defines={STANDARD:'',USE_VRM:''};const glow=!!m.userData.glow;
+ m.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','attribute vec2 rm;\nvarying vec2 vRM;\n#include <common>').replace('#include <begin_vertex>','#include <begin_vertex>\nvRM=rm;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','varying vec2 vRM;\n#include <common>').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRM.x;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vRM.y;');
+  if(glow)sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vColor.rgb;')};
+ m.customProgramCacheKey=()=>'vrm'+(glow?'g':'');return m};
+/** วัสดุรวมที่ใช้แทน m: แยกตามด้านที่วาดและภาพลาย (ลายเดียวกันแต่ repeat ต่างกันใช้ร่วมกันได้ เพราะ repeat ถูกคูณลง uv แล้ว) */
+const vmFor=m=>{const t=m.map,k=m.side+(t?'|'+[t.source.uuid,t.wrapS,t.wrapT,t.magFilter,t.minFilter,t.anisotropy,t.colorSpace,t.flipY]:'');let v=_vm.get(k);
+ if(!v){v=vmShader(new THREE.MeshStandardMaterial({vertexColors:true,side:m.side,roughness:.85}));if(t){const c=t.clone();c.repeat.set(1,1);c.offset.set(0,0);c.rotation=0;c.center.set(0,0);c.needsUpdate=true;v.map=c}_vm.set(k,v)}return v};
+/** ผิวของ mesh (พิกัดโลก) แยกตามวัสดุ: [{m,g}] ; วัสดุที่เข้าวัสดุรวมได้ → g มี color/rm และ uv ที่คูณ repeat แล้ว */
+const _nm=new THREE.Vector3();
+function skins(o){let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);
+ for(const n of Object.keys(g.attributes))if(!['position','normal','uv'].includes(n))g.deleteAttribute(n);
+ if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
+ const N0=g.attributes.position.count,multi=Array.isArray(o.material),flip=o.matrixWorld.determinant()<0,by=new Map();
+ for(const r of multi?g.groups:[{start:0,count:N0,materialIndex:0}]){const m=multi?o.material[r.materialIndex]:o.material;if(!m)continue;const n=Math.min(r.count,N0-r.start);if(n>0){if(!by.has(m))by.set(m,[]);by.get(m).push([r.start,n])}}
+ const out=[];for(const [m,rs] of by){const n=rs.reduce((s,r)=>s+r[1],0),q=new THREE.BufferGeometry(),vm=canVM(m);
+  for(const [nm,sz] of [['position',3],['normal',3],['uv',2]]){const a=g.attributes[nm].array,b=new Float32Array(n*sz);let k=0;for(const [s,c] of rs){b.set(a.subarray(s*sz,(s+c)*sz),k);k+=c*sz}
+   if(vm&&flip)for(let i=0;i<n;i+=3)for(let j=0;j<sz;j++){const x=b[(i+1)*sz+j];b[(i+1)*sz+j]=b[(i+2)*sz+j];b[(i+2)*sz+j]=x}   // กลุ่มที่กลับด้าน (scale ติดลบ): สลับลำดับจุดให้หน้าหันออก
+   q.setAttribute(nm,new THREE.BufferAttribute(b,sz))}
+  if(vm){const c=new Float32Array(n*3),p=new Float32Array(n*2);for(let i=0;i<n;i++){c[i*3]=m.color.r;c[i*3+1]=m.color.g;c[i*3+2]=m.color.b;p[i*2]=m.roughness;p[i*2+1]=m.metalness}
+   q.setAttribute('color',new THREE.BufferAttribute(c,3));q.setAttribute('rm',new THREE.BufferAttribute(p,2));
+   if(m.map){m.map.updateMatrix();const u=q.attributes.uv;for(let i=0;i<n;i++){_nm.set(u.getX(i),u.getY(i),1).applyMatrix3(m.map.matrix);u.setXY(i,_nm.x,_nm.y)}}else q.deleteAttribute('uv')}
+  out.push({m:vm?vmFor(m):m,g:q})}
+ g.dispose();return out}
+/** mesh หลายวัสดุที่ต้องคงไว้ (คลิกได้): เรียงผิวที่ใช้วัสดุเดียวกันติดกัน → 6 คำสั่งวาดเหลือเท่าจำนวนวัสดุจริง */
+function packFaces(o){const g=o.geometry,ms=o.material,ix=g.index;if(!Array.isArray(ms)||!ix||g.groups.length<2)return;const u=[...new Set(g.groups.map(r=>ms[r.materialIndex]))];if(u.some(m=>!m)||u.length>=g.groups.length)return;
+ const I=[],gr=[];u.forEach((m,k)=>{const s=I.length;for(const r of g.groups)if(ms[r.materialIndex]===m)for(let i=0;i<r.count;i++)I.push(ix.getX(r.start+i));gr.push([s,I.length-s,k])});
+ const n=g.clone();n.setIndex(I);n.clearGroups();gr.forEach(r=>n.addGroup(...r));o.geometry=n;o.material=u}
+
 // ===== กำแพงล้อมรอบโรงงาน (ต่อจากกำแพงหน้าโรงงานทั้งสองฝั่ง): ด้านข้างซ้าย-ขวาไปจนด้านหลัง ; แบบเดียวกับกำแพงหน้า (ผนังขาว ทับหลังเทา ฐานน้ำเงิน เสาทุก 3 ม.) + ลวดหนามบนสันกำแพง =====
-//   ปรับได้ในเครื่องมือจัดวาง (layout.wall): ขยับแนวกำแพงซ้าย/ขวา/หลัง, ความสูง, ลวดหนาม, ซ่อนแต่ละด้าน → สร้างใหม่ทั้งกลุ่ม (ไม่รวม mesh)
+//   ปรับได้ในเครื่องมือจัดวาง (layout.wall): ขยับแนวกำแพงซ้าย/ขวา/หลัง, ความสูง, ลวดหนาม, ซ่อนแต่ละด้าน → สร้างใหม่ทั้งกลุ่ม (รวมเป็น 2 mesh: ทอดเงา / ไม่ทอดเงา)
 WALL0.xL=-38.15;WALL0.xE=rdX+rdW/2+8.6;WALL0.zB=-58.3;
 const WALLG=new THREE.Group();WALLG.name='factory-wall';WALLG.userData.pieceId='wall';scene.add(WALLG);NOMERGE.push(WALLG);
 const WALLM={wl:M(0xeeeeea,{roughness:.85}),cap:M(0xc9ccd0,{roughness:.7}),bs:M(0x2f5fb8,{roughness:.6}),wr:M(0x6d737b,{metalness:.6,roughness:.4})};
@@ -1496,13 +1531,15 @@ function buildWall(c){c=c||{};const k=JSON.stringify(c);if(k===WALLK&&WALLG.chil
  for(const o of [...WALLG.children]){o.geometry&&o.geometry.dispose();WALLG.remove(o)}
  const {wl,cap,bs,wr}=WALLM,zW=WALL0.zW,wE=WALL0.wE,H=Math.min(6,Math.max(.6,+c.h||1.8)),wire=c.wire!==false,
   xL=WALL0.xL-(+c.left||0),xE=WALL0.xE+(+c.right||0),zB=WALL0.zB-(+c.back||0),hide=c.hide||{};
- const add=(g,m,x,y,z,sh=true)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;WALLG.add(o);return o},Bx=(a,b,d)=>new THREE.BoxGeometry(a,b,d);
+ const parts=[[],[]],tmp=new THREE.Mesh();
+ const add=(g,m,x,y,z,sh=true)=>{tmp.geometry=g;tmp.material=m;tmp.position.set(x,y,z);tmp.updateMatrixWorld(true);parts[sh?0:1].push(...skins(tmp).map(s=>s.g));g.dispose()},Bx=(a,b,d)=>new THREE.BoxGeometry(a,b,d);
  const seg=(x0,z0,x1,z1,wireOn)=>{const L=Math.hypot(x1-x0,z1-z0);if(L<.3)return;const cx=(x0+x1)/2,cz=(z0+z1)/2,alongX=Math.abs(x1-x0)>Math.abs(z1-z0),B3=(l,h,t)=>alongX?Bx(l,h,t):Bx(t,h,l);
   add(B3(L,H,.22),wl,cx,H/2,cz);add(B3(L,.08,.32),cap,cx,H+.04,cz,false);add(B3(L+.01,.35,.24),bs,cx,.175,cz,false);
   if(wireOn)for(const o of[-.1,.1])add(B3(L,.03,.03),wr,cx+(alongX?0:o),H+.38+(o>0?.18:0),cz+(alongX?o:0),false);                                  // ลวดหนาม 2 เส้น
   for(let d=0;d<=L+.01;d+=3){const t=d/L,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t;add(Bx(.4,H+.15,.4),wl,x,(H+.15)/2,z);if(wireOn)add(Bx(.04,.55,.04),wr,x,H+.4,z,false)}};   // เสากำแพง + เสาลวดหนาม
  if(!hide.front)seg(wE,zW,xL,zW,false);                       // กำแพงหน้า (ถึงขอบป้ายชื่อบริษัท ไม่มีลวดหนาม)
  if(!hide.left)seg(xL,zW,xL,zB,wire);if(!hide.back)seg(xL,zB,xE,zB,wire);if(!hide.right)seg(xE,zB,xE,zW,wire);
+ parts.forEach((L,i)=>{if(!L.length)return;const o=new THREE.Mesh(mergeGeometries(L,false),vmFor(wl));o.castShadow=!i;o.receiveShadow=true;WALLG.add(o);L.forEach(g=>g.dispose())});
  WALLG.updateMatrixWorld(true)}
 buildWall(null);
 // ===== ทางเท้าริมถนนหลัก (มองจากหน้าบริษัท): แนวหญ้าริมรั้ว + ฟุตบาทอิฐตัวหนอนสีส้ม กว้าง 1.5 ม. + ขอบคันหิน ตลอดแนวสองข้างทาง เว้นช่องทางเข้า =====
@@ -2528,25 +2565,22 @@ function updateCompass(){_cr.setFromMatrixColumn(cam.matrixWorld,0);const a=Math
 // ต้นไม้: สร้างรวมกับสภาพแวดล้อมรอบโรงงาน (ดู "สภาพแวดล้อมรอบโรงงาน" หลังขั้นรวม mesh) — แทนต้นไม้สุ่ม 85 ต้นเดิม
 
 // ===== รวม mesh ที่ไม่ต้องโต้ตอบและใช้วัสดุเดียวกันเป็นก้อนเดียว (ลด draw call จากหลักพันเหลือหลักร้อย → โหลด/หมุนกล้องลื่นขึ้น) =====
-// ไม่รวม: ชิ้นที่คลิกเลือกได้ (pick), แผงโซลาร์ (เปิด/ปิดได้), วัสดุหลายชิ้น, กลุ่ม (รถ/รถจักรยานยนต์), sprite/เส้น
-{const keep=new Set([...pick,...solars,...ANIMK,...NOMERGE]),groups=new Map();scene.updateMatrixWorld(true);
+// ไม่รวม: ชิ้นที่คลิกเลือกได้ (pick), แผงโซลาร์ (เปิด/ปิดได้), ประตูม้วน (เลื่อนได้), sprite/เส้น ; mesh หลายวัสดุถูกแยกผิวตามวัสดุก่อนรวม
+{const keep=new Set([...pick,...solars,...ANIMK,...NOMERGE,GND]),doors=new Set(Object.values(SHUT).map(s=>s.m)),groups=new Map(),CELL=240,_bs=new THREE.Vector3();scene.updateMatrixWorld(true);
  const cand=[];for(const o of scene.children){if(o.isGroup&&!keep.has(o))o.traverse(c=>{if(c!==o)cand.push(c)});else cand.push(o)}   // กลุ่ม (รถ/จักรยานยนต์/หม้อแปลง) แยกชิ้นมารวมด้วย
  const zb=Object.entries(ZONES).map(([id,z])=>[id,new THREE.Box3().setFromObject(z.m).expandByScalar(.05)]),_bb=new THREE.Box3(),_bc=new THREE.Vector3();
  PIECE_BOXES=pieceBoxes();   // ชิ้นอาคาร (แยกชิ้นในเครื่องมือจัดวาง): รวม mesh แยกตามอาคารด้วย ไม่รวมข้ามอาคาร
- for(const o of cand){if(!o.isMesh||o.isInstancedMesh||keep.has(o)||!o.visible||o.renderOrder||!o.geometry.attributes.position)continue;
+ for(const o of keep)if(o.isMesh)packFaces(o);
+ const gone=[];for(const o of cand){if(!o.isMesh||o.isInstancedMesh||keep.has(o)||!o.visible||o.renderOrder||!o.geometry.attributes.position)continue;
   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();_bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).getCenter(_bc);
   const hz=zb.find(([,b])=>b.containsPoint(_bc)),zid=hz?hz[0]:'',pid=zid?pieceOf(zid):bldPiece(_bb);o.userData.piece=pid;                     // ชิ้นส่วนของ object ที่คลิกได้ → รวมแยกตาม object (เพื่อไฮไลต์เฉพาะ object ได้)
-  if(Array.isArray(o.material)||o.userData.id){if(zid)(HLM[zid]||(HLM[zid]=[])).push(o);continue}
-  const k=zid+'|'+pid+'|'+o.material.uuid+(o.castShadow?'1':'0')+(o.receiveShadow?'1':'0');let g=groups.get(k);if(!g){groups.set(k,g=[]);g.zid=zid;g.pid=pid}g.push(o)}
- const norm=(o)=>{let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);
-  for(const n of Object.keys(g.attributes))if(!['position','normal','uv'].includes(n))g.deleteAttribute(n);
-  if(!g.attributes.normal)g.computeVertexNormals();if(!g.attributes.uv)g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
-  g.morphAttributes={};g.clearGroups();return g};
- const hl=(zid,o)=>{if(zid)(HLM[zid]||(HLM[zid]=[])).push(o)};
- for(const list of groups.values()){if(list.length<2){hl(list.zid,list[0]);continue}
-  const geo=mergeGeometries(list.map(norm),false);if(!geo){list.forEach(o=>hl(list.zid,o));continue}geo.computeBoundingSphere();
-  const m=new THREE.Mesh(geo,list[0].material);m.castShadow=list[0].castShadow;m.receiveShadow=list[0].receiveShadow;m.userData.piece=list.pid;
-  list.forEach(o=>o.parent.remove(o));scene.add(m);hl(list.zid,m)}
+  if(o.userData.id||doors.has(o)){packFaces(o);if(zid)(HLM[zid]||(HLM[zid]=[])).push(o);continue}
+  const big=Math.max(_bb.getSize(_bs).x,_bs.z)>CELL,cell=pid?'':big?'big':Math.floor(_bc.x/CELL)+','+Math.floor(_bc.z/CELL);              // นอกอาคาร: รวมเป็นช่อง 240 ม. ส่วนที่อยู่นอกจอยังตัดทิ้งได้
+  for(const s of skins(o)){const k=zid+'|'+pid+'|'+cell+'|'+s.m.uuid+(o.castShadow?'1':'0')+(o.receiveShadow?'1':'0');let g=groups.get(k);if(!g){groups.set(k,g=[]);g.zid=zid;g.pid=pid;g.m=s.m;g.cast=o.castShadow;g.recv=o.receiveShadow}g.push(s.g)}
+  gone.push(o)}
+ for(const o of gone)o.parent.remove(o);
+ for(const list of groups.values()){const geo=list.length>1?mergeGeometries(list,false):list[0];geo.computeBoundingSphere();
+  const m=new THREE.Mesh(geo,list.m);m.castShadow=list.cast;m.receiveShadow=list.recv;m.userData.piece=list.pid;scene.add(m);if(list.zid)(HLM[list.zid]||(HLM[list.zid]=[])).push(m)}
  for(const o of [...scene.children]){if(!o.isGroup)continue;let n=0;o.traverse(c=>{if(c.isMesh||c.isSprite||c.isLine)n++});if(!n)scene.remove(o)}}   // ลบกลุ่มที่ว่างแล้ว
 let SURR_BLD=null;   // ธรรมชาติรอบนอก (ปุ่มเปิด/ปิด → setSurroundings)
 // ===== ธรรมชาติรอบนอก: ภูเขาโอบรอบ + ป่า + ลำธาร (สร้างด้วยโค้ด สุ่มแบบกำหนด seed → ได้ภาพเดิมทุกครั้ง) =====
@@ -2975,7 +3009,7 @@ function* buildNature(SURR_BLD){const tS=performance.now(),TAU=Math.PI*2;
   {const ct=[];for(let n=0;n<4000&&ct.length<5;n++){const RR=pickR(),x=RR.x0+10+r5()*(RR.x1-RR.x0-20),z=RR.z0+10+r5()*(RR.z1-RR.z0-20);if(ct.some(([a,b])=>Math.hypot(a-x,b-z)<320))continue;   // เสาสัญญาณในชุมชน 5 ต้น
     if(AP.APC(x,MIR?2*MRZ-z:z)||!rect(x+2,z,12,9,0,1,0))continue;rect(x+2,z,12,9,0,1,3);ct.push([x,z]);tower(x,0,z,34+r5()*10,r5()*TAU)}}
   if(SHR.length){const n=SHR.length,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),o=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),M(0x5aa845,{roughness:.9}),n);
-   SHR.forEach(([x,z,r],i)=>o.setMatrixAt(i,m4.compose(V(x,.2+r*.6,z),q,V(r,r*.8,r))));o.castShadow=true;o.frustumCulled=false;OUT.add(o)}
+   SHR.forEach(([x,z,r],i)=>o.setMatrixAt(i,m4.compose(V(x,.2+r*.6,z),q,V(r,r*.8,r))));o.castShadow=true;o.frustumCulled=false;o.userData.small=true;OUT.add(o)}
   const mkM=(B,mat)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(B.p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(B.n,3));
    g.setAttribute('uv',new THREE.Float32BufferAttribute(B.u,2));g.setAttribute('color',new THREE.Float32BufferAttribute(B.c,3));g.computeBoundingSphere();const o=new THREE.Mesh(g,mat);o.castShadow=true;o.receiveShadow=true;OUT.add(o)};
   const wT=cv(512,512,(g,w,h)=>{g.fillStyle='#ffffff';g.fillRect(0,0,w,h);for(let i=0;i<8;i++)for(let j=0;j<8;j++){g.fillStyle='#3a4855';g.fillRect(i*64+12,j*64+14,40,30);g.fillStyle='#c8c9c6';g.fillRect(i*64+9,j*64+45,46,4);g.fillStyle='rgba(0,0,0,.08)';g.fillRect(i*64,j*64+60,64,4)}});
@@ -3003,7 +3037,7 @@ function* buildNature(SURR_BLD){const tS=performance.now(),TAU=Math.PI*2;
   // ต้นไม้ในชุมชน/หมู่บ้าน: แบบประปราย (ฝั่งตรงข้าม ~500 / ฝั่งโรงงาน ~250 ต้น) ห่างอาคาร/ถนน
   {const T=[];for(let n=0;n<60000&&T.length<(MIR?1100:2400);n++){if(!(n&511))yield;const x=X0+r5()*(XB1-X0),z=Z0+r5()*(ZB1-Z0);if(cell(x,z)!==0||!rect(x,z,2.5,2.5,0,3,0))continue;rect(x,z,2.5,2.5,0,6,3);T.push([x,z,1.6+r5()*1.8])}console.info(`[factoryScene3d] village trees ${MIR?"factory side":"city"}: ${T.length}`);
    const n=T.length,m4=new THREE.Matrix4(),q=new THREE.Quaternion(),tr=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.24,2.6,6),M(0x6b4a32),n),cn=new THREE.InstancedMesh(puffG(1),PUFFM,n),qq=new THREE.Quaternion(),yA=V(0,1,0),tc=new THREE.Color();
-   T.forEach(([x,z,r],i)=>{tr.setMatrixAt(i,m4.compose(V(x,1.3,z),q,V(1,1,1)));qq.setFromAxisAngle(yA,(x*7.13+z*3.71)%6.283);cn.setMatrixAt(i,m4.compose(V(x,2.5+r*.75,z),qq,V(r*.9,r*.82,r*.9)));cn.setColorAt(i,tc.setHex(TGREEN[(i*5+Math.abs(x|0))%TGREEN.length]))});for(const o of[tr,cn]){o.castShadow=true;o.frustumCulled=false;OUT.add(o)}}
+   T.forEach(([x,z,r],i)=>{tr.setMatrixAt(i,m4.compose(V(x,1.3,z),q,V(1,1,1)));qq.setFromAxisAngle(yA,(x*7.13+z*3.71)%6.283);cn.setMatrixAt(i,m4.compose(V(x,2.5+r*.75,z),qq,V(r*.9,r*.82,r*.9)));cn.setColorAt(i,tc.setHex(TGREEN[(i*5+Math.abs(x|0))%TGREEN.length]))});tr.userData.small=true;for(const o of[tr,cn]){o.castShadow=true;o.frustumCulled=false;OUT.add(o)}}
   if(MIR){const mz=new THREE.Matrix4().makeScale(1,1,-1).setPosition(0,0,2*MRZ),fl=g=>{g.applyMatrix4(mz);const ix=g.index;if(ix){const a=ix.array;for(let k=0;k<a.length;k+=3){const t=a[k+1];a[k+1]=a[k+2];a[k+2]=t}ix.needsUpdate=true}};   // เสา/สายล่อฟ้า/ไฟแดง ที่สร้างในพิกัดสะท้อน → พิกัดจริง
    for(let k=nT0;k<TWG.length;k++)fl(TWG[k]);for(let k=nA0;k<TWA.length;k++)fl(TWA[k]);for(let k=nR0;k<TWR.length;k++)fl(TWR[k]);for(let k=nP0;k<AVP.length;k++)AVP[k][2]=2*MRZ-AVP[k][2]}
   console.info(`[factoryScene3d] city${MIR?' (factory side)':''}: ${nB} buildings, ${PUB} public spaces, ${roads.length} roads, ${(performance.now()-tC).toFixed(0)} ms`)};
@@ -4001,7 +4035,8 @@ for(const k of Object.keys(METERS))setMeter(k,'–');   // ยังไม่ม
 let sel=null,goal=null,LAYR=null;   // LAYR = ชั้นวัตถุที่จัดวาง (สร้างท้ายไฟล์)
 function hlClear(){for(const o of HLM[hlOn]||[])if(o.userData.m0){o.material=o.userData.m0;delete o.userData.m0}hlC.forEach(c=>c.dispose());hlC=[];hlOn=null}
 function hlApply(id){hlClear();const L=HLM[id];if(!L)return;hlOn=id;hlNight=isNight;const cache=new Map();
- const tw=m=>{if(cache.has(m))return cache.get(m);const c=m.clone();
+ const tw=m=>{if(cache.has(m))return cache.get(m);const c=m.clone();if(m.defines&&'USE_VRM' in m.defines){c.userData.glow=isNight;vmShader(c)}   // วัสดุรวม: สีเรืองแสงตามสีของแต่ละชิ้น
+
   if(isNight){if(c.emissive){c.emissive.add(_hc.copy(m.color).multiplyScalar(.55));c.emissiveIntensity=Math.max(1,c.emissiveIntensity);if(m.map&&!m.emissiveMap)c.emissiveMap=m.map}else if(c.color)c.color.multiplyScalar(1.8)}   // กลางคืน: เรืองแสงขึ้น
   else if(c.color)c.color.multiplyScalar(.5);                                                                                  // กลางวัน: มืดลง
   cache.set(m,c);hlC.push(c);return c};
@@ -4126,7 +4161,7 @@ function sunPos(hc){const d=new Date(),doy=Math.floor((d-new Date(d.getFullYear(
  const sa=Math.sin(SITE_LAT)*Math.sin(dec)+Math.cos(SITE_LAT)*Math.cos(dec)*Math.cos(H),ca=Math.sqrt(Math.max(0,1-sa*sa)),
   az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(SITE_LAT)-Math.tan(dec)*Math.cos(SITE_LAT))+Math.PI;      // มุมทิศจากเหนือจริง ตามเข็ม
  return {sa,x:-Math.cos(az)*ca,z:-Math.sin(az)*ca}}                                                         // เหนือจริง = -X, ตะวันออกจริง = -Z
-function setTime(h){h=((h%24)+24)%24;LASTH=h;const sp=sunPos(h),sn=sp.sa,s=Math.min(1,Math.max(sn*1.15,0)),tw=dayK(h),nk=1-tw;lampM.emissiveIntensity=.15+2.6*nk;glowM.opacity=.9*nk;RLHALO.opacity=.9*nk;RLCORE.opacity=nk;RLPOOL.opacity=.75*nk;if(GAS.win){GAS.win.emissiveIntensity=.1+1.3*nk;for(const m of GAS.signs)m.emissiveIntensity=.3+1.1*nk}if(CITYM)CITYM.emissiveIntensity=.01+.45*nk;for(const m of RSGN)m.emissiveIntensity=.04+.32*nk;poolM.opacity=.6*nk;tubeM.emissiveIntensity=.1+2.8*nk;glowW.opacity=.85*nk;poolW.opacity=.5*nk;
+function setTime(h){h=((h%24)+24)%24;LASTH=h;const sp=sunPos(h),sn=sp.sa,s=Math.min(1,Math.max(sn*1.15,0)),tw=dayK(h),nk=1-tw;lampM.emissiveIntensity=.15+2.6*nk;glowM.opacity=.9*nk;RLHALO.opacity=.9*nk;RLCORE.opacity=nk;RLPOOL.opacity=.75*nk;if(GAS.win){GAS.win.emissiveIntensity=.1+1.3*nk;for(const m of GAS.signs)m.emissiveIntensity=.3+1.1*nk}if(CITYM)CITYM.emissiveIntensity=.01+.45*nk;for(const m of RSGN)m.emissiveIntensity=.04+.32*nk;poolM.opacity=.6*nk;tubeM.emissiveIntensity=.1+2.8*nk;glowW.opacity=.85*nk;poolW.opacity=.5*nk;for(const m of[glowM,RLHALO,RLCORE,RLPOOL,poolM,glowW,poolW])m.visible=nk>0;   // กลางวันแสงฟุ้งดับสนิท → ไม่ต้องวาด
  sun.position.set(sp.x*300,Math.max(sn*300,12),C+sp.z*300);const sl=Math.sqrt(s);sun.intensity=(.04+1.22*sl)*Math.PI*SUNK;hemi.intensity=(.17+.43*Math.max(sl,.35*tw))*Math.PI*(.6+.4*SUNK);scene.environmentIntensity=.06+.44*Math.max(sl,.3*tw);   // sqrt: บ่าย/เช้ายังสว่างเป็นธรรมชาติ ไม่หรี่เร็วตามมุมแดดsun.color.copy(sunWarm).lerp(sunWhite,Math.min(s*3,1));
  const dk=Math.min(Math.max(s*2.5,0),1);sky.copy(night).lerp(dusk,tw).lerp(day,dk);scene.background=sky;scene.fog.color.copy(sky);
  skyU.uHorizon.value.copy(sky);skyU.uZenith.value.copy(zenNight).lerp(zenDusk,tw).lerp(zenDay,dk);skyU.uCloudCol.value.copy(cloudNight).lerp(cloudDusk,tw).lerp(cloudDay,dk);
@@ -4158,13 +4193,29 @@ function size(){const w=host.clientWidth||1,h=host.clientHeight||1;renderer.setS
 const ro=new ResizeObserver(size);ro.observe(host);size();
 {const v=views.ov();cam.position.copy(v[0]);ctl.target.copy(v[1])}select(opts.initialId||'fac',false);setTime(opts.initialTime!==undefined?opts.initialTime:14);if(opts.initialSun)setSun(opts.initialSun);
 setLabels(opts.initialLabels!==false);setAutoRotate(!!opts.initialAutoRotate);
+// ===== InstancedMesh ก้อนใหญ่ (ต้นไม้/พุ่มไม้/ป่า) → แบ่งเป็นช่องตามพื้นที่ : ช่องที่อยู่นอกจอไม่ถูกวาด และช่องที่อยู่นอกบริเวณเงาไม่ถูกวาดลง shadow map =====
+//   ต้นไม้ไกลใช้พุ่มแบบเหลี่ยมน้อย ; พุ่มไม้เตี้ย/ลำต้นที่เล็กเกินมองเห็นไม่วาด
+const LODS=[],LODF=420,LODH=900;
+function cellSplit(root){const list=[];root.traverse(o=>{if(o.isInstancedMesh&&!o.frustumCulled)list.push(o)});const m4=new THREE.Matrix4(),c3=new THREE.Color();
+ for(const o of list){const g=o.geometry,tri=(g.index?g.index.count:g.attributes.position.count)/3,tot=tri*o.count,par=o.parent;if(tot<8000||o.count<40||!par)continue;
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;const e=o.instanceMatrix.array;for(let i=0;i<o.count;i++){const x=e[i*16+12],z=e[i*16+14];x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
+  const S=Math.max(160,Math.sqrt((x1-x0+1)*(z1-z0+1)/Math.max(2,tot/14000))),by=new Map();
+  for(let i=0;i<o.count;i++){const k=Math.floor((e[i*16+12]-x0)/S)+'|'+Math.floor((e[i*16+14]-z0)/S);if(!by.has(k))by.set(k,[]);by.get(k).push(i)}
+  const far=g===PUFF[1]?puffG(0):null,small=!!o.userData.small;
+  for(const L of by.values()){const im=new THREE.InstancedMesh(g,o.material,L.length);
+   L.forEach((i,j)=>{o.getMatrixAt(i,m4);im.setMatrixAt(j,m4);if(o.instanceColor){o.getColorAt(i,c3);im.setColorAt(j,c3)}});
+   im.castShadow=o.castShadow;im.receiveShadow=o.receiveShadow;im.renderOrder=o.renderOrder;im.position.copy(o.position);im.quaternion.copy(o.quaternion);im.scale.copy(o.scale);im.computeBoundingSphere();par.add(im);
+   if(far||small)LODS.push({o:im,near:g,far,small,c:null,r:im.boundingSphere.radius})}
+  par.remove(o);o.dispose()}}
+function lodTick(){const p=cam.position;for(const L of LODS){if(!L.c){L.o.updateWorldMatrix(true,false);L.c=L.o.boundingSphere.center.clone().applyMatrix4(L.o.matrixWorld)}
+ const d=p.distanceTo(L.c)-L.r;if(L.small)L.o.visible=d<LODH;else L.o.geometry=d<LODF?L.near:L.far}}
 let raf=0,alive=true,running=false,attached=true;
 function loop(){if(!alive||!running)return;raf=requestAnimationFrame(loop);
  if(QP.fps&&loop.t&&performance.now()-loop.t<1000/QP.fps-4)return;   // คุณภาพต่ำ: จำกัด ~30 fps ลดภาระการ์ดจอ
  const now=performance.now(),dt=Math.min((now-(loop.t||now))/1000,.25);loop.t=now;
  if(goal){const k=1-Math.pow(.93,dt*60);cam.position.lerp(goal.p,k);ctl.target.lerp(goal.t,k);   // เคลื่อนกล้องตามเวลา (ไม่ขึ้นกับ fps)
  if(cam.position.distanceTo(goal.p)<.05&&ctl.target.distanceTo(goal.t)<.05){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null}}  // จบที่ตำแหน่งตรงเป๊ะ
- ctl.update();updateCompass();TRAF.update(dt);
+ ctl.update();lodTick();updateCompass();TRAF.update(dt);
  _cr.setFromMatrixColumn(cam.matrixWorld,0);
  {const sd=ICONS.filter(o=>!o.userData.top);if(sd.length===2){const a=sd[0].getWorldPosition(_iw).dot(_cr)<=sd[1].getWorldPosition(_iw2).dot(_cr);sd[0].userData.lb.userData.side=a?-1:1;sd[1].userData.lb.userData.side=a?1:-1}}   // มิเตอร์หน้าโรงงาน: ไอคอนที่อยู่ซ้ายบนจอ ป้ายอยู่ซ้าย
  for(const o of ICONS){const k=Math.min(6,Math.max(1,cam.position.distanceTo(o.parent===scene?o.position:o.getWorldPosition(_iw))/14)),s2=o.userData.sz*k;o.scale.set(s2,s2,1);o.position.y=o.userData.y0+(s2-o.userData.sz)/2;if(o.userData.sh)o.userData.sh.scale.set(k,1,k);if(o.userData.st){const [m,d,rg]=o.userData.st;m.scale.set(k,1,k);d.scale.setScalar(k);rg.scale.setScalar(k)}   // ไอคอนขยายเมื่อซูมออก
@@ -4196,7 +4247,7 @@ async function buildSurroundings(){const parts=LAND==='factory'?[]:[[buildNature
  for(const [make,into] of parts){const stage=new THREE.Group(),gen=make(stage);let r,end=performance.now();
   do{await nextSlice();if(!alive){freeObj(stage);return}
    const t=performance.now(),slice=Math.min(60,Math.max(12,t-end));do r=gen.next();while(!r.done&&r.value!==SHOW&&performance.now()-t<slice);
-   if((r.done||r.value===SHOW)&&stage.children.length){BAO.patch(stage);
+   if((r.done||r.value===SHOW)&&stage.children.length){if(into===SURR_BLD)cellSplit(stage);BAO.patch(stage);
     compiling=renderer.compileAsync(stage,cam,scene).catch(e=>console.warn('[factoryScene3d] compileAsync failed',e));await compiling;
     if(!alive){freeObj(stage);return}
     setTime(LASTH);while(stage.children.length)into.add(stage.children[0])}end=performance.now();   // setTime: ไฟหน้าต่าง/ป้ายที่เพิ่งสร้างตามเวลาปัจจุบัน
