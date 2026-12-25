@@ -1492,11 +1492,10 @@ const _vm=new Map(),_plain0=new THREE.MeshStandardMaterial(),
 /** วัสดุนี้แทนด้วยวัสดุรวมได้หรือไม่ (ทึบ ไม่เรืองแสง ไม่มี texture อื่นนอกจากลายสี) */
 const canVM=m=>!!m&&m.type==='MeshStandardMaterial'&&!m.transparent&&m.opacity===1&&m.alphaTest===0&&m.visible&&m.depthWrite&&m.depthTest&&!m.polygonOffset&&!m.wireframe&&!m.flatShading&&!m.vertexColors
  &&m.blending===THREE.NormalBlending&&m.envMapIntensity===1&&m.emissive.getHex()===0&&m.onBeforeCompile===_plain0.onBeforeCompile&&!_hasTex(m,'map')&&(!m.map||m.map.channel===0);
-const vmShader=m=>{m.defines={STANDARD:'',USE_VRM:''};const glow=!!m.userData.glow;
+const vmShader=m=>{m.defines={STANDARD:'',USE_VRM:''};
  m.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','attribute vec2 rm;\nvarying vec2 vRM;\n#include <common>').replace('#include <begin_vertex>','#include <begin_vertex>\nvRM=rm;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','varying vec2 vRM;\n#include <common>').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRM.x;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vRM.y;');
-  if(glow)sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=vColor.rgb;')};
- m.customProgramCacheKey=()=>'vrm'+(glow?'g':'');return m};
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','varying vec2 vRM;\n#include <common>').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRM.x;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vRM.y;')};
+ m.customProgramCacheKey=()=>'vrm';return m};
 /** วัสดุรวมที่ใช้แทน m: แยกตามด้านที่วาดและภาพลาย (ลายเดียวกันแต่ repeat ต่างกันใช้ร่วมกันได้ เพราะ repeat ถูกคูณลง uv แล้ว) */
 const vmFor=m=>{const t=m.map,k=m.side+(t?'|'+[t.source.uuid,t.wrapS,t.wrapT,t.magFilter,t.minFilter,t.anisotropy,t.colorSpace,t.flipY]:'');let v=_vm.get(k);
  if(!v){v=vmShader(new THREE.MeshStandardMaterial({vertexColors:true,side:m.side,roughness:.85}));if(t){const c=t.clone();c.repeat.set(1,1);c.offset.set(0,0);c.rotation=0;c.center.set(0,0);c.needsUpdate=true;v.map=c}_vm.set(k,v)}return v};
@@ -4032,16 +4031,16 @@ function setMeter(kind,value,unit){const m=METERS[kind];if(!m)return;if(unit!==u
 function setLevel(kind,pct){const m=METERS[kind];if(m&&m.lv&&typeof pct==='number'&&Number.isFinite(pct))m.lv(pct/100)}
 function setAlarm(kind,on,sev,dir){const m=METERS[kind],s=on?(sev||'critical'):null,d=on?(dir||null):null;if(!m||!m.al||(m.al.on===!!on&&m.al.sev===s&&(m.al.dir||null)===d))return;const rd=m.al.on!==!!on||m.al.sev!==s;m.al.on=!!on;m.al.sev=s;m.al.dir=d;if(rd)m.rd();setMeter(kind,m.last,m.unit)}   // sev: critical / warning / info ; dir: 'hi' ▲ / 'lo' ▼ หน้าตัวเลข
 for(const k of Object.keys(METERS))setMeter(k,'–');   // ยังไม่มีข้อมูล — หน้าเว็บส่งค่าจริงผ่าน api.setMeter()
+const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:QP.ao});   // สร้างก่อน select() ครั้งแรก (ไฮไลต์ใช้ BAO.tint)
 let sel=null,goal=null,LAYR=null;   // LAYR = ชั้นวัตถุที่จัดวาง (สร้างท้ายไฟล์)
 function hlClear(){for(const o of HLM[hlOn]||[])if(o.userData.m0){o.material=o.userData.m0;delete o.userData.m0}hlC.forEach(c=>c.dispose());hlC=[];hlOn=null}
 function hlApply(id){hlClear();const L=HLM[id];if(!L)return;hlOn=id;hlNight=isNight;const cache=new Map();
- const tw=m=>{if(cache.has(m))return cache.get(m);const c=m.clone();if(m.defines&&'USE_VRM' in m.defines){c.userData.glow=isNight;vmShader(c)}   // วัสดุรวม: สีเรืองแสงตามสีของแต่ละชิ้น
+ const tw=m=>{if(cache.has(m))return cache.get(m);const c=BAO.tint(m,isNight?.55:0);   // ใช้ shader เดิม → คลิกแล้วไม่ต้องคอมไพล์ใหม่ (เดิมค้าง 0.2–0.9 วินาที)
 
-  if(isNight){if(c.emissive){c.emissive.add(_hc.copy(m.color).multiplyScalar(.55));c.emissiveIntensity=Math.max(1,c.emissiveIntensity);if(m.map&&!m.emissiveMap)c.emissiveMap=m.map}else if(c.color)c.color.multiplyScalar(1.8)}   // กลางคืน: เรืองแสงขึ้น
+  if(isNight){if(c.emissive)c.emissiveIntensity=Math.max(1,c.emissiveIntensity);else if(c.color)c.color.multiplyScalar(1.8)}   // กลางคืน: เรืองแสงขึ้น (glow ใน BAO.tint)
   else if(c.color)c.color.multiplyScalar(.5);                                                                                  // กลางวัน: มืดลง
   cache.set(m,c);hlC.push(c);return c};
  for(const o of L){o.userData.m0=o.material;o.material=Array.isArray(o.material)?o.material.map(tw):tw(o.material)}}
-const _hc=new THREE.Color();
 function select(id,fly=true){sel=id;hlApply(id);if(fly==='ov'){setView('ov');fly=false}   // 'ov' = รีเซ็ตมุมกล้องเป็นภาพรวม (เลือกจากรายการ)                                                         // ไม่แสดงกรอบสีแดงรอบอาคารที่เลือก
 
  const pcm=PIECES[pieceOf(id)];if(pcm&&(PIECE_T[pcm.id]||(pcm.parent&&PIECE_T[pcm.parent]))&&!ROOMP[id]){if(fly){const bb=new THREE.Box3().setFromObject(pcm.g),c=bb.getCenter(V()),d=Math.max(bb.getSize(V()).length()*1.1,10);goal={p:V(c.x+d*.7,c.y+d*.5,c.z+d*.6),t:c}}opts.onSelect&&opts.onSelect(id);return}   // ชิ้นที่ถูกย้ายในเครื่องมือจัดวาง: บินไปตำแหน่งใหม่
@@ -4213,8 +4212,9 @@ let raf=0,alive=true,running=false,attached=true;
 function loop(){if(!alive||!running)return;raf=requestAnimationFrame(loop);
  if(QP.fps&&loop.t&&performance.now()-loop.t<1000/QP.fps-4)return;   // คุณภาพต่ำ: จำกัด ~30 fps ลดภาระการ์ดจอ
  const now=performance.now(),dt=Math.min((now-(loop.t||now))/1000,.25);loop.t=now;
- if(goal){const k=1-Math.pow(.93,dt*60);cam.position.lerp(goal.p,k);ctl.target.lerp(goal.t,k);   // เคลื่อนกล้องตามเวลา (ไม่ขึ้นกับ fps)
- if(cam.position.distanceTo(goal.p)<.05&&ctl.target.distanceTo(goal.t)<.05){cam.position.copy(goal.p);ctl.target.copy(goal.t);goal=null}}  // จบที่ตำแหน่งตรงเป๊ะ
+ if(goal){if(!goal.a){goal.a=cam.position.clone();goal.b=ctl.target.clone();goal.k=0;goal.d=Math.min(1.8,.9+goal.a.distanceTo(goal.p)/400)}   // บินแบบค่อยเร่ง-ค่อยหยุด 0.9–1.8 วินาที
+  goal.k=Math.min(1,goal.k+Math.min(dt,.1)/goal.d);const k=goal.k,e=k*k*k*(k*(k*6-15)+10);cam.position.lerpVectors(goal.a,goal.p,e);ctl.target.lerpVectors(goal.b,goal.t,e);   // เฟรมที่ช้าผิดปกติเลื่อนได้ไม่เกิน 0.1 วินาที → ภาพไม่กระโดด
+  if(k===1)goal=null}
  ctl.update();lodTick();updateCompass();TRAF.update(dt);
  _cr.setFromMatrixColumn(cam.matrixWorld,0);
  {const sd=ICONS.filter(o=>!o.userData.top);if(sd.length===2){const a=sd[0].getWorldPosition(_iw).dot(_cr)<=sd[1].getWorldPosition(_iw2).dot(_cr);sd[0].userData.lb.userData.side=a?-1:1;sd[1].userData.lb.userData.side=a?1:-1}}   // มิเตอร์หน้าโรงงาน: ไอคอนที่อยู่ซ้ายบนจอ ป้ายอยู่ซ้าย
@@ -4291,7 +4291,7 @@ if(LAND==='factory'){   // เฉพาะโมเดลโรงงาน: ซ
   if(c.children.length&&!c.isMesh)walk(c);else trim(c)}};
  walk(scene)}
 // เงาแบบอบไว้ล่วงหน้า (baked AO): ซอกมุม ผนังจรดพื้น ใต้ต้นไม้/หลังคา มืดลงนุ่ม ๆ — อบครั้งเดียวหลังเริ่มฉาก 1.5 วินาที (รถที่วิ่งอยู่ไม่ถูกอบ) ต้นทุนต่อเฟรม ≈ อ่าน texture 2 ครั้ง
-const BAO=createBakedAO(renderer,scene,{cx:0,cz:C,half:LAND==='factory'?300:520,res:QP.ao});BAO.patch(scene);let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
+{const h=hlOn;hlClear();BAO.patch(scene);if(h)hlApply(h)}let BAOT=0;if(import.meta.env.DEV)(window as any).__fs3d={setTime,setView,BAO,CLOUDS};   // dev: ตรวจฉากจาก console
 // ===== แยกชิ้นอาคาร/จุดของโรงงาน: ย้ายวัตถุที่เป็นส่วนของแต่ละอาคาร/จุดเข้ากลุ่ม (Group) ของชิ้นนั้น — ตำแหน่งเดิมไม่เปลี่ยน
 //   เครื่องมือจัดวางเลื่อน/หมุน/ซ่อนทั้งกลุ่มได้ (ค่าใน layout.pieces) ; จุดที่มี parent (เช่นถังบนดาดฟ้าอาคาร 5) อยู่ในกลุ่มของ parent
 {const objOf=id=>OBJECTS.find(o=>o.id===id);

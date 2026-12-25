@@ -12,6 +12,8 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 export type BakedAO = {
   /** แพตช์วัสดุในฉาก (เรียกก่อนคอมไพล์ shader) */
   patch: (root: THREE.Object3D) => void;
+  /** สำเนาวัสดุที่ใช้ shader ตัวเดิม (ไม่ต้องคอมไพล์ใหม่) ; glow = เรืองแสงตามสีผิว (0 = ปกติ) — ใช้ไฮไลต์จุดที่เลือก */
+  tint: <T extends THREE.Material>(m: T, glow: number) => T;
   /** จดตำแหน่งวัตถุ (เรียกตอนเริ่ม loop) */
   snapshot: () => void;
   /** อบ AO (วัตถุที่ย้ายตำแหน่งหลัง snapshot ถือว่าเคลื่อนที่ → ไม่อบ) */
@@ -32,7 +34,7 @@ export function createBakedAO(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   const aoRT = new THREE.WebGLRenderTarget(res, res, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   aoRT.texture.colorSpace = THREE.NoColorSpace;
 
-  const patched = new WeakSet<THREE.Material>();
+  const patched = new WeakSet<THREE.Material>(), base = new WeakMap<THREE.Material, { compile: THREE.Material['onBeforeCompile']; key: THREE.Material['customProgramCacheKey'] }>();
   const VDECL = `varying vec3 vBaoW;\nvarying vec3 vBaoN;\n`;
   const VCODE = `
 { vec4 bw = vec4( transformed, 1.0 ); vec3 bn = objectNormal;
@@ -41,6 +43,7 @@ export function createBakedAO(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
 #endif
   vBaoW = ( modelMatrix * bw ).xyz; vBaoN = mat3( modelMatrix ) * bn; }`;
   const FDECL = `varying vec3 vBaoW;\nvarying vec3 vBaoN;\nuniform sampler2D tBakedAO;\nuniform vec4 uBakedAOB;\nuniform float uBaoDetail;
+uniform float uBaoGlow;
 uniform vec3 uBaoCloud;
 float bHash( vec2 p ){ p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float bNoise( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -69,6 +72,7 @@ if ( uBaoDetail > 0.5 ) {
   }
 }`;
   const FCODE = `
+totalEmissiveRadiance += diffuseColor.rgb * uBaoGlow;
 if ( uBaoCloud.z > 0.0 ) {   // เงาเมฆเลื่อนผ่านพื้น/หลังคา (ลดเฉพาะแสงแดดตรง)
   vec2 cp = ( vBaoW.xz + vec2( uBaoCloud.x * 4.0, uBaoCloud.x * 1.3 ) ) / 420.0;
   float cn = bNoise( cp ) * 0.6 + bNoise( cp * 2.3 + 5.1 ) * 0.3 + bNoise( cp * 5.1 + 9.7 ) * 0.1;
@@ -91,21 +95,34 @@ if ( uBakedAOB.w > 0.5 ) {
     reflectedLight.directDiffuse *= mix( 1.0, bAO, 0.55 ); reflectedLight.directSpecular *= mix( 1.0, bAO, 0.55 );
   }
 }`;
+  const NOGLOW = { value: 0 }, glows = new WeakMap<THREE.Material, { value: number }>();
   function patchMat(m: THREE.Material) {
     if (patched.has(m) || m.userData.noBao) return;
     const mm = m as THREE.MeshStandardMaterial;
     if (!(mm.isMeshStandardMaterial || (m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial)) return;
     patched.add(m);
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+    base.set(m, { compile: prev, key: prevKey });
     m.onBeforeCompile = (sh, r) => {
       prev.call(m, sh, r);
       if (!sh.fragmentShader.includes('#include <aomap_fragment>')) return;
-      sh.uniforms.tBakedAO = U.tBakedAO; sh.uniforms.uBakedAOB = U.uBakedAOB; sh.uniforms.uBaoDetail = U.uBaoDetail; sh.uniforms.uBaoCloud = U.uBaoCloud;
+      sh.uniforms.tBakedAO = U.tBakedAO; sh.uniforms.uBakedAOB = U.uBakedAOB; sh.uniforms.uBaoDetail = U.uBaoDetail; sh.uniforms.uBaoCloud = U.uBaoCloud; sh.uniforms.uBaoGlow = glows.get(m) ?? NOGLOW;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VDECL).replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + VCODE);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FDECL).replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + FCODE).replace('#include <color_fragment>', '#include <color_fragment>\n' + FDETAIL);
     };
     m.customProgramCacheKey = () => prevKey.call(m) + '|bakedAO';
     m.needsUpdate = true;
+  }
+  /** Material.clone() ไม่คัดลอก onBeforeCompile/cache key → ถ้าไม่ใส่คืน three จะคอมไพล์ shader ใหม่ทุกครั้ง (หน้าจอค้าง) */
+  function tint<T extends THREE.Material>(m: T, glow: number): T {
+    const c = m.clone() as T;
+    if (!patched.has(m)) return c;
+    const src = base.get(m)!;
+    c.onBeforeCompile = src.compile; c.customProgramCacheKey = src.key;
+    if (m.defines) c.defines = { ...m.defines };
+    glows.set(c, { value: glow });
+    patchMat(c);
+    return c;
   }
   function patch(root: THREE.Object3D) {
     root.traverse(o => { const mat = (o as THREE.Mesh).material; if (!mat || !(o as THREE.Mesh).isMesh) return; for (const m of Array.isArray(mat) ? mat : [mat]) patchMat(m) });
@@ -165,7 +182,7 @@ if ( uBakedAOB.w > 0.5 ) {
     return performance.now() - t0;
   }
   return {
-    patch, snapshot, bake,
+    patch, tint, snapshot, bake,
     setEnabled: on => { U.uBakedAOB.value.w = on && U.tBakedAO.value ? 1 : 0 },
     setDetail: on => { U.uBaoDetail.value = on ? 1 : 0 },
     tick: (sec: number) => { U.uBaoCloud.value.x = sec % 100000 },
